@@ -3,8 +3,9 @@ import NaturalLanguage
 
 /// "People So Far": the people named in what has been read, found on the phone by NaturalLanguage's name tagger (no
 /// Apple Intelligence needed, nothing sent anywhere) and ranked by `StoryRecap.people`. Each opens Who's This?.
-/// A tagger is not a reader: it sometimes lists a place and misses a nickname, and for a language it has no names
-/// for it finds none — then the row is simply not shown.
+/// A tagger is not a reader: it sometimes lists a place and misses a name (one that follows a title, "Captain Ahab",
+/// is added by `StoryRecap.titledNames`), and for a language it has no names for it finds none — then the row is
+/// simply not shown.
 enum StoryPeople {
     /// The most text looked through, and the most from one chapter: a long book's names are all in its first few
     /// thousand lines, and the tagger takes a second or two for every few hundred thousand letters.
@@ -43,6 +44,11 @@ enum StoryPeople {
                              options: [.omitWhitespace, .omitPunctuation, .omitOther, .joinNames]) { tag, range in
             if tag == .personalName { found.append(String(text[range])) }
             return true
+        }
+        // a name the tagger missed but a title gives away ("Captain Ahab"): every time it is named counts
+        let known = Set(found.compactMap(StoryRecap.cleanName))
+        for (name, count) in StoryRecap.titledNames(in: text) where !known.contains(name) {
+            found.append(contentsOf: repeatElement(name, count: count))
         }
         return found
     }
