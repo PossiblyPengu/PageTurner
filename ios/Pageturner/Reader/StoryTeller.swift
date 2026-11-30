@@ -102,6 +102,19 @@ final class StoryTeller: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// A recap made up, for the simulator run's photograph of the sheet (no Apple Intelligence there).
+    func debugFill() {
+        phase = .done
+        story = "Ishmael, short of money and restless, takes ship from Nantucket on a whaler. He shares a bed with Queequeg, a harpooner from the South Seas, and they become close friends before the Pequod sails under a captain nobody has yet seen."
+        recaps = [
+            Recap(id: "c1", chapter: "Chapter 1", summary: "Ishmael explains why he goes to sea whenever the gloom sets in, and decides to ship as a sailor."),
+            Recap(id: "c2", chapter: "Chapter 3", summary: "At the Spouter-Inn he is told he must share a bed with a harpooner who has not come in yet."),
+            Recap(id: "c3", chapter: "Chapter 4", summary: "He wakes to find Queequeg’s arm thrown over him, and the two begin to understand one another.", partial: true),
+        ]
+    }
+    #endif
+
     func tell(_ chapters: [StoryChapter], fromStart: Bool) {
         task?.cancel()
         story = nil

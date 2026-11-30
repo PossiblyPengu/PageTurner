@@ -112,6 +112,10 @@ shot 15-reader-autohide 14 -PTDebugScreen reader
 shot 16-reader-jump 18 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet jump
 shot 17-reader-footnote 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet footnote
 shot 18-reader-highlight 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet highlight
+# The Story So Far with a made-up recap (the run has no Apple Intelligence), and while it is read aloud: the second
+# chapter's row lit, the button a Stop (no sound: only the state is posed)
+shot 89-story-so-far 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet story
+shot 90-story-listening 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet storylisten
 shot 19-resume-prompt 8 -PTDebugScreen resume
 shot 19b-library-select 10 -PTDebugScreen library -PTDebugLibraryMode select
 # BookMaster's sign-in sheet: the real site, and then the redirect home intercepted — a data: page

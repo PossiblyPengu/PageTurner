@@ -183,3 +183,67 @@ enum StoryRecap {
         return nil
     }
 }
+
+
+/// What "Listen" in The Story So Far says, and whether a voice can say it. Pure, so it is checked on Linux.
+enum StoryListen {
+    /// A chapter's recap, as the sheet has it.
+    struct Chapter: Equatable {
+        let id: String
+        let title: String
+        let summary: String
+        /// The chapter the reader is in, cut at their place.
+        var partial = false
+        /// The model would not summarize it: there is nothing to say.
+        var declined = false
+    }
+
+    /// One thing said, and the row of the sheet it belongs to (lit while it is).
+    struct Block: Equatable, Identifiable {
+        let id: String
+        let text: String
+    }
+
+    /// The row the story in one paragraph is.
+    static let storyID = "story"
+
+    /// The recap as it is said: the story in one paragraph, then each chapter's recap under its name. What the model
+    /// would not summarize is left out, and a chapter still being read says so.
+    static func blocks(story: String?, chapters: [Chapter]) -> [Block] {
+        var out: [Block] = []
+        if let story = story?.trimmingCharacters(in: .whitespacesAndNewlines), !story.isEmpty {
+            out.append(Block(id: storyID, text: story))
+        }
+        for chapter in chapters where !chapter.declined {
+            let summary = chapter.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !summary.isEmpty else { continue }
+            let title = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else {
+                out.append(Block(id: chapter.id, text: summary))
+                continue
+            }
+            let heading = chapter.partial ? "\(title), so far" : title
+            out.append(Block(id: chapter.id, text: "\(endingASentence(heading)) \(summary)"))
+        }
+        return out
+    }
+
+    /// `heading` as the start of what is said: a full stop after it unless it has some mark already, so a chapter's
+    /// name and what happened in it are not one run-on.
+    private static func endingASentence(_ heading: String) -> String {
+        guard let last = heading.last else { return heading }
+        return ".!?:;,".contains(last) ? heading : heading + "."
+    }
+
+    /// Whether a voice for `voiceLanguage` can read text in `textLanguage`: the same language, by its first part
+    /// ("en-GB", "en_US" and "en" all are "en"). When either is not known the reader's own voice stands.
+    static func voiceFits(voiceLanguage: String?, textLanguage: String?) -> Bool {
+        guard let voice = base(voiceLanguage), let text = base(textLanguage) else { return true }
+        return voice == text
+    }
+
+    private static func base(_ tag: String?) -> String? {
+        guard let tag, let first = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first else { return nil }
+        return first.lowercased()
+    }
+}
