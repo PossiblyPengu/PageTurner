@@ -97,6 +97,13 @@ func runStoryRecapChecks() {
           StoryRecap.cleanName("the whale") == nil && StoryRecap.cleanName("A") == nil && StoryRecap.cleanName("Captain") == nil
               && StoryRecap.cleanName("One Two Three Four Five") == nil && StoryRecap.cleanName("Mr. ") == nil && StoryRecap.cleanName("") == nil)
 
+    let titled = StoryRecap.titledNames(in: "Captain Ahab had not yet been seen. Ahab kept to his cabin. Mrs. Bennet sighed; Bennet was tired. The captain waved to captain Smith. Dr. Watson and Holmes. She went to St. Louis. Mr. Fitzwilliam Darcy bowed. Captain Hook’s hook, and Hook.")
+    check("a name that follows a title is a person, counted wherever it is named",
+          titled["Ahab"] == 2 && titled["Bennet"] == 2 && titled["Watson"] == 1 && titled["Hook"] == 2 && titled["Fitzwilliam Darcy"] == 1, "\(titled)")
+    check("…and a title in lower case, a saint's, or no title at all is not",
+          titled["Smith"] == nil && titled["Louis"] == nil && titled["Holmes"] == nil && titled.count == 5, "\(titled)")
+    check("no text, no titled names", StoryRecap.titledNames(in: "").isEmpty && StoryRecap.titledNames(in: "No one here.").isEmpty)
+
     section("Story so far: front matter, what is kept, sharing")
     check("a contents page, a dedication, the copyright page and a title page are not the story",
           ["Contents", "Table of Contents", "Copyright Page", "Title Page", "Dedication", "Map of Westeros", "Praise for the Novel", "Also by Frank Herbert",

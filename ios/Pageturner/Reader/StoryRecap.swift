@@ -174,6 +174,29 @@ enum StoryRecap {
         return Array(out.prefix(limit))
     }
 
+    /// The names that follow a title in `text` — "Captain Ahab", "Mrs. Bennet" — each with how often it is named in
+    /// it, the title or not. A tagger misses a name now and then, and a title is a sure sign of a person.
+    static func titledNames(in text: String) -> [String: Int] {
+        let titles = honorifics.subtracting(["st"]).map { NSRegularExpression.escapedPattern(for: $0.capitalized) }.sorted().joined(separator: "|")
+        // capitalized only: ICU's case-insensitive match would let \p{Lu} take a lower-case letter
+        guard let titled = try? NSRegularExpression(
+            pattern: #"(?<![\p{L}])(?:"# + titles + #")\.?[ \t]+(\p{Lu}[\p{L}'’-]*(?:[ \t]+\p{Lu}[\p{L}'’-]*)?)"#)
+        else { return [:] }
+        let whole = NSRange(text.startIndex..., in: text)
+        var names = Set<String>()
+        titled.enumerateMatches(in: text, range: whole) { match, _, _ in
+            guard let match, let range = Range(match.range(at: 1), in: text), let name = cleanName(String(text[range])) else { return }
+            names.insert(name)
+        }
+        var out: [String: Int] = [:]
+        for name in names {
+            let words = name.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"[ \t]+"#)
+            guard let bare = try? NSRegularExpression(pattern: #"(?<![\p{L}\p{N}])"# + words + #"(?![\p{L}\p{N}])"#) else { continue }
+            out[name] = bare.numberOfMatches(in: text, range: whole)
+        }
+        return out
+    }
+
     /// A name as a person's: no possessive, no title in front, at most four words each capitalized (bar a particle
     /// in the middle: "Ludwig van Beethoven"); nil for anything else.
     static func cleanName(_ raw: String) -> String? {

@@ -479,6 +479,8 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   chip row of the people named in what has been read, each opening Who's This? over the sheet: names are found by NaturalLanguage's
   name tagger (`StoryPeople`, up to 500,000 letters, 30,000 a chapter, the latest first), cleaned and ranked by `StoryRecap.people`
   (a title and a possessive off; "Ned" and "Ned Stark" one person unless two names share the shorter; one named once is not listed).
+  The tagger missed "Captain Ahab" in the simulator's made-up prose, so a name that follows a title (`StoryRecap.titledNames`: Mr, Mrs,
+  Dr, Captain, Lord…, capitalized only) and that the tagger did not give for that chapter is added, counted wherever it is named.
   A language the tagger has no names for shows no row. The simulator run finds the people in made-up prose
   (`StoryPeople.debugChapters`, the real tagger; the log's `PTPeople` line) and fills the rest.
 - Ebook and audiobook of one book (`Library/Companion.swift`, Linux-checked): `Companion.match` finds the other
