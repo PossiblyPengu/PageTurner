@@ -116,6 +116,9 @@ shot 18-reader-highlight 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugR
 # chapter's row lit, the button a Stop (no sound: only the state is posed)
 shot 89-story-so-far 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet story
 shot 90-story-listening 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet storylisten
+# Who's This? with a made-up answer, idle and read aloud
+shot 91-who-this 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet who
+shot 92-who-listening 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet wholisten
 shot 19-resume-prompt 8 -PTDebugScreen resume
 shot 19b-library-select 10 -PTDebugScreen library -PTDebugLibraryMode select
 # BookMaster's sign-in sheet: the real site, and then the redirect home intercepted — a data: page

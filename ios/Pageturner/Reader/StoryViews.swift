@@ -153,10 +153,45 @@ struct StorySoFarSheet: View {
 /// "Who's This?" (the selection menu): what the passages read so far say about a name, from Apple's model.
 struct WhoSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var teller = WhoTeller()
+    @StateObject private var teller: WhoTeller
+    @ObservedObject private var narrator = RecapNarrator.shared
     let name: String
     let book: String
+    private let bookID: UUID
+    /// The reader's read-aloud voice (nil: Automatic) and speed, which Listen speaks with.
+    private let voiceID: String?
+    private let rate: Double
     let load: () async -> [StoryChapter]
+
+    init(name: String, book: String, bookID: UUID, voiceID: String? = nil, rate: Double = 1,
+         load: @escaping () async -> [StoryChapter]) {
+        let teller = WhoTeller()
+        #if DEBUG
+        // the simulator run has no Apple Intelligence: an answer made up, to photograph the sheet
+        if let sheet = DebugScenario.readerSheet, ["who", "wholisten"].contains(sheet) { teller.debugFill() }
+        #endif
+        _teller = StateObject(wrappedValue: teller)
+        self.name = name
+        self.book = book
+        self.bookID = bookID
+        self.voiceID = voiceID
+        self.rate = rate
+        self.load = load
+    }
+
+    /// What Listen says: the name and then the answer, once there is one.
+    private var blocks: [StoryListen.Block] {
+        if case let .answered(answer, _) = teller.phase { return StoryListen.who(name: name, answer: answer) }
+        return []
+    }
+
+    private func toggleListening() {
+        if narrator.active {
+            narrator.stop()
+        } else {
+            narrator.play(blocks, voiceID: voiceID, rate: rate, book: bookID)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -167,6 +202,8 @@ struct WhoSheet: View {
                 case let .answered(answer, mentions):
                     Section {
                         Text(answer).textSelection(.enabled)
+                            // tinted while it is read to the reader
+                            .listRowBackground(narrator.speakingID == StoryListen.whoID ? Color.ptAccent.opacity(0.14) : nil)
                     } footer: {
                         Text("From \(mentions == 1 ? "one passage" : "\(mentions) passages") you’ve read, by Apple Intelligence on this iPhone. Nothing past your place is used. It can get things wrong.")
                     }
@@ -177,10 +214,29 @@ struct WhoSheet: View {
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { toggleListening() } label: {
+                        Image(systemName: narrator.active ? "stop.fill" : "speaker.wave.2.fill")
+                    }
+                    .disabled(!narrator.active && blocks.isEmpty)
+                    .accessibilityLabel(narrator.active ? "Stop listening" : "Listen to the answer")
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .task { teller.ask(about: name, book: book, chapters: await load()) }
-            .onDisappear { teller.cancel() }
+            .task {
+                #if DEBUG
+                // a made-up answer (see `init`): nothing to ask; `wholisten` is photographed mid-reading
+                if case .answered = teller.phase {
+                    if DebugScenario.readerSheet == "wholisten" { narrator.debugPose(StoryListen.whoID) }
+                    return
+                }
+                #endif
+                teller.ask(about: name, book: book, chapters: await load())
+            }
+            .onDisappear {
+                teller.cancel()
+                narrator.stop()
+            }
         }
         .presentationDetents([.medium, .large])
     }

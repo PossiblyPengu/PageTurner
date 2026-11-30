@@ -252,6 +252,8 @@ struct ReaderView: View {
                 case "contents": showContents = true
                 // The Story So Far with a made-up recap, and while it is read aloud (`StorySoFarSheet`)
                 case "story", "storylisten": showStory = true
+                // Who's This? with a made-up answer, and while it is read aloud
+                case "who", "wholisten": model.askingWho = ReaderModel.WhoQuestion(name: "Queequeg")
                 case "settings": showSettings = true
                 case "voices": showVoices = true
                 case "search":
@@ -342,7 +344,10 @@ struct ReaderView: View {
                 .preferredColorScheme(scheme)
             }
             .sheet(item: $model.askingWho) { question in
-                WhoSheet(name: question.name, book: model.book.title) { await model.textSoFar() }
+                WhoSheet(
+                    name: question.name, book: model.book.title, bookID: model.book.id,
+                    voiceID: model.settings.voiceIdentifier, rate: model.settings.fittedSpeechRate
+                ) { await model.textSoFar() }
                     .preferredColorScheme(scheme)
             }
             .sheet(item: $model.pronouncing) { entry in

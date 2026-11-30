@@ -265,6 +265,13 @@ final class WhoTeller: ObservableObject {
     @Published private(set) var phase: Phase = .looking
     private var task: Task<Void, Never>?
 
+    #if DEBUG
+    /// An answer made up, for the simulator run's photograph of the sheet (no Apple Intelligence there).
+    func debugFill() {
+        phase = .answered("Queequeg is a harpooner from the South Seas whom Ishmael meets at the Spouter-Inn. He is tattooed from head to foot, and after a wary first night he and Ishmael become close friends.", mentions: 6)
+    }
+    #endif
+
     func ask(about name: String, book: String, chapters: [StoryChapter]) {
         task?.cancel()
         phase = .looking
