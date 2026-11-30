@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { zipSync, strToU8 } from "../docs/vendor/fflate.mjs";
+
+// Each test starts bash, python and a stub `gh` (node) several times: ~2 s on a quiet machine, past the default 5 s on
+// a busy CI runner (the first test timed out there once while its neighbours passed).
+vi.setConfig({ testTimeout: 30_000 });
 
 let dir;
 beforeEach(() => {
