@@ -72,4 +72,11 @@ func runStoryRecapChecks() {
     check("when a language is not known the reader's voice stands",
           StoryListen.voiceFits(voiceLanguage: nil, textLanguage: "en") && StoryListen.voiceFits(voiceLanguage: "en", textLanguage: nil)
               && StoryListen.voiceFits(voiceLanguage: "", textLanguage: "en"))
+    let who = StoryListen.who(name: "Queequeg", answer: "  A harpooner from the South Seas.  ")
+    check("who's this is said as the name, then the answer",
+          who == [.init(id: StoryListen.whoID, text: "Queequeg. A harpooner from the South Seas.")], "\(who)")
+    check("…with no answer, nothing; with no name, the answer alone; a name's own mark is kept",
+          StoryListen.who(name: "Queequeg", answer: " ").isEmpty
+              && StoryListen.who(name: " ", answer: "A harpooner.").first?.text == "A harpooner."
+              && StoryListen.who(name: "Who is she?", answer: "Unknown.").first?.text == "Who is she? Unknown.")
 }

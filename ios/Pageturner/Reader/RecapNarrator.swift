@@ -1,7 +1,7 @@
 import AVFoundation
 import NaturalLanguage
 
-/// Reads "The Story So Far" aloud, in the voice the reader reads aloud with. The recap is a few paragraphs, said one
+/// Reads "The Story So Far" and a "Who's This?" answer aloud, in the voice the reader reads aloud with. The recap is a few paragraphs, said one
 /// after another (`StoryListen.blocks`): a device voice is given them all at once and goes on without a gap; a neural
 /// voice makes the next while it says the one before, so there is no silence between chapters.
 ///

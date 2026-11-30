@@ -441,8 +441,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   (`navigator(_:setupUserScripts:)`), reversible, checked in headless Chromium. OpenDyslexic is Readium's own bundled font.
 - Online catalogues (`Library/OPDSFeed.swift` parses, Linux-checked; `OPDSBrowser.swift` browses and downloads through the
   normal importer; passwords in the Keychain). Plain http is allowed only on the local network (Info.plist).
-- Listening to The Story So Far (`Reader/RecapNarrator.swift`, what is said and whether a voice fits in `StoryListen`,
-  Linux-checked): the sheet's speaker button reads the paragraph, then each chapter under its name, in the reader's own
+- Listening to The Story So Far and Who's This? (`Reader/RecapNarrator.swift`, what is said and whether a voice fits in
+  `StoryListen`, Linux-checked): the sheet's speaker button reads the paragraph, then each chapter under its name (Who's
+  This? reads the name, then the answer), in the reader's own
   read-aloud voice and speed — a downloaded neural voice or a device voice — and lights and scrolls to the row being
   read. The voice is the reader's only when it speaks the recap's language (`NLLanguageRecognizer`; the model may answer
   in English for a book in French), else the phone's own for that language, and Automatic goes to a downloaded neural
@@ -451,7 +452,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   (`NeuralSynth.generate(ahead:)`), so chapters follow without a silence. One narrator for the whole app, like
   `SpeechPreview` (an `AVSpeechSynthesizer` must never be freed mid-callback); an audiobook or read-aloud gives way
   (`AudioFocus`) and is not resumed. The simulator run photographs the sheet with a made-up recap
-  (`-PTDebugReaderSheet story` / `storylisten`: the second row lit, no sound).
+  (`-PTDebugReaderSheet story` / `storylisten` / `who` / `wholisten`: the second row lit, no sound).
 - The Story So Far and Who's This? (`Reader/StoryTeller.swift`, `StoryViews.swift`; the text handling and every
   prompt in `StoryRecap.swift`, Linux-checked): Apple's on-device model (`FoundationModels`, iOS 26 with Apple
   Intelligence — weak-linked in `project.yml`, every use behind `#available` and `StoryAI.isAvailable`, and neither is

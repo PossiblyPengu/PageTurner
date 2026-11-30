@@ -206,6 +206,16 @@ enum StoryListen {
 
     /// The row the story in one paragraph is.
     static let storyID = "story"
+    /// The row the answer of "Who's This?" is.
+    static let whoID = "who"
+
+    /// "Who's This?" as it is said: the name, then what the passages say of them — nothing when there is no answer.
+    static func who(name: String, answer: String) -> [Block] {
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return [] }
+        let heading = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [Block(id: whoID, text: heading.isEmpty ? text : "\(endingASentence(heading)) \(text)")]
+    }
 
     /// The recap as it is said: the story in one paragraph, then each chapter's recap under its name. What the model
     /// would not summarize is left out, and a chapter still being read says so.
