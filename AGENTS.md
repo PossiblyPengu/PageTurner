@@ -449,7 +449,8 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   in English for a book in French), else the phone's own for that language, and Automatic goes to a downloaded neural
   voice for it, as the reader does. The taught pronunciations (a character's name) apply (`PronunciationStore.reading`).
   A device voice is handed every paragraph at once; a neural voice makes the next while it says the one before
-  (`NeuralSynth.generate(ahead:)`), so chapters follow without a silence. One narrator for the whole app, like
+  (`NeuralSynth.generate(ahead:)`), so chapters follow without a silence; if it cannot make one, the phone's own voice reads
+  from there instead of going quiet. One narrator for the whole app, like
   `SpeechPreview` (an `AVSpeechSynthesizer` must never be freed mid-callback); an audiobook or read-aloud gives way
   (`AudioFocus`) and is not resumed. The simulator run photographs the sheet with a made-up recap
   (`-PTDebugReaderSheet story` / `storylisten` / `who` / `wholisten`: the second row lit, no sound).

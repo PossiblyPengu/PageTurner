@@ -437,7 +437,9 @@ struct VoiceListView: View {
         .accessibilityLabel(playing ? "Stop sample" : "Hear \(voice?.displayName ?? "the automatic voice")")
     }
 
-    private func load() async {
+    /// On the main actor: iOS's voice list is read through accessibility, which does not take being asked from the
+    /// background pool (it logs a concurrency fault there).
+    @MainActor private func load() async {
         // right after launch iOS can answer with an empty list for a moment
         for _ in 0..<5 {
             voices = SystemVoices.readable()
