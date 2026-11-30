@@ -462,8 +462,25 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   about 4,000 tokens in all, so a request carries at most `StoryRecap.pieceLength` characters; a long chapter is
   recapped piece by piece and joined; a fresh session per request. Recaps of whole chapters are kept
   (`Application Support/Recaps/<book>.json`, keyed by file, dropped when `StoryRecap.version` changes); by default only
-  the latest `StoryTeller.recent` chapters are made fresh, the rest on "Recap From the Beginning". Who's This? gives
-  the model the sentences naming the person (`StoryRecap.mentions`: the first few and the latest).
+  the latest `StoryTeller.recent` chapters are made fresh, the rest on "Recap From the Beginning". What the model writes
+  streams into the sheet (`StoryAI.ask(onPartial:)`: `StoryTeller.draft`/`story`, `WhoTeller`'s `.writing`; a stream that said
+  nothing is asked again the plain way). **Kept, not made again** (`StoryRecap.Kept`, Linux-checked, in the same
+  `Recaps/<book>.json`; files from before still load): the recap of the chapter the reader is in as it was cut at their place, the
+  last six "In Short" paragraphs and the last forty Who's This? answers, each filed under `StoryRecap.fingerprint` (FNV-1a, never
+  `hashValue`) of what the model was asked — so the same place opens instantly and a changed question is asked again.
+  `StoryTeller.update` reads, changes and writes with nothing awaited in between (a recap and an answer made together don't undo
+  each other). The front of the book (contents, dedication, copyright, "Praise for…", a short page of "all rights reserved":
+  `StoryRecap.isFrontMatter`) is left out in `ReaderModel.textSoFar`. A chapter's row goes to that chapter
+  (`ReaderModel.goToChapter`), holds "Make Again"/"Try Again" (`StoryTeller.remake`: temperature 0.8, the paragraph made afresh),
+  and Share sends `StoryRecap.shareText`. Who's This? (`StoryRecap.found`) gives the model the sentences naming the person (the
+  first few and the latest, each with the sentence after it when that names no one — a description follows the name — within
+  `budget` letters), answers for places and things too, and shows, from the book's own text and not the model's, where they were met
+  (`Mentions.trail`: "First met in … · last seen in … · named 47 times"), even when the model can't answer. "People So Far" is a
+  chip row of the people named in what has been read, each opening Who's This? over the sheet: names are found by NaturalLanguage's
+  name tagger (`StoryPeople`, up to 500,000 letters, 30,000 a chapter, the latest first), cleaned and ranked by `StoryRecap.people`
+  (a title and a possessive off; "Ned" and "Ned Stark" one person unless two names share the shorter; one named once is not listed).
+  A language the tagger has no names for shows no row. The simulator run finds the people in made-up prose
+  (`StoryPeople.debugChapters`, the real tagger; the log's `PTPeople` line) and fills the rest.
 - Ebook and audiobook of one book (`Library/Companion.swift`, Linux-checked): `Companion.match` finds the other
   edition (same title by `BMShelf.titlesAgree`, authors agreeing either way round, the very same title first). The
   reader's More menu has "Listen from Here" and Now Playing's "Read from Here": the place goes over as a chapter name,

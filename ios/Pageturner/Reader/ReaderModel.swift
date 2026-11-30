@@ -1397,7 +1397,8 @@ final class ReaderModel: ObservableObject {
 
     /// The book up to the reader's place, for the on-device model (`StoryTeller`): each chapter of the reading
     /// order before it whole, the one the reader is in cut at their place, with the contents' name for each — and
-    /// those with next to no text (a title page, a dedication) left out. Nothing past the place is read.
+    /// those with next to no text, and the front of the book (a contents page, a dedication, the copyright page),
+    /// left out. Nothing past the place is read.
     func textSoFar() async -> [StoryChapter] {
         guard let publication, let here = navigator?.currentLocation ?? currentLocator else { return [] }
         let order = publication.readingOrder
@@ -1419,10 +1420,17 @@ final class ReaderModel: ObservableObject {
             gathered.compactMap { file -> StoryChapter? in
                 var text = BookText.plain(fromHTML: String(decoding: file.data, as: UTF8.self))
                 if let cut = file.cut { text = StoryRecap.upTo(cut, of: text) }
-                guard text.count >= 200 || file.cut != nil, !text.isEmpty else { return nil }
+                guard text.count >= 200 || file.cut != nil, !text.isEmpty,
+                      !StoryRecap.isFrontMatter(title: file.title, text: text) else { return nil }
                 return StoryChapter(href: file.href, title: file.title, text: text, partial: file.cut != nil)
             }
         }.value
+    }
+
+    /// A chapter of The Story So Far, tapped: the book goes to the start of that file (`StoryChapter.href`).
+    func goToChapter(href: String) {
+        guard let link = publication?.readingOrder.first(where: { $0.url().string == href }) else { return }
+        go(to: link)
     }
 
     /// With "Send new highlights as quotes" on, a new highlight goes to BookMaster as well — once. A passage

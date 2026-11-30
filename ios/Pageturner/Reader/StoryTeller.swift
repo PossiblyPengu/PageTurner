@@ -24,13 +24,25 @@ enum StoryAI {
     }
 
     /// One answer to `prompt`, the model told `instructions` first — a session of its own each time, so one
-    /// request's text never crowds the next one's out of the model's window.
-    static func ask(_ prompt: String, instructions: String, length: Int = 220) async throws -> String {
+    /// request's text never crowds the next one's out of the model's window. With `onPartial` the answer is
+    /// streamed: it is called with the text so far as the model writes it, so the sheet fills in instead of waiting.
+    static func ask(_ prompt: String, instructions: String, length: Int = 220, temperature: Double = 0.3,
+                    onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let session = LanguageModelSession(instructions: instructions)
-            let options = GenerationOptions(temperature: 0.3, maximumResponseTokens: length)
+            let options = GenerationOptions(temperature: temperature, maximumResponseTokens: length)
             do {
+                if let onPartial {
+                    var latest = ""
+                    for try await snapshot in session.streamResponse(to: prompt, options: options) {
+                        latest = snapshot.content
+                        await onPartial(latest)
+                    }
+                    let text = latest.trimmingCharacters(in: .whitespacesAndNewlines)
+                    // a stream that said nothing is asked again the plain way
+                    if !text.isEmpty { return text }
+                }
                 let response = try await session.respond(to: prompt, options: options)
                 return response.content.trimmingCharacters(in: .whitespacesAndNewlines)
             } catch let error as LanguageModelSession.GenerationError {
@@ -57,7 +69,10 @@ struct StoryChapter: Sendable {
 }
 
 /// "The Story So Far": a few sentences on each chapter read — the latest made now, the earlier ones kept from
-/// before (`Recaps/<book>.json`), all of them on asking — and the story in one paragraph from those.
+/// before (`Recaps/<book>.json`), all of them on asking — and the story in one paragraph from those. What the model
+/// writes fills the sheet as it goes (`draft`, `story`), and what was made for the same text before is not made
+/// again: the chapter the reader is in, the paragraph and the answers of "Who's This?" are kept by what they were
+/// asked (`StoryRecap.Kept`), so opening it twice at one place is instant.
 @MainActor
 final class StoryTeller: ObservableObject {
     struct Recap: Identifiable, Equatable {
@@ -73,6 +88,8 @@ final class StoryTeller: ObservableObject {
         case idle
         case reading(done: Int, of: Int)
         case telling
+        /// One chapter's recap is being made again (`remake`).
+        case remaking
         case done
         case failed(String)
     }
@@ -82,6 +99,8 @@ final class StoryTeller: ObservableObject {
     @Published private(set) var story: String?
     /// Chapters read whose recap was neither kept nor made this time (`tell(fromStart: false)`).
     @Published private(set) var skipped = 0
+    /// The recap being made, as far as the model has written it.
+    @Published private(set) var draft: Recap?
 
     private let bookID: UUID
     private let bookTitle: String
@@ -97,9 +116,18 @@ final class StoryTeller: ObservableObject {
 
     var isWorking: Bool {
         switch phase {
-        case .reading, .telling: return true
+        case .reading, .telling, .remaking: return true
         default: return false
         }
+    }
+
+    /// What the sheet lists: the recaps made, with the one being written in its place (a recap made again) or at the
+    /// end (the next chapter).
+    var shown: [Recap] {
+        guard let draft else { return recaps }
+        var out = recaps
+        if let i = out.firstIndex(where: { $0.id == draft.id }) { out[i] = draft } else { out.append(draft) }
+        return out
     }
 
     #if DEBUG
@@ -119,6 +147,7 @@ final class StoryTeller: ObservableObject {
         task?.cancel()
         story = nil
         recaps = []
+        draft = nil
         skipped = 0
         guard !chapters.isEmpty else {
             phase = .failed("There’s nothing read in this book yet to tell.")
@@ -127,7 +156,6 @@ final class StoryTeller: ObservableObject {
         let book = bookTitle
         let id = bookID
         task = Task { [weak self] in
-            var cache = Self.loadCache(id)
             var made: [Recap] = []
             let fresh = fromStart ? chapters.count : min(Self.recent, chapters.count)
             let firstFresh = chapters.count - fresh
@@ -135,8 +163,16 @@ final class StoryTeller: ObservableObject {
             for (i, chapter) in chapters.enumerated() {
                 guard !Task.isCancelled, let self else { return }
                 self.phase = .reading(done: i, of: chapters.count)
-                if !chapter.partial, let kept = cache.recaps[chapter.href] {
-                    made.append(Recap(id: chapter.href, chapter: chapter.title, summary: kept))
+                let kept = Self.kept(id)
+                if !chapter.partial, let summary = kept.recaps[chapter.href] {
+                    made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary))
+                    self.recaps = made
+                    continue
+                }
+                // the chapter the reader is in, cut at the same place as before: as it was made then
+                let key = Self.partialKey(chapter, book: book)
+                if chapter.partial, let summary = kept.partial(for: key) {
+                    made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary, partial: true))
                     self.recaps = made
                     continue
                 }
@@ -145,33 +181,72 @@ final class StoryTeller: ObservableObject {
                     continue
                 }
                 do {
-                    let summary = try await Self.summarize(chapter, book: book)
+                    let summary = try await Self.summarize(chapter, book: book) { [weak self] text in
+                        self?.draft = Recap(id: chapter.href, chapter: chapter.title, summary: text, partial: chapter.partial)
+                    }
                     guard !Task.isCancelled else { return }
                     made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary, partial: chapter.partial))
-                    if !chapter.partial {
-                        cache.recaps[chapter.href] = summary
-                        Self.saveCache(cache, id)
+                    Self.update(id) { kept in
+                        if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[chapter.href] = summary }
                     }
                 } catch StoryAI.Failure.declined {
                     made.append(Recap(id: chapter.href, chapter: chapter.title,
                                       summary: "Apple’s model wouldn’t summarize this part.", declined: true, partial: chapter.partial))
                 } catch {
                     guard !Task.isCancelled else { return }
+                    self.draft = nil
                     self.phase = .failed(Self.describe(error))
                     self.recaps = made
                     return
                 }
+                self.draft = nil
                 self.recaps = made
             }
             guard !Task.isCancelled, let self else { return }
             self.skipped = skipped
-            self.phase = .telling
-            let usable = made.filter { !$0.declined }.map { (chapter: $0.chapter, summary: $0.summary) }
-            if !usable.isEmpty {
-                self.story = try? await StoryAI.ask(
-                    StoryRecap.storyPrompt(book: book, recaps: usable),
-                    instructions: StoryRecap.recapInstructions, length: 320)
+            await self.tellStory(from: made)
+            guard !Task.isCancelled else { return }
+            self.phase = .done
+        }
+    }
+
+    /// One chapter's recap made again — a bad one, or one the model would not make — and the story put together
+    /// afresh from it. A little less careful than the first time, so that it does not come out the same.
+    func remake(_ id: String, among chapters: [StoryChapter]) {
+        guard !isWorking, let chapter = chapters.first(where: { $0.href == id }), recaps.contains(where: { $0.id == id }) else { return }
+        task?.cancel()
+        let book = bookTitle
+        let bookID = bookID
+        phase = .remaking
+        task = Task { [weak self] in
+            guard let self else { return }
+            let key = Self.partialKey(chapter, book: book)
+            Self.update(bookID) { kept in
+                kept.recaps[id] = nil
+                kept.forgetPartial(for: key)
             }
+            let recap: Recap
+            do {
+                let summary = try await Self.summarize(chapter, book: book, temperature: 0.8) { [weak self] text in
+                    self?.draft = Recap(id: id, chapter: chapter.title, summary: text, partial: chapter.partial)
+                }
+                guard !Task.isCancelled else { return }
+                recap = Recap(id: id, chapter: chapter.title, summary: summary, partial: chapter.partial)
+                Self.update(bookID) { kept in
+                    if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[id] = summary }
+                }
+            } catch StoryAI.Failure.declined {
+                recap = Recap(id: id, chapter: chapter.title, summary: "Apple’s model wouldn’t summarize this part.",
+                              declined: true, partial: chapter.partial)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.draft = nil
+                self.phase = .failed(Self.describe(error))
+                return
+            }
+            self.draft = nil
+            if let i = self.recaps.firstIndex(where: { $0.id == id }) { self.recaps[i] = recap }
+            await self.tellStory(from: self.recaps)
             guard !Task.isCancelled else { return }
             self.phase = .done
         }
@@ -180,40 +255,74 @@ final class StoryTeller: ObservableObject {
     func cancel() {
         task?.cancel()
         task = nil
+        draft = nil
         if isWorking { phase = .idle }
     }
 
     // MARK: -
 
-    /// A chapter in a few sentences: in one request when it fits, else piece by piece and the pieces joined.
-    private static func summarize(_ chapter: StoryChapter, book: String) async throws -> String {
-        func one(_ text: String) async throws -> String {
+    /// The story in one paragraph from the recaps: the one kept for the same recaps if there is one, else made, and
+    /// shown as it is written. The chapters stand without it when the model will not.
+    private func tellStory(from made: [Recap]) async {
+        phase = .telling
+        let usable = made.filter { !$0.declined }.map { (chapter: $0.chapter, summary: $0.summary) }
+        guard !usable.isEmpty else { return }
+        let prompt = StoryRecap.storyPrompt(book: bookTitle, recaps: usable)
+        let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
+        if let kept = Self.kept(bookID).story(for: key) {
+            story = kept
+            return
+        }
+        do {
+            let text = try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, length: 320) { [weak self] text in
+                self?.story = text
+            }
+            guard !Task.isCancelled else { return }
+            story = text
+            Self.update(bookID) { $0.keepStory(text, for: key) }
+        } catch {
+            guard !Task.isCancelled else { return }
+            story = nil
+        }
+    }
+
+    /// What a chapter's recap is kept under when the chapter is cut at the reader's place: what was asked of the model.
+    private static func partialKey(_ chapter: StoryChapter, book: String) -> String {
+        StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n"
+            + StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: chapter.text, partial: chapter.partial))
+    }
+
+    /// A chapter in a few sentences: in one request when it fits, else piece by piece and the pieces joined. The final
+    /// request is streamed to `onPartial`.
+    private static func summarize(_ chapter: StoryChapter, book: String, temperature: Double = 0.3,
+                                  onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
+        func ask(_ prompt: String, streaming: Bool) async throws -> String {
+            try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, temperature: temperature,
+                                  onPartial: streaming ? onPartial : nil)
+        }
+        func one(_ text: String, streaming: Bool) async throws -> String {
             do {
-                return try await StoryAI.ask(
-                    StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: text, partial: chapter.partial),
-                    instructions: StoryRecap.recapInstructions)
+                return try await ask(StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: text, partial: chapter.partial),
+                                     streaming: streaming)
             } catch StoryAI.Failure.tooLong {
                 // more tokens to the letter than English has (another language, odd text): in halves
                 let halves = StoryRecap.pieces(of: text, limit: max(text.count / 2, 500))
                 var parts: [String] = []
                 for half in halves.prefix(4) {
-                    parts.append(try await StoryAI.ask(
-                        StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: half, partial: chapter.partial),
-                        instructions: StoryRecap.recapInstructions))
+                    parts.append(try await ask(
+                        StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: half, partial: chapter.partial), streaming: false))
                 }
-                return try await StoryAI.ask(StoryRecap.joinPrompt(chapter: chapter.title, parts: parts),
-                                             instructions: StoryRecap.recapInstructions)
+                return try await ask(StoryRecap.joinPrompt(chapter: chapter.title, parts: parts), streaming: streaming)
             }
         }
         let pieces = StoryRecap.pieces(of: chapter.text)
-        guard pieces.count > 1 else { return try await one(chapter.text) }
+        guard pieces.count > 1 else { return try await one(chapter.text, streaming: true) }
         var parts: [String] = []
         for piece in pieces {
             try Task.checkCancellation()
-            parts.append(try await one(piece))
+            parts.append(try await one(piece, streaming: false))
         }
-        return try await StoryAI.ask(StoryRecap.joinPrompt(chapter: chapter.title, parts: parts),
-                                     instructions: StoryRecap.recapInstructions)
+        return try await ask(StoryRecap.joinPrompt(chapter: chapter.title, parts: parts), streaming: true)
     }
 
     static func describe(_ error: Error) -> String {
@@ -228,46 +337,57 @@ final class StoryTeller: ObservableObject {
 
     // MARK: Kept recaps
 
-    private struct Cache: Codable {
-        var version = StoryRecap.version
-        var recaps: [String: String] = [:]
-    }
-
-    private static func cacheURL(_ id: UUID) -> URL {
+    private static func keptURL(_ id: UUID) -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return support.appendingPathComponent("Recaps", isDirectory: true).appendingPathComponent("\(id.uuidString).json")
     }
 
-    private static func loadCache(_ id: UUID) -> Cache {
-        guard let data = try? Data(contentsOf: cacheURL(id)),
-              let cache = try? JSONDecoder().decode(Cache.self, from: data),
-              cache.version == StoryRecap.version
-        else { return Cache() }
-        return cache
+    /// What is kept for the book; nothing when it was made by an older wording of what the model is asked.
+    static func kept(_ id: UUID) -> StoryRecap.Kept {
+        guard let data = try? Data(contentsOf: keptURL(id)),
+              let kept = try? JSONDecoder().decode(StoryRecap.Kept.self, from: data),
+              kept.version == StoryRecap.version
+        else { return StoryRecap.Kept() }
+        return kept
     }
 
-    private static func saveCache(_ cache: Cache, _ id: UUID) {
-        let url = cacheURL(id)
+    /// Read, changed and written back in one go — nothing waits in between, so a recap and an answer made at the
+    /// same moment do not undo each other.
+    static func update(_ id: UUID, _ change: (inout StoryRecap.Kept) -> Void) {
+        var current = kept(id)
+        change(&current)
+        let url = keptURL(id)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(cache) { try? data.write(to: url, options: .atomic) }
+        if let data = try? JSONEncoder().encode(current) { try? data.write(to: url, options: .atomic) }
     }
 }
 
-/// "Who's This?": what the passages read so far say about someone, from the model.
+/// "Who's This?": what the passages read so far say about a name — a person, a place or a thing — from the model,
+/// and, from the book's own text, where they were first met and last seen (`trail`).
 @MainActor
 final class WhoTeller: ObservableObject {
     enum Phase: Equatable {
         case looking
+        /// The model is writing the answer: what it has so far.
+        case writing(String, mentions: Int)
         case answered(String, mentions: Int)
         case failed(String)
     }
 
     @Published private(set) var phase: Phase = .looking
+    /// "First met in Chapter 3 · last seen in Chapter 12 · named 47 times", known as soon as the passages are found.
+    @Published private(set) var trail: String?
+    private let bookID: UUID
     private var task: Task<Void, Never>?
+
+    init(bookID: UUID) {
+        self.bookID = bookID
+    }
 
     #if DEBUG
     /// An answer made up, for the simulator run's photograph of the sheet (no Apple Intelligence there).
-    func debugFill() {
+    func debugFill(trail: String?) {
+        self.trail = trail
         phase = .answered("Queequeg is a harpooner from the South Seas whom Ishmael meets at the Spouter-Inn. He is tattooed from head to foot, and after a wary first night he and Ishmael become close friends.", mentions: 6)
     }
     #endif
@@ -275,20 +395,31 @@ final class WhoTeller: ObservableObject {
     func ask(about name: String, book: String, chapters: [StoryChapter]) {
         task?.cancel()
         phase = .looking
+        trail = nil
+        let bookID = bookID
         task = Task { [weak self] in
             let read = chapters.map { (title: $0.title, text: $0.text) }
-            let passages = await Task.detached { StoryRecap.mentions(of: name, in: read, limit: 20) }.value
+            let found = await Task.detached { StoryRecap.found(name, in: read) }.value
             guard !Task.isCancelled, let self else { return }
-            guard !passages.isEmpty else {
+            guard !found.passages.isEmpty else {
                 self.phase = .failed("“\(name)” hasn’t come up in what you’ve read so far.")
                 return
             }
+            self.trail = found.trail
+            let mentions = found.passages.count
+            let prompt = StoryRecap.whoPrompt(name: name, book: book, passages: found.passages)
+            let key = StoryRecap.fingerprint(StoryRecap.whoInstructions + "\n" + prompt)
+            if let kept = StoryTeller.kept(bookID).answer(for: key) {
+                self.phase = .answered(kept, mentions: mentions)
+                return
+            }
             do {
-                let answer = try await StoryAI.ask(
-                    StoryRecap.whoPrompt(name: name, book: book, passages: passages),
-                    instructions: StoryRecap.whoInstructions, length: 200)
+                let answer = try await StoryAI.ask(prompt, instructions: StoryRecap.whoInstructions, length: 200) { [weak self] text in
+                    self?.phase = .writing(text, mentions: mentions)
+                }
                 guard !Task.isCancelled else { return }
-                self.phase = .answered(answer, mentions: passages.count)
+                self.phase = .answered(answer, mentions: mentions)
+                StoryTeller.update(bookID) { $0.keepAnswer(answer, for: key) }
             } catch {
                 guard !Task.isCancelled else { return }
                 self.phase = .failed(StoryTeller.describe(error))

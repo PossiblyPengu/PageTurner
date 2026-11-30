@@ -333,7 +333,8 @@ struct ReaderView: View {
             .sheet(isPresented: $showStory) {
                 StorySoFarSheet(
                     bookID: model.book.id, title: model.book.title,
-                    voiceID: model.settings.voiceIdentifier, rate: model.settings.fittedSpeechRate
+                    voiceID: model.settings.voiceIdentifier, rate: model.settings.fittedSpeechRate,
+                    jump: { model.goToChapter(href: $0) }
                 ) { await model.textSoFar() }
                     .preferredColorScheme(scheme)
             }

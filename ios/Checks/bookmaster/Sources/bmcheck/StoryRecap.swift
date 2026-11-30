@@ -51,17 +51,264 @@ enum StoryRecap {
     /// few, where the reader met them, and then the latest, at most `limit` in all, each with its chapter. A name of
     /// several words found too seldom whole is looked for by its words as well ("Ned" for "Ned Stark").
     static func mentions(of name: String, in chapters: [(title: String, text: String)], limit: Int = 30) -> [String] {
+        found(name, in: chapters, limit: limit, context: false, budget: .max).passages
+    }
+
+    /// What the passages read so far say about a name: the passages to put to the model, and — counted from every
+    /// sentence that names them, not only the ones chosen — where they were first and last met. Nothing here is the
+    /// model's: it is the book's own text.
+    struct Mentions: Equatable {
+        /// The chosen passages, "(Chapter) sentence…", in reading order.
+        var passages: [String] = []
+        /// Sentences naming them, before the choosing.
+        var total = 0
+        /// How many chapters name them, and the first's and the last's titles.
+        var chapters = 0
+        var first: String?
+        var last: String?
+
+        /// "First met in Chapter 3 · last seen in Chapter 12 · named 47 times" — or, when it is all in one chapter,
+        /// "Named twice, in Chapter 3". Nil when they were not named.
+        var trail: String? {
+            guard total > 0, let first else { return nil }
+            let times = total == 1 ? "once" : total == 2 ? "twice" : "\(total) times"
+            if chapters <= 1 || last == nil || last == first { return "Named \(times), in \(first)" }
+            return "First met in \(first) · last seen in \(last ?? first) · named \(times)"
+        }
+    }
+
+    /// `mentions` with what is known of where they were met. With `context`, the sentence after a mention that does
+    /// not name them itself goes with it (a description usually follows the name: "Queequeg sat down. He was
+    /// tattooed from head to foot."), cut short; and the chosen passages together hold at most `budget` letters —
+    /// the model's window is about 4,000 tokens for all of it — dropping the ones just after the first few.
+    static func found(_ name: String, in chapters: [(title: String, text: String)], limit: Int = 12,
+                      context: Bool = true, budget: Int = 6_500) -> Mentions {
         let words = name.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "’" && $0 != "-" }).map(String.init)
-        guard !words.isEmpty else { return [] }
-        var found = matching([words.joined(separator: " ")], in: chapters)
-        if found.count < 3, words.count > 1 {
+        guard !words.isEmpty else { return Mentions() }
+        var hits = matching([words.joined(separator: " ")], in: chapters, context: context)
+        if hits.count < 3, words.count > 1 {
             // a lone word counts only when it is a name's: three letters or more, written with a capital
             let parts = words.filter { $0.count >= 3 && ($0.first?.isUppercase ?? false) }
-            if !parts.isEmpty { found = matching(parts, in: chapters) }
+            if !parts.isEmpty { hits = matching(parts, in: chapters, context: context) }
         }
-        guard found.count > limit else { return found }
+        var out = Mentions()
+        out.total = hits.count
+        out.chapters = Set(hits.map(\.chapter)).count
+        out.first = hits.first.map { chapters[$0.chapter].title }
+        out.last = hits.last.map { chapters[$0.chapter].title }
+        var chosen = hits.map(\.passage)
         let early = limit / 3
-        return Array(found.prefix(early)) + Array(found.suffix(limit - early))
+        if chosen.count > limit { chosen = Array(chosen.prefix(early)) + Array(chosen.suffix(limit - early)) }
+        while chosen.count > 3, chosen.reduce(0, { $0 + $1.count }) > budget {
+            chosen.remove(at: min(early, chosen.count - 2))
+        }
+        out.passages = chosen
+        return out
+    }
+
+    // MARK: Who is in it
+
+    struct Person: Identifiable, Equatable {
+        let name: String
+        /// Times named, in the text looked through, and in how many chapters.
+        let mentions: Int
+        let chapters: Int
+        var id: String { name }
+    }
+
+    private static let honorifics: Set<String> = [
+        "mr", "mrs", "ms", "miss", "mister", "missus", "dr", "doctor", "sir", "lord", "lady", "captain", "capt",
+        "master", "madam", "madame", "monsieur", "mademoiselle", "professor", "prof", "father", "mother", "uncle",
+        "aunt", "king", "queen", "prince", "princess", "saint", "st",
+    ]
+    private static let notNames: Set<String> = ["chapter", "book", "part", "volume", "section", "contents", "page", "god"]
+    private static let particles: Set<String> = ["de", "la", "le", "van", "von", "der", "den", "di", "da", "del", "du", "of", "bin", "ibn", "al", "el"]
+
+    /// The people most named in `tagged` — the names a tagger found in each chapter's text, one list per chapter —
+    /// most first. A name is cleaned (a possessive and a title taken off: "Captain Ahab's" is "Ahab"), and one that
+    /// is part of exactly one longer name ("Ned" in "Ned Stark") is the same person; a surname that two names share
+    /// ("Stark") is left alone. A name said once is not a person worth a chip (`minimum`). The name shown is the form
+    /// the book uses most. Pure: finding the names is the phone's NaturalLanguage's work.
+    static func people(in tagged: [[String]], limit: Int = 10, minimum: Int = 2) -> [Person] {
+        var stats: [String: (count: Int, chapters: Set<Int>)] = [:]
+        for (chapter, names) in tagged.enumerated() {
+            for raw in names {
+                guard let name = cleanName(raw) else { continue }
+                var entry = stats[name] ?? (0, [])
+                entry.count += 1
+                entry.chapters.insert(chapter)
+                stats[name] = entry
+            }
+        }
+        let tokens = stats.keys.reduce(into: [String: [String]]()) { $0[$1] = $1.split(separator: " ").map(String.init) }
+        func contains(_ long: [String], _ short: [String]) -> Bool {
+            guard short.count < long.count else { return false }
+            return (0 ... long.count - short.count).contains { Array(long[$0 ..< $0 + short.count]) == short }
+        }
+        // a name that sits inside exactly one longer name is that one's
+        var parent: [String: String] = [:]
+        for (name, parts) in tokens {
+            let longer = tokens.filter { contains($0.value, parts) }.map(\.key)
+            if longer.count == 1 { parent[name] = longer[0] }
+        }
+        func root(_ name: String) -> String {
+            var at = name
+            while let up = parent[at] { at = up }
+            return at
+        }
+        var groups: [String: [String]] = [:]
+        for name in stats.keys { groups[root(name), default: []].append(name) }
+        var out: [Person] = []
+        for members in groups.values {
+            let count = members.reduce(0) { $0 + (stats[$1]?.count ?? 0) }
+            let chapters = members.reduce(into: Set<Int>()) { $0.formUnion(stats[$1]?.chapters ?? []) }
+            guard count >= minimum else { continue }
+            // the form used most; a tie goes to the longer
+            let shown = members.max {
+                let a = stats[$0]?.count ?? 0, b = stats[$1]?.count ?? 0
+                return a != b ? a < b : ($0.count, $1) < ($1.count, $0)
+            } ?? members[0]
+            out.append(Person(name: shown, mentions: count, chapters: chapters.count))
+        }
+        out.sort { $0.mentions != $1.mentions ? $0.mentions > $1.mentions : $0.name < $1.name }
+        return Array(out.prefix(limit))
+    }
+
+    /// A name as a person's: no possessive, no title in front, at most four words each capitalized (bar a particle
+    /// in the middle: "Ludwig van Beethoven"); nil for anything else.
+    static func cleanName(_ raw: String) -> String? {
+        var parts = raw.replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: { $0.isWhitespace }).map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+        if let last = parts.last, last.lowercased().hasSuffix("'s") { parts[parts.count - 1] = String(last.dropLast(2)) }
+        while let first = parts.first, honorifics.contains(first.lowercased()) { parts.removeFirst() }
+        guard !parts.isEmpty, parts.count <= 4, let first = parts.first, first.first?.isUppercase == true else { return nil }
+        for (i, part) in parts.enumerated() where part.first?.isUppercase != true {
+            guard i > 0, i < parts.count - 1, particles.contains(part) else { return nil }
+        }
+        guard parts.joined().count >= 2, !notNames.contains(parts.joined(separator: " ").lowercased()) else { return nil }
+        return parts.joined(separator: " ")
+    }
+
+    // MARK: Left out, and kept
+
+    private static let frontMatterWords: Set<String> = [
+        "contents", "dedication", "epigraph", "frontispiece", "halftitle", "titlepage", "cover", "copyright", "map",
+        "maps", "illustrations", "legend",
+    ]
+    private static let frontMatterPhrases = [
+        "table of contents", "title page", "half title", "list of illustrations", "list of maps", "list of characters",
+        "cast of characters", "dramatis personae", "map of", "praise for", "also by", "other books", "books by",
+        "about the author", "by the same author", "all rights reserved",
+    ]
+
+    /// Whether a file of the book is the front of it, not the story: a contents page, a dedication, the copyright
+    /// page. Judged by its name — the contents', or the file's — and, when it is short, by what the page says. The
+    /// back matter that closes a book is judged the same way (`BookEnding.isBackMatter`), though it is never in what
+    /// has been read so far.
+    static func isFrontMatter(title: String, text: String) -> Bool {
+        let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        let words = folded.split { !$0.isLetter }.map(String.init)
+        if !words.isEmpty {
+            if words.count == 1, frontMatterWords.contains(words[0]) { return true }
+            let spaced = words.joined(separator: " ")
+            if frontMatterPhrases.contains(where: { spaced == $0 || spaced.hasPrefix($0 + " ") }) { return true }
+            if BookEnding.isBackMatter(title) { return true }
+        }
+        if text.count < 1_500 {
+            let lowered = text.lowercased()
+            if ["all rights reserved", "isbn", "first published", "printed in", "library of congress"].contains(where: lowered.contains) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// A short, steady name for `text` (FNV-1a, 64 bits): what a kept answer is filed under. Not `hashValue`, which
+    /// differs from one launch to the next.
+    static func fingerprint(_ text: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100_0000_01b3
+        }
+        return String(hash, radix: 16)
+    }
+
+    /// What is kept for a book (`Application Support/Recaps/<book>.json`): each whole chapter's recap; and, filed
+    /// under the fingerprint of what the model was asked, the recap of the chapter the reader is in as it was cut at
+    /// their place, the few latest "In Short" paragraphs and the latest answers of "Who's This?" — so the same
+    /// question at the same place is answered from here, and a changed one is asked again.
+    struct Kept: Codable, Equatable {
+        var version = StoryRecap.version
+        var recaps: [String: String] = [:]
+        var partials: [Entry] = []
+        var stories: [Entry] = []
+        var answers: [Entry] = []
+
+        struct Entry: Codable, Equatable {
+            var key: String
+            var text: String
+        }
+
+        static let partialLimit = 6
+        static let storyLimit = 6
+        static let answerLimit = 40
+
+        init() {}
+
+        private enum CodingKeys: String, CodingKey { case version, recaps, partials, stories, answers }
+
+        /// Files written before the paragraphs and answers were kept have none of them.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            version = try container.decodeIfPresent(Int.self, forKey: .version) ?? StoryRecap.version
+            recaps = try container.decodeIfPresent([String: String].self, forKey: .recaps) ?? [:]
+            partials = try container.decodeIfPresent([Entry].self, forKey: .partials) ?? []
+            stories = try container.decodeIfPresent([Entry].self, forKey: .stories) ?? []
+            answers = try container.decodeIfPresent([Entry].self, forKey: .answers) ?? []
+        }
+
+        func partial(for key: String) -> String? { partials.first { $0.key == key }?.text }
+        func story(for key: String) -> String? { stories.first { $0.key == key }?.text }
+        func answer(for key: String) -> String? { answers.first { $0.key == key }?.text }
+
+        mutating func keepPartial(_ text: String, for key: String) {
+            Self.put(Entry(key: key, text: text), into: &partials, limit: Self.partialLimit)
+        }
+
+        mutating func forgetPartial(for key: String) { partials.removeAll { $0.key == key } }
+
+        mutating func keepStory(_ text: String, for key: String) {
+            Self.put(Entry(key: key, text: text), into: &stories, limit: Self.storyLimit)
+        }
+
+        mutating func keepAnswer(_ text: String, for key: String) {
+            Self.put(Entry(key: key, text: text), into: &answers, limit: Self.answerLimit)
+        }
+
+        /// The latest last; one entry to a key; the oldest go when there are too many.
+        private static func put(_ entry: Entry, into list: inout [Entry], limit: Int) {
+            list.removeAll { $0.key == entry.key }
+            list.append(entry)
+            if list.count > limit { list.removeFirst(list.count - limit) }
+        }
+    }
+
+    /// The recap as text to send on: the book, the story in one paragraph, and each chapter's recap under its name
+    /// (what the model would not summarize is left out).
+    static func shareText(book: String, story: String?,
+                          chapters: [(title: String, summary: String, partial: Bool, declined: Bool)]) -> String {
+        var out = "The Story So Far — \(book)"
+        if let story = story?.trimmingCharacters(in: .whitespacesAndNewlines), !story.isEmpty { out += "\n\n\(story)" }
+        for chapter in chapters where !chapter.declined {
+            let summary = chapter.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !summary.isEmpty else { continue }
+            let title = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let heading = title.isEmpty ? "" : (chapter.partial ? "\(title) (so far)" : title) + "\n"
+            out += "\n\n\(heading)\(summary)"
+        }
+        return out
     }
 
     // MARK: What the model is told
@@ -97,18 +344,22 @@ enum StoryRecap {
     }
 
     static let whoInstructions = """
-        You help a reader remember the people in a book they are part way through. Answer only from the passages \
-        you are given, which are all the reader has read about the person so far, and never add anything they do not \
-        say. Answer in two or three sentences. If the passages do not make clear who it is, say so in one sentence.
+        You help a reader remember the people, places and things in a book they are part way through. Answer only \
+        from the passages you are given, which are all the reader has read about it so far, and never add anything \
+        they do not say. Answer in two or three sentences, saying whether it is a person, a place or something else. \
+        If the passages do not make clear what it is, say so in one sentence.
         """
 
     static func whoPrompt(name: String, book: String, passages: [String]) -> String {
-        "Who is \(name) in “\(book)”, from these passages?\n\n" + passages.map { "- \($0)" }.joined(separator: "\n")
+        "Who or what is \(name) in “\(book)”, from these passages?\n\n" + passages.map { "- \($0)" }.joined(separator: "\n")
     }
 
     // MARK: -
 
-    private static func matching(_ phrases: [String], in chapters: [(title: String, text: String)]) -> [String] {
+    /// Each sentence naming one of `phrases`, with the chapter it is in and — asked for — the sentence after it when
+    /// that one names no one of them itself.
+    private static func matching(_ phrases: [String], in chapters: [(title: String, text: String)],
+                                 context: Bool = false) -> [(chapter: Int, passage: String)] {
         let alternatives = phrases.map { phrase in
             phrase.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"\s+"#)
         }
@@ -116,13 +367,19 @@ enum StoryRecap {
             pattern: #"(?<![\p{L}\p{N}])(?:"# + alternatives.joined(separator: "|") + #")(?![\p{L}\p{N}])"#,
             options: [.caseInsensitive])
         else { return [] }
-        var out: [String] = []
-        for chapter in chapters {
-            for sentence in sentences(in: chapter.text) {
-                let ns = sentence as NSString
-                guard rx.firstMatch(in: sentence, range: NSRange(location: 0, length: ns.length)) != nil else { continue }
-                let short = sentence.count > 320 ? String(sentence.prefix(317)) + "…" : sentence
-                out.append("(\(chapter.title)) \(short)")
+        func names(_ sentence: String) -> Bool {
+            rx.firstMatch(in: sentence, range: NSRange(location: 0, length: (sentence as NSString).length)) != nil
+        }
+        func shortened(_ sentence: String, to limit: Int) -> String {
+            sentence.count > limit ? String(sentence.prefix(limit - 3)) + "…" : sentence
+        }
+        var out: [(chapter: Int, passage: String)] = []
+        for (index, chapter) in chapters.enumerated() {
+            let all = sentences(in: chapter.text)
+            for (i, sentence) in all.enumerated() where names(sentence) {
+                var passage = "(\(chapter.title)) \(shortened(sentence, to: 320))"
+                if context, i + 1 < all.count, !names(all[i + 1]) { passage += " " + shortened(all[i + 1], to: 200) }
+                out.append((index, passage))
             }
         }
         return out

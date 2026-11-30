@@ -43,6 +43,102 @@ func runStoryRecapChecks() {
     check("sentences, spaces closed up", StoryRecap.sentences(in: "One.  Two!\nThree   four? “Five.” Six") == ["One.", "Two!", "Three four?", "“Five.”", "Six"],
           StoryRecap.sentences(in: "One.  Two!\nThree   four? “Five.” Six").joined(separator: "|"))
 
+    section("Who's this: where they were met, what the model is given")
+    let book = [
+        (title: "One", text: "Queequeg sat down. He was tattooed from head to foot. The fire burned. Queequeg smiled."),
+        (title: "Two", text: "Ishmael slept. Then Queequeg woke."),
+    ]
+    let found = StoryRecap.found("Queequeg", in: book)
+    check("a mention comes with the sentence after it, when that one names no one",
+          found.passages == ["(One) Queequeg sat down. He was tattooed from head to foot.", "(One) Queequeg smiled.", "(Two) Then Queequeg woke."],
+          found.passages.joined(separator: " | "))
+    check("…and none of it with the old call",
+          StoryRecap.mentions(of: "Queequeg", in: book) == ["(One) Queequeg sat down.", "(One) Queequeg smiled.", "(Two) Then Queequeg woke."])
+    check("counted from every sentence: how many, in how many chapters, first and last",
+          found.total == 3 && found.chapters == 2 && found.first == "One" && found.last == "Two", "\(found)")
+    check("the trail says where they were first met and last seen",
+          found.trail == "First met in One · last seen in Two · named 3 times", found.trail ?? "nil")
+    check("named in one chapter only", StoryRecap.found("Ishmael", in: book).trail == "Named once, in Two"
+          && StoryRecap.found("Queequeg", in: [book[0]]).trail == "Named twice, in One")
+    check("no one named, no trail", StoryRecap.found("Ahab", in: book).trail == nil && StoryRecap.found("", in: book).trail == nil)
+    let long = (1 ... 40).map { (title: "C\($0)", text: "Ned did thing \($0) in a long and winding way that takes up room in the window.") }
+    let fitted = StoryRecap.found("Ned", in: long, limit: 30, context: true, budget: 1_000)
+    check("the passages fit what the model can take, the first and the latest kept",
+          fitted.passages.reduce(0) { $0 + $1.count } <= 1_000 && fitted.passages.first?.hasPrefix("(C1) ") == true
+              && fitted.passages.last?.hasPrefix("(C40) ") == true && fitted.total == 40 && fitted.chapters == 40,
+          "\(fitted.passages.count) passages, \(fitted.passages.reduce(0) { $0 + $1.count }) letters")
+    check("it asks about places and things too", StoryRecap.whoPrompt(name: "the Pequod", book: "Moby-Dick", passages: ["(One) The Pequod sailed."])
+          .hasPrefix("Who or what is the Pequod") && StoryRecap.whoInstructions.contains("places"))
+
+    section("Story so far: people in it")
+    let tagged = [
+        ["Queequeg", "Ishmael", "Captain Ahab", "Queequeg"],
+        ["Ahab’s", "Ahab", "Queequeg", "Ishmael", "Starbuck", "Mr. Starbuck", "Mr. Stubb"],
+        ["Ned Stark", "Ned", "Ned", "Sansa Stark", "Stark", "Stark", "Chapter", "God"],
+    ]
+    let people = StoryRecap.people(in: tagged)
+    check("the people most named, most first, a title and a possessive taken off",
+          people.map(\.name) == ["Ahab", "Ned", "Queequeg", "Ishmael", "Starbuck", "Stark"], people.map(\.name).joined(separator: ","))
+    check("counted with their chapters", people.first { $0.name == "Queequeg" }.map { ($0.mentions, $0.chapters) } ?? (0, 0) == (3, 2)
+          && people.first { $0.name == "Ahab" }.map { ($0.mentions, $0.chapters) } ?? (0, 0) == (3, 2))
+    check("a first name and the full name are one person, shown as the form used most",
+          people.first { $0.name == "Ned" }?.mentions == 3 && !people.contains { $0.name == "Ned Stark" })
+    check("a surname two names share is left alone; one named once is not listed",
+          people.contains { $0.name == "Stark" } && !people.contains { $0.name == "Stubb" } && !people.contains { $0.name == "Sansa Stark" })
+    check("not a chapter or a god", !people.contains { ["Chapter", "God"].contains($0.name) })
+    let crowd = (1 ... 30).map { ["Person\(String(UnicodeScalar(64 + $0)!))", "Person\(String(UnicodeScalar(64 + $0)!))"] }
+    check("at most ten", StoryRecap.people(in: crowd).count == 10 && StoryRecap.people(in: crowd, limit: 3).count == 3)
+    check("nothing tagged, no one", StoryRecap.people(in: []).isEmpty && StoryRecap.people(in: [[], []]).isEmpty)
+    check("a name made clean: possessive, title, particles",
+          StoryRecap.cleanName("Captain Ahab’s") == "Ahab" && StoryRecap.cleanName("Mr. Darcy") == "Darcy"
+              && StoryRecap.cleanName("Ludwig van Beethoven") == "Ludwig van Beethoven" && StoryRecap.cleanName("Jean-Luc Picard") == "Jean-Luc Picard"
+              && StoryRecap.cleanName("O'Brien") == "O'Brien")
+    check("…and what is not one is refused",
+          StoryRecap.cleanName("the whale") == nil && StoryRecap.cleanName("A") == nil && StoryRecap.cleanName("Captain") == nil
+              && StoryRecap.cleanName("One Two Three Four Five") == nil && StoryRecap.cleanName("Mr. ") == nil && StoryRecap.cleanName("") == nil)
+
+    section("Story so far: front matter, what is kept, sharing")
+    check("a contents page, a dedication, the copyright page and a title page are not the story",
+          ["Contents", "Table of Contents", "Copyright Page", "Title Page", "Dedication", "Map of Westeros", "Praise for the Novel", "Also by Frank Herbert",
+           "Epigraph", "Cast of Characters"].allSatisfy { StoryRecap.isFrontMatter(title: $0, text: String(repeating: "x ", count: 800)) })
+    check("a chapter is, whatever it is called",
+          !["Chapter 1", "Prologue", "The Index Card", "The Dedication of the Temple", "Loomings", "Section 4"].contains {
+              StoryRecap.isFrontMatter(title: $0, text: String(repeating: "x ", count: 800))
+          })
+    check("a short page that says all rights reserved is, whatever it is called",
+          StoryRecap.isFrontMatter(title: "Section 2", text: "Copyright © 2020. All rights reserved. ISBN 978-0-00-000000-0.")
+              && !StoryRecap.isFrontMatter(title: "Section 2", text: String(repeating: "All rights reserved, said the king. ", count: 60)))
+    check("a fingerprint is the same each time and differs by text",
+          StoryRecap.fingerprint("a") == "af63dc4c8601ec8c" && StoryRecap.fingerprint("") == "cbf29ce484222325"
+              && StoryRecap.fingerprint("ab") != StoryRecap.fingerprint("ba"))
+    var kept = StoryRecap.Kept()
+    kept.recaps["c1"] = "He went to sea."
+    for i in 1 ... 8 { kept.keepStory("story \(i)", for: "k\(i)") }
+    check("the latest six paragraphs are kept", kept.stories.count == 6 && kept.story(for: "k1") == nil && kept.story(for: "k3") == "story 3"
+          && kept.story(for: "k8") == "story 8")
+    kept.keepStory("again", for: "k3")
+    check("a paragraph made again replaces the one before and is the latest",
+          kept.stories.count == 6 && kept.story(for: "k3") == "again" && kept.stories.last?.key == "k3")
+    for i in 1 ... 45 { kept.keepAnswer("a\(i)", for: "w\(i)") }
+    check("the latest forty answers are kept", kept.answers.count == 40 && kept.answer(for: "w5") == nil && kept.answer(for: "w6") == "a6")
+    for i in 1 ... 8 { kept.keepPartial("part \(i)", for: "p\(i)") }
+    kept.forgetPartial(for: "p8")
+    check("the latest six recaps of a chapter being read are kept, and one can be forgotten",
+          kept.partials.count == 5 && kept.partial(for: "p2") == nil && kept.partial(for: "p3") == "part 3" && kept.partial(for: "p8") == nil)
+    let again = (try? JSONDecoder().decode(StoryRecap.Kept.self, from: JSONEncoder().encode(kept)))
+    check("what is kept comes back as it was", again == kept)
+    let old = (try? JSONDecoder().decode(StoryRecap.Kept.self, from: Data(#"{"version":1,"recaps":{"a":"b"}}"#.utf8)))
+    check("a file written before paragraphs and answers were kept still reads",
+          old?.recaps == ["a": "b"] && old?.partials.isEmpty == true && old?.stories.isEmpty == true && old?.answers.isEmpty == true
+              && old?.version == 1)
+    let share = StoryRecap.shareText(book: "Moby-Dick", story: " A whaler's tale. ", chapters: [
+        (title: "Chapter 1", summary: "He goes to sea.", partial: false, declined: false),
+        (title: "Chapter 2", summary: "—", partial: false, declined: true),
+        (title: "Chapter 3", summary: "He meets Queequeg.", partial: true, declined: false),
+        (title: "", summary: "A chapter with no name.", partial: false, declined: false),
+    ])
+    check("the recap as text to share", share == "The Story So Far — Moby-Dick\n\nA whaler's tale.\n\nChapter 1\nHe goes to sea.\n\nChapter 3 (so far)\nHe meets Queequeg.\n\nA chapter with no name.", share)
+
     section("Story so far: listening")
     let one = StoryListen.blocks(story: "  A whaler's tale begins.  ", chapters: [
         .init(id: "c1", title: "Chapter 1", summary: "Ishmael goes to sea."),
