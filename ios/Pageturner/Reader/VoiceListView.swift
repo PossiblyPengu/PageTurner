@@ -65,14 +65,16 @@ struct VoiceListView: View {
     /// Loading, and the downloads the list is waiting on.
     private func following<V: View>(_ content: V) -> some View {
         content
-            .task { await load() }
             // coming back from iOS Settings after downloading a voice
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-                Task { await load() }
+                look()
             }
             // auditioning voices goes with a quiet book: narration holds (not stops) while
             // this screen is up — the samples and the speaking voice never overlap
-            .onAppear { AudioFocus.shared.pauseAll() }
+            .onAppear {
+                AudioFocus.shared.pauseAll()
+                look()
+            }
             .onDisappear { preview.stop() }
             .onChange(of: source) { _, _ in
                 preview.stop()
@@ -172,7 +174,7 @@ struct VoiceListView: View {
                 Text("iOS hasn’t listed any voices yet. Give it a moment and look again — and if there are still none, add one under Settings → Accessibility → Spoken Content → Voices.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Button("Look Again") { Task { await load() } }
+                Button("Look Again") { look() }
                     .buttonStyle(.bordered)
             }
             .padding(.vertical, 6)
@@ -437,14 +439,23 @@ struct VoiceListView: View {
         .accessibilityLabel(playing ? "Stop sample" : "Hear \(voice?.displayName ?? "the automatic voice")")
     }
 
-    /// On the main actor: iOS's voice list is read through accessibility, which does not take being asked from the
-    /// background pool (it logs a concurrency fault there).
-    @MainActor private func load() async {
-        // right after launch iOS can answer with an empty list for a moment
+    /// Reads iOS's voice list straight away, from the view's own callbacks: asked from inside a Swift concurrency task it
+    /// goes through accessibility, which logs a concurrency fault there. Only an empty answer (right after launch iOS
+    /// can give one for a moment) is waited out, by `waitForVoices`.
+    private func look() {
+        voices = SystemVoices.readable()
+        if voices.isEmpty {
+            Task { await waitForVoices() }
+        } else {
+            looked = true
+        }
+    }
+
+    private func waitForVoices() async {
         for _ in 0..<5 {
+            try? await Task.sleep(nanoseconds: 400_000_000)
             voices = SystemVoices.readable()
             if !voices.isEmpty { break }
-            try? await Task.sleep(nanoseconds: 400_000_000)
         }
         looked = true
     }
