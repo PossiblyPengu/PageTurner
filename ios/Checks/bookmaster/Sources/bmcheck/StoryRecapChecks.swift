@@ -42,4 +42,34 @@ func runStoryRecapChecks() {
     check("a few recaps go whole", StoryRecap.storyPrompt(book: "Dune", recaps: Array(recaps.prefix(2))).contains("Chapter 1:"))
     check("sentences, spaces closed up", StoryRecap.sentences(in: "One.  Two!\nThree   four? “Five.” Six") == ["One.", "Two!", "Three four?", "“Five.”", "Six"],
           StoryRecap.sentences(in: "One.  Two!\nThree   four? “Five.” Six").joined(separator: "|"))
+
+    section("Story so far: listening")
+    let one = StoryListen.blocks(story: "  A whaler's tale begins.  ", chapters: [
+        .init(id: "c1", title: "Chapter 1", summary: "Ishmael goes to sea."),
+        .init(id: "c2", title: "The Carpet-Bag", summary: "He meets Queequeg.", partial: true),
+        .init(id: "c3", title: "Chapter 3", summary: "—", declined: true),
+        .init(id: "c4", title: "Chapter 4", summary: "   "),
+        .init(id: "c5", title: "", summary: "A chapter with no name."),
+        .init(id: "c6", title: "Why?", summary: "A question first."),
+    ])
+    check("the story first, trimmed, then each chapter under its name",
+          one.first == .init(id: StoryListen.storyID, text: "A whaler's tale begins.")
+              && one[1] == .init(id: "c1", text: "Chapter 1. Ishmael goes to sea."), "\(one)")
+    check("a chapter being read says so", one[2].text == "The Carpet-Bag, so far. He meets Queequeg.", one[2].text)
+    check("what the model would not summarize, and an empty recap, are not said",
+          !one.contains { $0.id == "c3" || $0.id == "c4" }, "\(one.map(\.id))")
+    check("a chapter with no name is said without one, and a name with its mark keeps it",
+          one.first { $0.id == "c5" }?.text == "A chapter with no name."
+              && one.first { $0.id == "c6" }?.text == "Why? A question first.")
+    check("nothing to say is no blocks", StoryListen.blocks(story: nil, chapters: []).isEmpty
+              && StoryListen.blocks(story: "  ", chapters: []).isEmpty)
+    check("a voice fits text in its own language, whatever the region or the spelling of the tag",
+          StoryListen.voiceFits(voiceLanguage: "en-GB", textLanguage: "en")
+              && StoryListen.voiceFits(voiceLanguage: "en_US", textLanguage: "en-AU")
+              && StoryListen.voiceFits(voiceLanguage: "FR", textLanguage: "fr-CA"))
+    check("…and not text in another", !StoryListen.voiceFits(voiceLanguage: "fr-FR", textLanguage: "en")
+              && !StoryListen.voiceFits(voiceLanguage: "de", textLanguage: "en-US"))
+    check("when a language is not known the reader's voice stands",
+          StoryListen.voiceFits(voiceLanguage: nil, textLanguage: "en") && StoryListen.voiceFits(voiceLanguage: "en", textLanguage: nil)
+              && StoryListen.voiceFits(voiceLanguage: "", textLanguage: "en"))
 }

@@ -250,6 +250,8 @@ struct ReaderView: View {
                     contentsTab = .search
                     showContents = true
                 case "contents": showContents = true
+                // The Story So Far with a made-up recap, and while it is read aloud (`StorySoFarSheet`)
+                case "story", "storylisten": showStory = true
                 case "settings": showSettings = true
                 case "voices": showVoices = true
                 case "search":
@@ -327,7 +329,10 @@ struct ReaderView: View {
                     .preferredColorScheme(scheme)
             }
             .sheet(isPresented: $showStory) {
-                StorySoFarSheet(bookID: model.book.id, title: model.book.title) { await model.textSoFar() }
+                StorySoFarSheet(
+                    bookID: model.book.id, title: model.book.title,
+                    voiceID: model.settings.voiceIdentifier, rate: model.settings.fittedSpeechRate
+                ) { await model.textSoFar() }
                     .preferredColorScheme(scheme)
             }
             .sheet(item: $model.picked) { picked in
