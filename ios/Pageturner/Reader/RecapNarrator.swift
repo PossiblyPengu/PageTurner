@@ -50,7 +50,7 @@ final class RecapNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         begin()
         active = true
         switch Self.choose(voiceID, language: language) {
-        case let .neural(entry): speakNeural(spoken, entry: entry, rate: rate, token: run)
+        case let .neural(entry): speakNeural(spoken, entry: entry, rate: rate, language: language, token: run)
         case let .device(voice): speakDevice(spoken, voice: voice, rate: rate)
         }
     }
@@ -133,7 +133,8 @@ final class RecapNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     // MARK: A neural voice
 
-    private func speakNeural(_ blocks: [(id: String, text: String)], entry: NeuralVoiceIndex.Entry, rate: Double, token: Int) {
+    private func speakNeural(_ blocks: [(id: String, text: String)], entry: NeuralVoiceIndex.Entry, rate: Double,
+                             language: String?, token: Int) {
         neuralTask = Task { [weak self] in
             func make(_ i: Int, ahead: Bool) -> Task<NeuralSynth.Audio?, Never> {
                 Task {
@@ -143,7 +144,17 @@ final class RecapNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             }
             var next: Task<NeuralSynth.Audio?, Never>? = make(0, ahead: false)
             for i in blocks.indices {
-                guard !Task.isCancelled, let audio = await next?.value else { break }
+                guard !Task.isCancelled else { break }
+                guard let audio = await next?.value else {
+                    // the voice could not make this paragraph (its files, or no room to work in): the phone's own voice
+                    // reads from here, rather than the button going quiet with nothing said
+                    if !Task.isCancelled, let self, self.run == token {
+                        self.neuralTask = nil
+                        self.speakDevice(Array(blocks[i...]), voice: SystemVoices.automatic(for: language), rate: rate)
+                        return
+                    }
+                    break
+                }
                 // the next is made while this one is said
                 next = i + 1 < blocks.count ? make(i + 1, ahead: true) : nil
                 guard let self, self.run == token, !Task.isCancelled else { break }
