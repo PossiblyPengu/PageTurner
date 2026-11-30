@@ -1,20 +1,35 @@
 import SwiftUI
 
-/// "The Story So Far" (More menu): the story in a paragraph, and chapter by chapter, from what has been read —
-/// made on the phone by Apple's model (`StoryTeller`), and never from anything past the reader's place. It can be
-/// read aloud (`RecapNarrator`), in the voice the reader reads aloud with.
+/// A name tapped in the People row, to be asked about.
+private struct PickedName: Identifiable {
+    let id = UUID()
+    let name: String
+}
+
+/// "The Story So Far" (More menu): the story in a paragraph, the people in it, and chapter by chapter, from what has
+/// been read — made on the phone by Apple's model (`StoryTeller`), and never from anything past the reader's place.
+/// It fills in as the model writes it. A name opens Who's This? over it; a chapter's recap goes to that chapter, or is
+/// made again from its menu; the whole of it can be shared, or read aloud (`RecapNarrator`) in the voice the reader
+/// reads aloud with.
 struct StorySoFarSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var teller: StoryTeller
     @ObservedObject private var narrator = RecapNarrator.shared
     private let bookID: UUID
+    private let bookTitle: String
     /// The reader's read-aloud voice (nil: Automatic) and speed, which Listen speaks with.
     private let voiceID: String?
     private let rate: Double
     private let load: () async -> [StoryChapter]
+    /// Takes the reader to the chapter whose file is named.
+    private let jump: (String) -> Void
     @State private var chapters: [StoryChapter] = []
+    @State private var people: [StoryRecap.Person] = []
+    @State private var asking: PickedName?
 
-    init(bookID: UUID, title: String, voiceID: String? = nil, rate: Double = 1, load: @escaping () async -> [StoryChapter]) {
+    init(bookID: UUID, title: String, voiceID: String? = nil, rate: Double = 1,
+         jump: @escaping (String) -> Void = { _ in }, load: @escaping () async -> [StoryChapter]) {
         let teller = StoryTeller(bookID: bookID, bookTitle: title)
         #if DEBUG
         // the simulator run has no Apple Intelligence: a recap made up, to photograph the sheet
@@ -22,8 +37,10 @@ struct StorySoFarSheet: View {
         #endif
         _teller = StateObject(wrappedValue: teller)
         self.bookID = bookID
+        self.bookTitle = title
         self.voiceID = voiceID
         self.rate = rate
+        self.jump = jump
         self.load = load
     }
 
@@ -31,6 +48,13 @@ struct StorySoFarSheet: View {
     private var blocks: [StoryListen.Block] {
         StoryListen.blocks(story: teller.story, chapters: teller.recaps.map {
             .init(id: $0.id, title: $0.chapter, summary: $0.summary, partial: $0.partial, declined: $0.declined)
+        })
+    }
+
+    /// What Share sends: the same, as text.
+    private var shareText: String {
+        StoryRecap.shareText(book: bookTitle, story: teller.story, chapters: teller.recaps.map {
+            (title: $0.chapter, summary: $0.summary, partial: $0.partial, declined: $0.declined)
         })
     }
 
@@ -59,20 +83,14 @@ struct StorySoFarSheet: View {
                     }
                 }
                 progress
-                if !teller.recaps.isEmpty {
-                    Section("Chapter by Chapter") {
-                        ForEach(teller.recaps) { recap in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(recap.partial ? "\(recap.chapter) (so far)" : recap.chapter)
-                                    .font(.subheadline.weight(.semibold))
-                                Text(recap.summary)
-                                    .font(.subheadline)
-                                    .foregroundStyle(recap.declined ? .secondary : .primary)
-                            }
-                            .padding(.vertical, 2)
-                            .id(recap.id)
-                            .listRowBackground(lit(recap.id))
-                        }
+                peopleRow
+                if !teller.shown.isEmpty {
+                    Section {
+                        ForEach(teller.shown) { recap in row(recap) }
+                    } header: {
+                        Text("Chapter by Chapter")
+                    } footer: {
+                        Text("Tap a chapter to go there. Hold one to make its recap again.")
                     }
                 }
                 if teller.skipped > 0, !teller.isWorking {
@@ -104,15 +122,27 @@ struct StorySoFarSheet: View {
                     Button { toggleListening() } label: {
                         Image(systemName: narrator.active ? "stop.fill" : "speaker.wave.2.fill")
                     }
-                    .disabled(!narrator.active && blocks.isEmpty)
+                    .disabled(!narrator.active && (teller.isWorking || blocks.isEmpty))
                     .accessibilityLabel(narrator.active ? "Stop listening" : "Listen to the story so far")
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
+                        .disabled(teller.isWorking || teller.recaps.isEmpty)
+                        .accessibilityLabel("Share the story so far")
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .sheet(item: $asking) { pick in
+                WhoSheet(name: pick.name, book: bookTitle, bookID: bookID, voiceID: voiceID, rate: rate) { chapters }
+                    .preferredColorScheme(colorScheme)
+            }
             .task {
                 #if DEBUG
-                // a made-up recap (see `init`): nothing to load or make; `storylisten` is photographed mid-sentence
+                // a made-up recap (see `init`): nothing to make; the people are found in made-up prose by the real
+                // tagger; `storylisten` is photographed mid-sentence
                 if teller.phase == .done {
+                    chapters = StoryPeople.debugChapters
+                    people = await StoryPeople.find(in: chapters)
                     if DebugScenario.readerSheet == "storylisten", let second = teller.recaps.dropFirst().first {
                         narrator.debugPose(second.id)
                     }
@@ -121,10 +151,85 @@ struct StorySoFarSheet: View {
                 #endif
                 chapters = await load()
                 teller.tell(chapters, fromStart: false)
+                people = await StoryPeople.find(in: chapters)
             }
             .onDisappear {
                 teller.cancel()
                 narrator.stop()
+            }
+        }
+    }
+
+    /// A chapter's recap: tap to go to the chapter, hold to make it again (or, one the model would not make, to try).
+    private func row(_ recap: StoryTeller.Recap) -> some View {
+        Button {
+            narrator.stop()
+            jump(recap.id)
+            dismiss()
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(recap.partial ? "\(recap.chapter) (so far)" : recap.chapter)
+                        .font(.subheadline.weight(.semibold))
+                    Text(recap.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(recap.declined ? .secondary : .primary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 3)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(recap.id)
+        .listRowBackground(lit(recap.id))
+        .contextMenu {
+            if !teller.isWorking, teller.draft == nil {
+                Button {
+                    narrator.stop()
+                    teller.remake(recap.id, among: chapters)
+                } label: {
+                    Label(recap.declined ? "Try Again" : "Make Again", systemImage: "arrow.clockwise")
+                }
+            }
+        }
+        .accessibilityHint("Goes to this chapter")
+    }
+
+    /// The people named in what has been read: a name opens Who's This?.
+    @ViewBuilder
+    private var peopleRow: some View {
+        if !people.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(people) { person in
+                            Button {
+                                narrator.stop()
+                                asking = PickedName(name: person.name)
+                            } label: {
+                                Text(person.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Capsule().fill(Color.ptAccent.opacity(0.14)))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(person.name)
+                            .accessibilityHint("Who’s this? Named in \(person.chapters == 1 ? "one chapter" : "\(person.chapters) chapters")")
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            } header: {
+                Text("People So Far")
+            } footer: {
+                Text("Tap a name for who they are. Found on this iPhone; a place can slip in.")
             }
         }
     }
@@ -142,6 +247,8 @@ struct StorySoFarSheet: View {
             }
         case .telling:
             Section { ProgressView("Putting the story together…") }
+        case .remaking:
+            Section { ProgressView("Making this one again…") }
         case let .failed(message):
             Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
         case .done:
@@ -150,7 +257,9 @@ struct StorySoFarSheet: View {
     }
 }
 
-/// "Who's This?" (the selection menu): what the passages read so far say about a name, from Apple's model.
+/// "Who's This?" (the selection menu, and a name in The Story So Far): what the passages read so far say about a name
+/// — a person, a place, a thing — from Apple's model, written out as the model writes it, and under it where the
+/// book first met and last saw them. Read from the book's own text, not made by the model.
 struct WhoSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var teller: WhoTeller
@@ -165,10 +274,13 @@ struct WhoSheet: View {
 
     init(name: String, book: String, bookID: UUID, voiceID: String? = nil, rate: Double = 1,
          load: @escaping () async -> [StoryChapter]) {
-        let teller = WhoTeller()
+        let teller = WhoTeller(bookID: bookID)
         #if DEBUG
-        // the simulator run has no Apple Intelligence: an answer made up, to photograph the sheet
-        if let sheet = DebugScenario.readerSheet, ["who", "wholisten"].contains(sheet) { teller.debugFill() }
+        // the simulator run has no Apple Intelligence: an answer made up, to photograph the sheet; where they were
+        // met is read from made-up prose by the real code
+        if let sheet = DebugScenario.readerSheet, ["who", "wholisten"].contains(sheet) {
+            teller.debugFill(trail: StoryRecap.found(name, in: StoryPeople.debugChapters.map { (title: $0.title, text: $0.text) }).trail)
+        }
         #endif
         _teller = StateObject(wrappedValue: teller)
         self.name = name
@@ -196,10 +308,17 @@ struct WhoSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if let trail = teller.trail {
+                    Section {
+                        Label(trail, systemImage: "book.pages")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 switch teller.phase {
                 case .looking:
                     ProgressView("Looking through what you’ve read…")
-                case let .answered(answer, mentions):
+                case let .writing(answer, mentions), let .answered(answer, mentions):
                     Section {
                         Text(answer).textSelection(.enabled)
                             // tinted while it is read to the reader
