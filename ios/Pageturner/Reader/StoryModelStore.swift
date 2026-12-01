@@ -115,6 +115,8 @@ final class StoryModelStore {
             phase = .failed("The download stopped: \(failure.localizedDescription)")
             return
         }
+        // checking at once, so iOS's background allowance is held until the file is checked and in place
+        phase = .checking
         Task { await finish() }
     }
 
@@ -124,19 +126,26 @@ final class StoryModelStore {
     }
 
     func backgroundEventsDone() {
+        guard phase != .checking else { return }
         backgroundCompletion?()
         backgroundCompletion = nil
     }
 
     // MARK: -
 
-    /// A download iOS kept going while the app was closed shows as one.
+    /// A download iOS kept going while the app was closed shows as one; one that landed but was not checked and put in
+    /// place (the app was ended first) is finished now.
     private func adoptRunning() async {
-        guard phase == .absent, !(await downloader.allTasks).isEmpty else { return }
-        phase = .downloading(0)
+        guard phase == .absent else { return }
+        if !(await downloader.allTasks).isEmpty {
+            phase = .downloading(0)
+        } else if FileManager.default.fileExists(atPath: Self.partial.path) {
+            await finish()
+        }
     }
 
     private func finish() async {
+        defer { backgroundEventsDone() }
         phase = .checking
         let part = Self.partial
         let digest = await Task.detached(priority: .userInitiated) { Self.digest(of: part) }.value
