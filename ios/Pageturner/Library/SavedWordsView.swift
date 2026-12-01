@@ -60,7 +60,7 @@ struct SavedWordsView: View {
     }
 
     var body: some View {
-        List {
+        PTList {
             ForEach(shown) { entry in
                 Button { defining = DictionaryRequest(term: entry.word.word) } label: {
                     VStack(alignment: .leading, spacing: 4) {

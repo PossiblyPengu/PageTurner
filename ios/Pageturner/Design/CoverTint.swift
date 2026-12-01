@@ -35,7 +35,7 @@ struct CoverTintBackdrop: View {
 
     var body: some View {
         LinearGradient(
-            colors: [tint.opacity(0.35), Color(.systemGroupedBackground)],
+            colors: [tint.opacity(0.32), Color.ptPage],
             startPoint: .top, endPoint: .center
         )
         .ignoresSafeArea()

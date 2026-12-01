@@ -328,7 +328,7 @@ struct LibraryView: View {
                     // a series together, under its name
                     ForEach(seriesSections(books), id: \.title) { section in
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(section.title).font(.title3.weight(.semibold))
+                            Text(section.title).font(.ptSerif(.title3))
                             BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView)
                         }
                     }
@@ -340,6 +340,7 @@ struct LibraryView: View {
             .padding(.bottom, 24)
         }
         .ptSoftScrollEdges()
+        .ptPage()
         .refreshable {
             library.refreshMissing()
             await FolderWatcher.shared.scan(library: library)
@@ -415,7 +416,8 @@ struct LibraryView: View {
                                 .font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
-                                .background(active ? Color.ptAccent : Color(.tertiarySystemFill), in: Capsule())
+                                .background(active ? Color.ptAccent : Color.ptRaised, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.ptHairline, lineWidth: active ? 0 : 0.5))
                                 .foregroundStyle(active ? Color.ptOnAccent : Color.primary)
                         }
                         .buttonStyle(.plain)

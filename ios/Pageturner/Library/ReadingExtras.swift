@@ -51,7 +51,7 @@ struct ReadingGoalCard: View {
             .accessibilityLabel("Daily goal, \(goal) minutes")
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .ptCard(cornerRadius: 22)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")")
     }
@@ -82,7 +82,7 @@ struct NextInSeriesRow: View {
             .controlSize(.small)
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .ptCard(cornerRadius: 18)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .accessibilityElement(children: .contain)
@@ -120,7 +120,7 @@ struct ListeningRow: View {
             .accessibilityLabel("Play \(book.title)")
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .ptCard(cornerRadius: 18)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .accessibilityElement(children: .contain)
@@ -157,7 +157,7 @@ struct PartnerStrip: View {
                         Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
                     }
                     .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .ptCard(cornerRadius: 18)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

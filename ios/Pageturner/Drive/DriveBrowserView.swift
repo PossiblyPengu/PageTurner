@@ -188,7 +188,7 @@ struct DriveBrowserView: View {
     }
 
     private var roots: some View {
-        List {
+        PTList {
             NavigationLink(value: DriveLocation.myDrive) {
                 Label("My Drive", systemImage: "externaldrive")
             }
@@ -274,7 +274,7 @@ struct DriveFolderView: View {
     }
 
     private var list: some View {
-        List {
+        PTList {
             if let loadError {
                 Section {
                     Text(loadError).font(.footnote).foregroundStyle(.red)

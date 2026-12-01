@@ -16,7 +16,7 @@ struct BookMasterAccountPage: View {
     private let notifier = Notifier.shared
 
     var body: some View {
-        Form {
+        PTForm {
             if let user = bookMaster.user {
                 accountSection(user)
                 sendingSection
@@ -133,7 +133,7 @@ struct NotificationsSettingsPage: View {
     private let inbox = BMInboxStore.shared
 
     var body: some View {
-        Form {
+        PTForm {
             insideSection
             outsideSection
             Section {
@@ -213,7 +213,7 @@ struct ChatAppsSettingsPage: View {
     @State private var confirmWebSignOut = false
 
     var body: some View {
-        Form {
+        PTForm {
             Section {
                 Toggle("Chat button on every screen", isOn: $chatButton)
             } header: {

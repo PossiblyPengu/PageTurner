@@ -47,7 +47,7 @@ struct QuickLightSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PTForm {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Dim").font(.subheadline)
@@ -169,7 +169,7 @@ struct HighlightEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PTForm {
                 Section {
                     Text(highlight.text.isEmpty ? "Highlight" : highlight.text)
                         .font(.callout)

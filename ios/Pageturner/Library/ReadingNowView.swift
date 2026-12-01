@@ -122,13 +122,13 @@ struct ReadingNowView: View {
                                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                             }
                             .padding(14)
-                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .ptCard(cornerRadius: 16)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                     if !alsoReading.isEmpty {
-                        Text("Also reading").font(.title3.weight(.semibold))
+                        Text("Also reading").font(.ptSerif(.title3))
                         BookGrid(books: alsoReading)
                     }
                 }
@@ -137,6 +137,7 @@ struct ReadingNowView: View {
                 .ptReadableWidth()
             }
             .ptSoftScrollEdges()
+            .ptPage()
             .navigationTitle("Reading")
             .toolbar { SettingsToolbarItem(router: router) }
             .sheet(isPresented: $showHighlights) { HighlightsHubView() }
@@ -150,6 +151,8 @@ struct ContinueCard: View {
     let cover: UIImage?
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The card takes a wash of the book's colour — its cover's, or its jacket's.
+    @State private var tint: Color?
 
     var body: some View {
         // beside the cover normally; under it when the text is large enough to need the width
@@ -165,7 +168,7 @@ struct ContinueCard: View {
                     .foregroundStyle(Color.ptAccent)
                     .textCase(.uppercase)
                 Text(book.title)
-                    .font(.headline)
+                    .font(.ptSerif(.headline))
                     .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                 if !book.author.isEmpty {
                     Text(book.author)
@@ -190,7 +193,10 @@ struct ContinueCard: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Color.ptAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .ptCard(cornerRadius: 24, tint: tint ?? .ptAccent)
+        .task(id: book.title + (cover.map { String(ObjectIdentifier($0).hashValue) } ?? "")) {
+            tint = BookCoverView.tint(for: book, cover: cover)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .onTapGesture(perform: action)
         .accessibilityElement(children: .contain)

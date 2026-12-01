@@ -20,7 +20,7 @@ struct SavedVoicesView: View {
                     "No Saved Voices", systemImage: "arrow.down.circle",
                     description: Text("Neural voices you download are kept here, so they work offline."))
             } else {
-                List {
+                PTList {
                 Section {
                     ForEach(store.installedVoices) { voice in
                         savedRow(voice)
@@ -87,7 +87,7 @@ struct SpeakerPickerView: View {
     private var info: NeuralVoiceFormat.Installed? { store.installed[voice.key] }
 
     var body: some View {
-        List {
+        PTList {
             ForEach(0 ..< max(voice.speakers, 1), id: \.self) { sid in
                 if shown(sid) { row(sid) }
             }

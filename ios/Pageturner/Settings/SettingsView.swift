@@ -68,19 +68,19 @@ struct SettingsView: View {
     private var searchableRows: [(page: SettingsDestination, title: String, symbol: String, tint: Color)] {
         var rows: [(SettingsDestination, String, String, Color)] = [
             (.bookmaster, "BookMaster", "link", .ptAccent),
-            (.reading, "Reading", "book.fill", .blue),
-            (.readaloud, "Read Aloud", "speaker.wave.2.fill", .indigo),
-            (.playback, "Audiobooks", "headphones", .orange),
-            (.appearance, "Appearance", "circle.lefthalf.filled", .purple),
-            (.library, "Library & import", "books.vertical.fill", .green),
-            (.drive, "Google Drive", "icloud.and.arrow.down.fill", .blue),
-            (.backup, "Backup", "externaldrive.fill", .teal),
-            (.diagnostics, "Diagnostics", "stethoscope", .gray),
+            (.reading, "Reading", "book.fill", .ptDenim),
+            (.readaloud, "Read Aloud", "speaker.wave.2.fill", .ptPlum),
+            (.playback, "Audiobooks", "headphones", .ptAccent),
+            (.appearance, "Appearance", "circle.lefthalf.filled", .ptBrick),
+            (.library, "Library & import", "books.vertical.fill", .ptSage),
+            (.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim),
+            (.backup, "Backup", "externaldrive.fill", .ptPlum),
+            (.diagnostics, "Diagnostics", "stethoscope", .secondary),
         ]
         if bookMaster.isLinked {
             rows.insert(contentsOf: [
-                (.notifications, "Notifications", "bell.badge.fill", .red),
-                (.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .blue),
+                (.notifications, "Notifications", "bell.badge.fill", .ptBrick),
+                (.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .ptDenim),
             ], at: 1)
         }
         return rows
@@ -89,7 +89,7 @@ struct SettingsView: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var list: some View {
-        Form {
+        PTForm {
             if searching {
                 // a flat list while searching — sections would only crowd it
                 Section {
@@ -102,20 +102,20 @@ struct SettingsView: View {
             } else {
             suite
             Section("Reading & listening") {
-                row(.reading, "Reading", "book.fill", .blue)
-                row(.readaloud, "Read Aloud", "speaker.wave.2.fill", .indigo)
-                row(.playback, "Audiobooks", "headphones", .orange)
-                row(.appearance, "Appearance", "circle.lefthalf.filled", .purple)
+                row(.reading, "Reading", "book.fill", .ptDenim)
+                row(.readaloud, "Read Aloud", "speaker.wave.2.fill", .ptPlum)
+                row(.playback, "Audiobooks", "headphones", .ptAccent)
+                row(.appearance, "Appearance", "circle.lefthalf.filled", .ptBrick)
             }
             Section("Your library") {
-                row(.library, "Library & import", "books.vertical.fill", .green,
+                row(.library, "Library & import", "books.vertical.fill", .ptSage,
                     detail: watcher.isWatching ? "Watching a folder" : nil)
-                row(.drive, "Google Drive", "icloud.and.arrow.down.fill", .blue,
+                row(.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim,
                     detail: driveDetail)
-                row(.backup, "Backup", "externaldrive.fill", .teal)
+                row(.backup, "Backup", "externaldrive.fill", .ptPlum)
             }
             Section {
-                row(.diagnostics, "Diagnostics", "stethoscope", .gray)
+                row(.diagnostics, "Diagnostics", "stethoscope", .secondary)
                 LabeledContent("Version", value: version)
             } header: {
                 Text("Support")
@@ -140,8 +140,8 @@ struct SettingsView: View {
         Section {
             row(.bookmaster, "BookMaster", "link", .ptAccent, detail: accountDetail)
             if bookMaster.isLinked {
-                row(.notifications, "Notifications", "bell.badge.fill", .red, detail: notificationsDetail)
-                row(.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .blue)
+                row(.notifications, "Notifications", "bell.badge.fill", .ptBrick, detail: notificationsDetail)
+                row(.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .ptDenim)
             }
         } header: {
             Text("BookMaster suite")

@@ -41,7 +41,7 @@ struct VoiceListView: View {
     }
 
     private var list: some View {
-        List {
+        PTList {
             sourcePicker
             switch source {
             case .device: deviceRows
