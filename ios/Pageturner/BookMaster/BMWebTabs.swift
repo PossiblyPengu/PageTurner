@@ -31,7 +31,7 @@ struct BMWebTabView: View {
                         .id(tab)
                 } else {
                     ScrollView { BMLinkPrompt().padding(16).ptReadableWidth() }
-                        .background(Color(uiColor: .systemGroupedBackground))
+                        .ptPage()
                 }
             }
             .navigationTitle("BookMaster")
@@ -237,8 +237,6 @@ struct BMLinkPrompt: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .ptCard(cornerRadius: 20)
     }
 }
