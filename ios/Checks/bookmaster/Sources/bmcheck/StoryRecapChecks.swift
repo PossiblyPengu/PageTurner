@@ -281,7 +281,8 @@ private func runStoryDeclineChecks() async {
     check("a refusal written out is one", refusals.allSatisfy(StoryRecap.isRefusal), "\(refusals.filter { !StoryRecap.isRefusal($0) })")
     let answers = ["Maeve worked her shift at the park and went home to her grandmother.", "Ishmael took ship on the Pequod.",
                    "It isn't clear from these passages who Kai is.", "Isabel cannot sleep and walks the halls.",
-                   "Iris was sorry she had come.", "Sorry Bob, Ann's dog, ran off.", ""]
+                   "Iris was sorry she had come.", "Sorry Bob, Ann's dog, ran off.", "As an aide to the king, Kai kept the seal.",
+                   "I cannoted nothing.", ""]
     check("…and an answer is not, even one about a sorry soul", !answers.contains(where: StoryRecap.isRefusal),
           "\(answers.filter(StoryRecap.isRefusal))")
 }
