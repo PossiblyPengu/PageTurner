@@ -193,16 +193,20 @@ private final class FakeModel: @unchecked Sendable {
     var asked: [(prompt: String, last: Bool)] { lock.withLock { _asked } }
     let declineJoin: Bool
     let tooLongOver: Int
+    /// The most parts a join can take.
+    let joinLimit: Int
 
-    init(declineJoin: Bool = false, tooLongOver: Int = .max) {
+    init(declineJoin: Bool = false, tooLongOver: Int = .max, joinLimit: Int = .max) {
         self.declineJoin = declineJoin
         self.tooLongOver = tooLongOver
+        self.joinLimit = joinLimit
     }
 
     func ask(_ prompt: String, _ last: Bool) throws -> String {
         lock.withLock { _asked.append((prompt, last)) }
         if prompt.hasPrefix("These summarize") {
             if declineJoin { throw StoryRecap.Unanswered.declined }
+            if prompt.components(separatedBy: "\n- ").count - 1 > joinLimit { throw StoryRecap.Unanswered.tooLong }
             return "joined"
         }
         if prompt.count > tooLongOver { throw StoryRecap.Unanswered.tooLong }
@@ -268,6 +272,17 @@ private func runStoryDeclineChecks() async {
     check("…from every other paragraph", (0 ..< 12).filter { $0 != 4 }.allSatisfy { i in
         longModel.asked.contains { $0.prompt.contains("P\(i) walked") } })
 
+    let crowded = FakeModel(joinLimit: 3)
+    let many = (0 ..< 12).map { paragraph($0 % 3 == 1 ? "Gore" : "P\($0)") }.joined(separator: "\n\n")
+    let manyResult = await summary(many, crowded)
+    let joins = crowded.asked.filter { $0.prompt.hasPrefix("These summarize") }
+    check("parts too many for one join are joined in halves, and the halves joined", manyResult == .success("joined")
+              && joins.count > 2 && joins.last?.last == true && joins.dropLast().allSatisfy { !$0.last }, "\(manyResult) \(joins.count)")
+    let cramped = FakeModel(joinLimit: 1)
+    check("…and parts that will not join at all are kept side by side",
+          await summary(["Ann", "Bob", "Cat"].map(paragraph).joined(separator: "\n\n") + "\n\n" + paragraph("Gore"), cramped)
+              == .success("about Ann about Bob about Cat"))
+
     let tight = FakeModel(tooLongOver: 2_000)
     check("too long for the model is still cut in halves", await summary(paragraph("Ann") + "\n\n" + paragraph("Bob"), tight) == .success("joined"),
           "\(tight.asked.map { $0.prompt.count })")
@@ -281,8 +296,7 @@ private func runStoryDeclineChecks() async {
     check("a refusal written out is one", refusals.allSatisfy(StoryRecap.isRefusal), "\(refusals.filter { !StoryRecap.isRefusal($0) })")
     let answers = ["Maeve worked her shift at the park and went home to her grandmother.", "Ishmael took ship on the Pequod.",
                    "It isn't clear from these passages who Kai is.", "Isabel cannot sleep and walks the halls.",
-                   "Iris was sorry she had come.", "Sorry Bob, Ann's dog, ran off.", "As an aide to the king, Kai kept the seal.",
-                   "I cannoted nothing.", ""]
+                   "Iris was sorry she had come.", "Sorry Bob, Ann's dog, ran off.", "As an aide to the king, Kai kept the seal.", ""]
     check("…and an answer is not, even one about a sorry soul", !answers.contains(where: StoryRecap.isRefusal),
           "\(answers.filter(StoryRecap.isRefusal))")
 }

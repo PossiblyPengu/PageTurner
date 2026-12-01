@@ -469,7 +469,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   `.permissiveContentTransformations` (it then writes a refusal instead of throwing — `StoryRecap.isRefusal` catches it,
   and `mayBeRefusal` keeps one being streamed off the sheet). A piece still refused is cut in thirds, down to
   `StoryRecap.smallestPiece`, and what it takes is kept (`StoryRecap.summary`, Linux-checked with a fake model): a chapter is
-  `declined` only when none of it is taken; a refused join is the parts side by side. Recaps of whole chapters are kept
+  `declined` only when none of it is taken; a join too long is made in halves, a refused one is the parts side by side. Recaps of whole chapters are kept
   (`Application Support/Recaps/<book>.json`, keyed by file, dropped when `StoryRecap.version` changes); by default only
   the latest `StoryTeller.recent` chapters are made fresh, the rest on "Recap From the Beginning". What the model writes
   streams into the sheet (`StoryAI.ask(onPartial:)`: `StoryTeller.draft`/`story`, `WhoTeller`'s `.writing`; a stream that said
