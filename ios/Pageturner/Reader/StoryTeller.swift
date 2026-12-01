@@ -1,10 +1,29 @@
 import Foundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
-/// The open model on the phone (`StoryModel`, from the file `StoryModelStore` downloads), for "The Story So Far" and
-/// "Who's This?". It runs only when asked; nothing is sent anywhere. Where it can't run (the Simulator, an iPhone with
-/// less than 8 GB) the two are not offered at all; until it is downloaded their sheets offer the download.
+/// What writes "The Story So Far" and "Who's This?", all on the phone, only when asked; nothing is sent anywhere.
+/// Apple's model (iOS 26 with Apple Intelligence) goes first. Where it refuses — novels have sex and violence, and even
+/// its permissive mode turns some of it down — or where it isn't there, the open model (`StoryModel`, from the file
+/// `StoryModelStore` downloads) answers instead. Where neither can run the two are not offered at all.
 enum StoryAI {
-    static var isAvailable: Bool { StoryModel.isBuiltIn && StoryModelStore.phoneCanRun }
+    static var appleIsAvailable: Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) { return SystemLanguageModel.default.isAvailable }
+        #endif
+        return false
+    }
+
+    /// The open model can run here (a device build, 8 GB), downloaded or not.
+    static var openCanRun: Bool { StoryModel.isBuiltIn && StoryModelStore.phoneCanRun }
+
+    @MainActor static var openIsReady: Bool { openCanRun && StoryModelStore.shared.phase == .installed }
+
+    static var isAvailable: Bool { appleIsAvailable || openCanRun }
+
+    /// Something can answer now (observed: it changes when the open model is downloaded).
+    @MainActor static var canAsk: Bool { appleIsAvailable || openIsReady }
 
     enum Failure: Error, Equatable {
         case unavailable
@@ -15,12 +34,59 @@ enum StoryAI {
         case other(String)
     }
 
-    /// One answer to `prompt`, the model told `instructions` first — nothing kept from one request to the next, so
-    /// one request's text never crowds the next one's out of the model's window. With `onPartial` the answer is
+    /// One answer to `prompt`, the model told `instructions` first — a session of its own each time, so one
+    /// request's text never crowds the next one's out of the model's window. With `onPartial` the answer is
     /// streamed: it is called with the text so far as the model writes it, so the sheet fills in instead of waiting.
     static func ask(_ prompt: String, instructions: String, length: Int = 220, temperature: Double = 0.3,
                     onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
-        guard StoryModel.isBuiltIn, StoryModelStore.isInstalled else { throw Failure.unavailable }
+        let open = StoryModel.isBuiltIn && StoryModelStore.isInstalled
+        if appleIsAvailable {
+            do {
+                return try await askApple(prompt, instructions: instructions, length: length, temperature: temperature,
+                                          onPartial: onPartial)
+            } catch Failure.declined where open {
+                Log.event("story", "Apple's model declined; the open model is asked")
+            }
+        }
+        guard open else { throw Failure.unavailable }
+        return try await askOpen(prompt, instructions: instructions, length: length, temperature: temperature,
+                                 onPartial: onPartial)
+    }
+
+    private static func askApple(_ prompt: String, instructions: String, length: Int, temperature: Double,
+                                 onPartial: (@MainActor @Sendable (String) -> Void)?) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            // the permissive mode, made for transforming text the reader brought (a summary), refuses least
+            let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+            let session = LanguageModelSession(model: model, instructions: instructions)
+            let options = GenerationOptions(temperature: temperature, maximumResponseTokens: length)
+            do {
+                if let onPartial {
+                    var latest = ""
+                    for try await snapshot in session.streamResponse(to: prompt, options: options) {
+                        latest = snapshot.content
+                        if !StoryRecap.mayBeRefusal(latest) { await onPartial(latest) }
+                    }
+                    let text = latest.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty { return try answer(text) }
+                }
+                let response = try await session.respond(to: prompt, options: options)
+                return try answer(response.content.trimmingCharacters(in: .whitespacesAndNewlines))
+            } catch let error as LanguageModelSession.GenerationError {
+                switch error {
+                case .exceededContextWindowSize: throw Failure.tooLong
+                case .guardrailViolation, .refusal: throw Failure.declined
+                default: throw Failure.other(error.localizedDescription)
+                }
+            }
+        }
+        #endif
+        throw Failure.unavailable
+    }
+
+    private static func askOpen(_ prompt: String, instructions: String, length: Int, temperature: Double,
+                                onPartial: (@MainActor @Sendable (String) -> Void)?) async throws -> String {
         let stream: (@Sendable (String) -> Void)? = onPartial.map { show in
             { text in
                 guard !StoryRecap.mayBeRefusal(text) else { return }
@@ -35,13 +101,17 @@ enum StoryAI {
             switch error {
             case .tooLong: throw Failure.tooLong
             case .unloadable:
-                throw Failure.other("The model couldn’t be loaded. Close other apps and try again, or download it again in Settings → Reading.")
+                throw Failure.other("The open model couldn’t be loaded. Close other apps and try again, or download it again in Settings → Reading.")
             case .failed(let message): throw Failure.other(message)
             }
         }
-        // a model can still write a refusal ("I can't help with that"): it is never kept as an answer
-        if StoryRecap.isRefusal(text) { throw Failure.declined }
         guard !text.isEmpty else { throw Failure.other("The model gave no answer.") }
+        return try answer(text)
+    }
+
+    /// A refusal can come written ("I can't help with that") instead of thrown: it is one all the same, never kept.
+    private static func answer(_ text: String) throws -> String {
+        if StoryRecap.isRefusal(text) { throw Failure.declined }
         return text
     }
 }
@@ -303,7 +373,7 @@ final class StoryTeller: ObservableObject {
 
     static func describe(_ error: Error) -> String {
         switch error as? StoryAI.Failure {
-        case .unavailable: return "The Story So Far’s model isn’t downloaded. It’s in Settings → Reading."
+        case .unavailable: return "Apple Intelligence isn’t on, and the open model isn’t downloaded (Settings → Reading)."
         case .tooLong: return "That was more than the model can read at once."
         case .declined: return "The model wouldn’t answer about this part of the book."
         case .other(let message): return message

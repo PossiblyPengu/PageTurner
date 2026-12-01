@@ -75,7 +75,7 @@ struct StorySoFarSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
             PTList {
-                if !StoryModelSection.isReady {
+                if StoryModelSection.offers(afterRefusal: teller.recaps.contains { $0.declined }) {
                     Section { StoryModelRow() } footer: { Text(StoryModelSection.about) }
                 }
                 if let story = teller.story {
@@ -110,7 +110,7 @@ struct StorySoFarSheet: View {
                 }
                 Section {
                 } footer: {
-                    Text("Made on this iPhone by an open model from what you’ve read so far, and nothing after it. It can get things wrong.")
+                    Text("Made on this iPhone from what you’ve read so far, and nothing after it. It can get things wrong.")
                 }
             }
             // the paragraph being read is kept in view
@@ -139,7 +139,7 @@ struct StorySoFarSheet: View {
                 WhoSheet(name: pick.name, book: bookTitle, bookID: bookID, voiceID: voiceID, rate: rate) { chapters }
                     .preferredColorScheme(colorScheme)
             }
-            .task(id: StoryModelSection.isReady) {
+            .task(id: "\(StoryModelSection.isReady) \(StoryAI.openIsReady)") {
                 #if DEBUG
                 // a made-up recap (see `init`): nothing to make; the people are found in made-up prose by the real
                 // tagger; `storylisten` is photographed mid-sentence
@@ -294,6 +294,11 @@ struct WhoSheet: View {
         self.load = load
     }
 
+    private var refused: Bool {
+        if case let .failed(message) = teller.phase { return message == StoryTeller.describe(StoryAI.Failure.declined) }
+        return false
+    }
+
     /// What Listen says: the name and then the answer, once there is one.
     private var blocks: [StoryListen.Block] {
         if case let .answered(answer, _) = teller.phase { return StoryListen.who(name: name, answer: answer) }
@@ -311,7 +316,7 @@ struct WhoSheet: View {
     var body: some View {
         NavigationStack {
             PTList {
-                if !StoryModelSection.isReady {
+                if StoryModelSection.offers(afterRefusal: refused) {
                     Section { StoryModelRow() } footer: { Text(StoryModelSection.about) }
                 }
                 if let trail = teller.trail {
@@ -330,7 +335,7 @@ struct WhoSheet: View {
                             // tinted while it is read to the reader
                             .listRowBackground(narrator.speakingID == StoryListen.whoID ? Color.ptAccent.opacity(0.14) : nil)
                     } footer: {
-                        Text("From \(mentions == 1 ? "one passage" : "\(mentions) passages") you’ve read, by an open model on this iPhone. Nothing past your place is used. It can get things wrong.")
+                        Text("From \(mentions == 1 ? "one passage" : "\(mentions) passages") you’ve read, made on this iPhone. Nothing past your place is used. It can get things wrong.")
                     }
                 case let .failed(message):
                     Label(message, systemImage: "questionmark.circle").foregroundStyle(.secondary)
@@ -348,7 +353,7 @@ struct WhoSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .task(id: StoryModelSection.isReady) {
+            .task(id: "\(StoryModelSection.isReady) \(StoryAI.openIsReady)") {
                 #if DEBUG
                 // a made-up answer (see `init`): nothing to ask; `wholisten` is photographed mid-reading
                 if case .answered = teller.phase {

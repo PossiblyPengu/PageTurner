@@ -5,18 +5,27 @@ import SwiftUI
 struct StoryModelSection: View {
     @State private var confirmingDelete = false
 
-    /// Whether the sheets can ask the model now; the Simulator's photographs use made-up answers instead.
+    /// Whether the sheets can ask a model now; the Simulator's photographs use made-up answers instead.
     @MainActor static var isReady: Bool {
         #if DEBUG
         if DebugScenario.readerSheet != nil { return true }
         #endif
-        return StoryModelStore.shared.phase == .installed
+        return StoryAI.canAsk
     }
 
-    static let about = "“The Story So Far” and “Who’s This?” are written on this iPhone by \(StoryModelStore.name), an open model that summarizes all of a book, adult scenes too. Nothing leaves the phone. It’s a one-time download of \(StoryModelStore.size)."
+    /// Whether a sheet offers the download: the open model could run and isn't here, and Apple's is missing or
+    /// turned something down.
+    @MainActor static func offers(afterRefusal refused: Bool) -> Bool {
+        #if DEBUG
+        if DebugScenario.readerSheet != nil { return false }
+        #endif
+        return StoryAI.openCanRun && !StoryAI.openIsReady && (!StoryAI.appleIsAvailable || refused)
+    }
+
+    static let about = "Apple’s model writes “The Story So Far” and “Who’s This?” where it can. What it won’t summarize (adult scenes), or everything when Apple Intelligence is off, is written by \(StoryModelStore.name), an open model that summarizes all of a book. Both run on this iPhone; nothing leaves it. A one-time download of \(StoryModelStore.size)."
 
     var body: some View {
-        if StoryAI.isAvailable {
+        if StoryAI.openCanRun {
             Section {
                 StoryModelRow()
                 if StoryModelStore.shared.phase == .installed {

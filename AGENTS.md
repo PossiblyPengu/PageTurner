@@ -459,14 +459,17 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   (`AudioFocus`) and is not resumed. The simulator run photographs the sheet with a made-up recap
   (`-PTDebugReaderSheet story` / `storylisten` / `who` / `wholisten`: the second row lit, no sound).
 - The Story So Far and Who's This? (`Reader/StoryTeller.swift`, `StoryViews.swift`; the text handling and every
-  prompt in `StoryRecap.swift`, Linux-checked): an open model run on the phone by llama.cpp (`Reader/StoryModel.swift`).
-  Apple's model (FoundationModels) refused whole chapters with sex or violence even in its permissive mode (Maeve Fly lost
-  dozens), so it was dropped. The model is Qwen3 4B Instruct 2507, "abliterated" (refusals removed), Q4_K_M GGUF, 2.5 GB,
+  prompt in `StoryRecap.swift`, Linux-checked): Apple's on-device model first (`FoundationModels`, iOS 26 with Apple
+  Intelligence, weak-linked, behind `#available`, made with `.permissiveContentTransformations`), and an open model run on
+  the phone by llama.cpp (`Reader/StoryModel.swift`) for each request Apple's refuses (it turns down sex and violence even
+  in the permissive mode: Maeve Fly lost dozens of chapters) or everything where Apple Intelligence is off
+  (`StoryAI.ask`). The open model is Qwen3 4B Instruct 2507, "abliterated" (refusals removed), Q4_K_M GGUF, 2.5 GB,
   downloaded once from Settings → Reading or the sheets (`StoryModelStore`: a background `URLSession` of its own, SHA-256
   checked, URL pinned to a Hugging Face commit). llama.cpp's prebuilt `llama.xcframework` (release pinned with its hash in
   `.github/actions/ios-env`) is fetched into `ios/Vendor/` (git-ignored); it has no Simulator slice, so `project.yml` links
   and embeds it for `iphoneos` only and the Simulator build has `canImport(llama)` false (the sheets use made-up answers
-  there). Offered only on a device build with 8 GB of memory (`StoryAI.isAvailable`); the model is let go after 90 s idle
+  there). The open model is offered only on a device build with 8 GB of memory (`StoryAI.openCanRun`); the sheets offer its
+  download when Apple's is off or refused something (`StoryModelSection.offers`); the model is let go after 90 s idle
   or on a memory warning. `StoryModel.swift` is Foundation-only and builds and runs on Linux against the release's
   `libllama.so` (a system-library module over the xcframework's headers; call `ggml_backend_load_all_from_path` first
   there — the Linux build loads its CPU backend dynamically, iOS's is static). Only text up to the reader's place goes in
