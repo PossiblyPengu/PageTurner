@@ -3,10 +3,10 @@ import Foundation
 import FoundationModels
 #endif
 
-/// What writes "The Story So Far" and "Who's This?", all on the phone, only when asked; nothing is sent anywhere.
-/// Apple's model (iOS 26 with Apple Intelligence) goes first. Where it refuses — novels have sex and violence, and even
-/// its permissive mode turns some of it down — or where it isn't there, the open model (`StoryModel`, from the file
-/// `StoryModelStore` downloads) answers instead. Where neither can run the two are not offered at all.
+/// What writes "The Story So Far" and "Who's This?", only when asked. Apple's model (iOS 26 with Apple Intelligence)
+/// goes first, on the phone. Where it refuses — novels have sex and violence, and even its permissive mode turns some
+/// of it down — or where it isn't there, the server (`StoryServer`) answers instead, if the reader allows it and
+/// BookMaster is linked. Where neither can answer the two are not offered at all.
 enum StoryAI {
     static var appleIsAvailable: Bool {
         #if canImport(FoundationModels)
@@ -15,15 +15,7 @@ enum StoryAI {
         return false
     }
 
-    /// The open model can run here (a device build, 8 GB), downloaded or not.
-    static var openCanRun: Bool { StoryModel.isBuiltIn && StoryModelStore.phoneCanRun }
-
-    @MainActor static var openIsReady: Bool { openCanRun && StoryModelStore.shared.phase == .installed }
-
-    static var isAvailable: Bool { appleIsAvailable || openCanRun }
-
-    /// Something can answer now (observed: it changes when the open model is downloaded).
-    @MainActor static var canAsk: Bool { appleIsAvailable || openIsReady }
+    @MainActor static var isAvailable: Bool { appleIsAvailable || StoryServer.key != nil }
 
     enum Failure: Error, Equatable {
         case unavailable
@@ -39,18 +31,20 @@ enum StoryAI {
     /// streamed: it is called with the text so far as the model writes it, so the sheet fills in instead of waiting.
     static func ask(_ prompt: String, instructions: String, length: Int = 220, temperature: Double = 0.3,
                     onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
-        let open = StoryModel.isBuiltIn && StoryModelStore.isInstalled
+        let key = await StoryServer.key
         if appleIsAvailable {
             do {
                 return try await askApple(prompt, instructions: instructions, length: length, temperature: temperature,
                                           onPartial: onPartial)
-            } catch Failure.declined where open {
-                Log.event("story", "Apple's model declined; the open model is asked")
+            } catch Failure.declined where key != nil {
+                Log.event("story", "Apple's model declined; the server is asked")
             }
         }
-        guard open else { throw Failure.unavailable }
-        return try await askOpen(prompt, instructions: instructions, length: length, temperature: temperature,
-                                 onPartial: onPartial)
+        guard let key else { throw Failure.unavailable }
+        let text = try answer(await StoryServer.ask(prompt, instructions: instructions, length: length,
+                                                    temperature: temperature, key: key))
+        await onPartial?(text)
+        return text
     }
 
     private static func askApple(_ prompt: String, instructions: String, length: Int, temperature: Double,
@@ -83,30 +77,6 @@ enum StoryAI {
         }
         #endif
         throw Failure.unavailable
-    }
-
-    private static func askOpen(_ prompt: String, instructions: String, length: Int, temperature: Double,
-                                onPartial: (@MainActor @Sendable (String) -> Void)?) async throws -> String {
-        let stream: (@Sendable (String) -> Void)? = onPartial.map { show in
-            { text in
-                guard !StoryRecap.mayBeRefusal(text) else { return }
-                DispatchQueue.main.async { MainActor.assumeIsolated { show(text) } }
-            }
-        }
-        let text: String
-        do {
-            text = try await StoryModel.shared.answer(model: StoryModelStore.path.path, system: instructions, prompt: prompt,
-                                                      length: length, temperature: temperature, onText: stream)
-        } catch let error as StoryModel.Failure {
-            switch error {
-            case .tooLong: throw Failure.tooLong
-            case .unloadable:
-                throw Failure.other("The open model couldn’t be loaded. Close other apps and try again, or download it again in Settings → Reading.")
-            case .failed(let message): throw Failure.other(message)
-            }
-        }
-        guard !text.isEmpty else { throw Failure.other("The model gave no answer.") }
-        return try answer(text)
     }
 
     /// A refusal can come written ("I can't help with that") instead of thrown: it is one all the same, never kept.

@@ -10,26 +10,6 @@ runs:
         # and the app stopped compiling until it was patched
         xcode-version: "26"
 
-    # llama.cpp's prebuilt framework, for the Story So Far's on-device model (ios/project.yml links it)
-    - name: Cache llama.cpp
-      id: llama-cache
-      uses: actions/cache@v4
-      with:
-        path: ios/Vendor/llama.xcframework
-        key: llama-xcframework-b12898
-
-    - name: Fetch llama.cpp
-      if: steps.llama-cache.outputs.cache-hit != 'true'
-      run: |
-        set -e
-        curl -fsSL -o "$RUNNER_TEMP/llama.zip" https://github.com/ggml-org/llama.cpp/releases/download/b12898/llama-b12898-xcframework.zip
-        echo "b63fbcf087314c6bcbe611e80a5a0c169743ac0574b3f62a8cec11ece1cd7d56  $RUNNER_TEMP/llama.zip" | shasum -a 256 -c
-        unzip -q "$RUNNER_TEMP/llama.zip" -d "$RUNNER_TEMP/llama"
-        mkdir -p ios/Vendor
-        rm -rf ios/Vendor/llama.xcframework
-        mv "$RUNNER_TEMP/llama/build-apple/llama.xcframework" ios/Vendor/
-      shell: bash
-
     - name: Cache Swift packages (Readium)
       uses: actions/cache@v4
       with:

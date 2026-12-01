@@ -136,7 +136,6 @@ jobs:
           [ -d "$APP/Metadata.appintents" ] || { echo "::error::no Metadata.appintents (Siri/Shortcuts would not see the intents)"; missing=1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::no compiled asset catalogue (app icon)"; missing=1; }
           [ -f "$APP/espeak-ng-data/phondata" ] || { echo "::error::espeak-ng's phoneme data is not in the app (neural voices could not speak)"; missing=1; }
-          [ -f "$APP/Frameworks/llama.framework/llama" ] || { echo "::error::llama.framework is not in the app (the Story So Far's model could not run)"; missing=1; }
           [ -f "$APP/NeuralVoices.json" ] || { echo "::error::the neural voice catalogue is not in the app"; missing=1; }
           du -sh "$APP"
           ls "$APP" | head -40

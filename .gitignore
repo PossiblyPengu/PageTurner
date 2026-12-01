@@ -10,8 +10,6 @@
 /ios/xcodebuild.log
 /ios/DerivedData/
 /ios/dist/
-# llama.cpp's framework, fetched by CI (.github/actions/ios-env)
-/ios/Vendor/
 __pycache__/
 
 # wrangler's local state (the live check's test servers write it here)

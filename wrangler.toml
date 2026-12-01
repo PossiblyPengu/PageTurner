@@ -2,3 +2,7 @@ name = "pageturner"
 compatibility_date = "2025-01-01"
 
 pages_build_output_dir = "docs"
+
+# Workers AI for /api/story (functions/api/story.js)
+[ai]
+binding = "AI"
