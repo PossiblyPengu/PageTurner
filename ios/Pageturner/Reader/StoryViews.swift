@@ -75,7 +75,7 @@ struct StorySoFarSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
             PTList {
-                if StoryModelSection.offers(afterRefusal: teller.recaps.contains { $0.declined }) {
+                if StoryModelSection.offers(afterRefusal: teller.leftOut || teller.recaps.contains { $0.declined }) {
                     Section { StoryModelRow() } footer: { Text(StoryModelSection.about) }
                 }
                 if let story = teller.story {
