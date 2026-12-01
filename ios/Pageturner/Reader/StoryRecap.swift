@@ -353,12 +353,18 @@ enum StoryRecap {
     /// does not cost the whole chapter. Throws `declined` only when it would take none of it.
     static func summary(of text: String, chapter: String, book: String, partial: Bool,
                         ask: @escaping @Sendable (_ prompt: String, _ last: Bool) async throws -> String) async throws -> String {
-        /// The pieces' summaries in one, or the one there is; nil for none.
+        /// The pieces' summaries in one, or the one there is; nil for none. Too many for one request (a chapter cut
+        /// small around what the model refused) are joined in halves and the halves joined.
         func joined(_ parts: [String], last: Bool) async throws -> String? {
             guard parts.count > 1 else { return parts.first }
             do {
                 return try await ask(joinPrompt(chapter: chapter, parts: parts), last)
-            } catch Unanswered.declined {
+            } catch Unanswered.tooLong where parts.count > 2 {
+                let half = parts.count / 2
+                let halves = [try await joined(Array(parts[..<half]), last: false),
+                              try await joined(Array(parts[half...]), last: false)].compactMap { $0 }
+                return try await joined(halves, last: last)
+            } catch Unanswered.declined, Unanswered.tooLong {
                 return parts.joined(separator: " ")
             }
         }
