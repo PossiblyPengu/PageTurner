@@ -32,17 +32,26 @@ enum StoryAI {
     static func ask(_ prompt: String, instructions: String, length: Int = 220, temperature: Double = 0.3,
                     onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
         let key = await StoryServer.key
+        var appleDeclined = false
         if appleIsAvailable {
             do {
                 return try await askApple(prompt, instructions: instructions, length: length, temperature: temperature,
                                           onPartial: onPartial)
             } catch Failure.declined where key != nil {
                 Log.event("story", "Apple's model declined; the server is asked")
+                appleDeclined = true
             }
         }
         guard let key else { throw Failure.unavailable }
-        let text = try answer(await StoryServer.ask(prompt, instructions: instructions, length: length,
+        let text: String
+        do {
+            text = try answer(await StoryServer.ask(prompt, instructions: instructions, length: length,
                                                     temperature: temperature, key: key))
+        } catch Failure.other(let message) where appleDeclined {
+            // offline or the server down: still Apple's refusal, so the recap goes on without this part
+            Log.event("story", "the server couldn't answer: \(message)")
+            throw Failure.declined
+        }
         await onPartial?(text)
         return text
     }
