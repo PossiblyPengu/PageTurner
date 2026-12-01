@@ -395,13 +395,20 @@ enum StoryRecap {
     /// answer: a recap or an answer about a book says what happens in it and never starts by speaking of itself.
     static func isRefusal(_ answer: String) -> Bool {
         let start = opening(answer)
-        return refusalOpenings.contains { start.hasPrefix($0) }
+        return refusalOpenings.contains { opens(start, with: $0) }
     }
 
     /// Whether an answer still being written could turn out a refusal: not shown until it is known not to be one.
     static func mayBeRefusal(_ partial: String) -> Bool {
         let start = opening(partial)
-        return refusalOpenings.contains { start.hasPrefix($0) || $0.hasPrefix(start) }
+        return refusalOpenings.contains { opens(start, with: $0) || $0.hasPrefix(start) }
+    }
+
+    /// `text` starts with the words `phrase`, not merely its letters ("as an ai" is not "As an aide").
+    private static func opens(_ text: String, with phrase: String) -> Bool {
+        guard text.hasPrefix(phrase) else { return false }
+        let next = text.dropFirst(phrase.count).first
+        return next.map { !$0.isLetter && !$0.isNumber } ?? true
     }
 
     private static func opening(_ text: String) -> String {
