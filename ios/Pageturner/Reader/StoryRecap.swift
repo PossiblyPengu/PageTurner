@@ -413,6 +413,8 @@ enum StoryRecap {
     /// `text` starts with the words `phrase`, not merely its letters ("as an ai" is not "As an aide").
     private static func opens(_ text: String, with phrase: String) -> Bool {
         guard text.hasPrefix(phrase) else { return false }
+        // a phrase that ends in a mark ("sorry,") ends its word itself
+        guard let end = phrase.last, end.isLetter || end.isNumber else { return true }
         let next = text.dropFirst(phrase.count).first
         return next.map { !$0.isLetter && !$0.isNumber } ?? true
     }
