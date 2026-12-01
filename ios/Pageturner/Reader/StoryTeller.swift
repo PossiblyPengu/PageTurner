@@ -116,6 +116,14 @@ enum StoryAI {
     }
 }
 
+/// How many of a chapter's requests the model refused (they run one after another; the lock is for the compiler).
+private final class RefusalCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var refused = 0
+    func add() { lock.lock(); refused += 1; lock.unlock() }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return refused }
+}
+
 /// A chapter of the book up to the reader's place: the current one cut there.
 struct StoryChapter: Sendable {
     /// The chapter's file in the book — what its recap is kept under.
@@ -157,6 +165,9 @@ final class StoryTeller: ObservableObject {
     @Published private(set) var story: String?
     /// Chapters read whose recap was neither kept nor made this time (`tell(fromStart: false)`).
     @Published private(set) var skipped = 0
+    /// Something the model would not take was left out (a scene of a chapter, a chapter, the paragraph): the sheet
+    /// offers the open model, which would.
+    @Published private(set) var leftOut = false
     /// The recap being made, as far as the model has written it.
     @Published private(set) var draft: Recap?
 
@@ -207,6 +218,7 @@ final class StoryTeller: ObservableObject {
         recaps = []
         draft = nil
         skipped = 0
+        leftOut = false
         guard !chapters.isEmpty else {
             phase = .failed("There’s nothing read in this book yet to tell.")
             return
@@ -239,15 +251,21 @@ final class StoryTeller: ObservableObject {
                     continue
                 }
                 do {
-                    let summary = try await Self.summarize(chapter, book: book) { [weak self] text in
+                    let (summary, whole) = try await Self.summarize(chapter, book: book) { [weak self] text in
                         self?.draft = Recap(id: chapter.href, chapter: chapter.title, summary: text, partial: chapter.partial)
                     }
                     guard !Task.isCancelled else { return }
                     made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary, partial: chapter.partial))
-                    Self.update(id) { kept in
-                        if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[chapter.href] = summary }
+                    // a recap with a scene left out is not kept, so it is made whole once a model would take the scene
+                    if whole {
+                        Self.update(id) { kept in
+                            if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[chapter.href] = summary }
+                        }
+                    } else {
+                        self.leftOut = true
                     }
                 } catch StoryAI.Failure.declined {
+                    self.leftOut = true
                     made.append(Recap(id: chapter.href, chapter: chapter.title,
                                       summary: "The model wouldn’t summarize this part.", declined: true, partial: chapter.partial))
                 } catch {
@@ -285,15 +303,20 @@ final class StoryTeller: ObservableObject {
             }
             let recap: Recap
             do {
-                let summary = try await Self.summarize(chapter, book: book, temperature: 0.8) { [weak self] text in
+                let (summary, whole) = try await Self.summarize(chapter, book: book, temperature: 0.8) { [weak self] text in
                     self?.draft = Recap(id: id, chapter: chapter.title, summary: text, partial: chapter.partial)
                 }
                 guard !Task.isCancelled else { return }
                 recap = Recap(id: id, chapter: chapter.title, summary: summary, partial: chapter.partial)
-                Self.update(bookID) { kept in
-                    if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[id] = summary }
+                if whole {
+                    Self.update(bookID) { kept in
+                        if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[id] = summary }
+                    }
+                } else {
+                    leftOut = true
                 }
             } catch StoryAI.Failure.declined {
+                leftOut = true
                 recap = Recap(id: id, chapter: chapter.title, summary: "The model wouldn’t summarize this part.",
                               declined: true, partial: chapter.partial)
             } catch {
@@ -341,6 +364,7 @@ final class StoryTeller: ObservableObject {
         } catch {
             guard !Task.isCancelled else { return }
             story = nil
+            if error as? StoryAI.Failure == .declined { leftOut = true }
         }
     }
 
@@ -350,20 +374,24 @@ final class StoryTeller: ObservableObject {
             + StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: chapter.text, partial: chapter.partial))
     }
 
-    /// A chapter in a few sentences (`StoryRecap.summary`); the final request is streamed to `onPartial`.
+    /// A chapter in a few sentences (`StoryRecap.summary`); the final request is streamed to `onPartial`. `whole` is
+    /// false when a piece the model refused was left out of it.
     private static func summarize(_ chapter: StoryChapter, book: String, temperature: Double = 0.3,
-                                  onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
+                                  onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> (summary: String, whole: Bool) {
+        let refused = RefusalCount()
         do {
-            return try await StoryRecap.summary(of: chapter.text, chapter: chapter.title, book: book, partial: chapter.partial) { prompt, last in
+            let summary = try await StoryRecap.summary(of: chapter.text, chapter: chapter.title, book: book, partial: chapter.partial) { prompt, last in
                 do {
                     return try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, temperature: temperature,
                                                  onPartial: last ? onPartial : nil)
                 } catch StoryAI.Failure.tooLong {
                     throw StoryRecap.Unanswered.tooLong
                 } catch StoryAI.Failure.declined {
+                    refused.add()
                     throw StoryRecap.Unanswered.declined
                 }
             }
+            return (summary, refused.count == 0)
         } catch StoryRecap.Unanswered.declined {
             throw StoryAI.Failure.declined
         } catch StoryRecap.Unanswered.tooLong {
