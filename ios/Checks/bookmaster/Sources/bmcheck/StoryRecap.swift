@@ -9,6 +9,11 @@ enum StoryRecap {
     /// the text and its answer — and a token is about four letters of English.
     static let pieceLength = 7_000
 
+    /// The smallest piece a passage the model will not summarize is cut down to, to find what it will.
+    static let smallestPiece = 1_500
+    /// Below this a request too long for the model is not cut again.
+    static let tooLongFloor = 500
+
     /// Bumped when what the model is asked changes, so recaps kept from before are made again.
     static let version = 1
 
@@ -333,6 +338,82 @@ enum StoryRecap {
         }
         return out
     }
+
+    /// What `summary`'s `ask` throws when the model gave no answer.
+    enum Unanswered: Error, Equatable {
+        /// More than it can take in one request.
+        case tooLong
+        /// It would not answer about this text.
+        case declined
+    }
+
+    /// A chapter in a few sentences, `ask`ing the model (`last`: the request whose answer is the summary, which the
+    /// sheet streams): in one request when it fits, else piece by piece and the pieces joined. A piece the model will
+    /// not take is tried again in smaller ones and what it will summarize of them is kept, so one scene it balks at
+    /// does not cost the whole chapter. Throws `declined` only when it would take none of it.
+    static func summary(of text: String, chapter: String, book: String, partial: Bool,
+                        ask: @escaping @Sendable (_ prompt: String, _ last: Bool) async throws -> String) async throws -> String {
+        /// The pieces' summaries in one, or the one there is; nil for none.
+        func joined(_ parts: [String], last: Bool) async throws -> String? {
+            guard parts.count > 1 else { return parts.first }
+            do {
+                return try await ask(joinPrompt(chapter: chapter, parts: parts), last)
+            } catch Unanswered.declined {
+                return parts.joined(separator: " ")
+            }
+        }
+        func split(_ text: String, limit: Int, last: Bool) async throws -> String? {
+            var parts: [String] = []
+            for piece in pieces(of: text, limit: limit) {
+                try Task.checkCancellation()
+                if let part = try await one(piece, last: false) { parts.append(part) }
+            }
+            return try await joined(parts, last: last)
+        }
+        func one(_ text: String, last: Bool) async throws -> String? {
+            do {
+                return try await ask(chapterPrompt(book: book, chapter: chapter, text: text, partial: partial), last)
+            } catch Unanswered.tooLong where text.count > tooLongFloor {
+                // more tokens to the letter than English has (another language, odd text): in halves
+                return try await split(text, limit: max(text.count / 2, tooLongFloor), last: last)
+            } catch Unanswered.declined {
+                guard text.count > smallestPiece else { return nil }
+                return try await split(text, limit: max(text.count / 3, smallestPiece), last: last)
+            }
+        }
+        let found: String?
+        if pieces(of: text).count > 1 {
+            found = try await split(text, limit: pieceLength, last: true)
+        } else {
+            found = try await one(text, last: true)
+        }
+        guard let found else { throw Unanswered.declined }
+        return found
+    }
+
+    /// Whether the model's answer is a refusal written out ("I'm sorry, but I can't help with that.") rather than an
+    /// answer: a recap or an answer about a book says what happens in it and never starts by speaking of itself.
+    static func isRefusal(_ answer: String) -> Bool {
+        let start = opening(answer)
+        return refusalOpenings.contains { start.hasPrefix($0) }
+    }
+
+    /// Whether an answer still being written could turn out a refusal: not shown until it is known not to be one.
+    static func mayBeRefusal(_ partial: String) -> Bool {
+        let start = opening(partial)
+        return refusalOpenings.contains { start.hasPrefix($0) || $0.hasPrefix(start) }
+    }
+
+    private static func opening(_ text: String) -> String {
+        text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”'‘’*_")))
+            .prefix(80).replacingOccurrences(of: "’", with: "'").lowercased()
+    }
+
+    private static let refusalOpenings = [
+        "i'm sorry", "i am sorry", "sorry,", "sorry but", "i apologize", "i apologise",
+        "i can't", "i cannot", "i can not", "i'm unable", "i am unable", "i'm not able", "i am not able",
+        "i won't", "i will not", "i must decline", "i'm afraid i", "i am afraid i", "as an ai", "unfortunately, i",
+    ]
 
     // MARK: What the model is told
 

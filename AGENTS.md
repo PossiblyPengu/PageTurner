@@ -464,7 +464,12 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   offered where it can't run). Only text up to the reader's place goes in (`ReaderModel.textSoFar`: reading-order
   files before the place whole, the current one cut at it), so nothing it says can give the book away. The window is
   about 4,000 tokens in all, so a request carries at most `StoryRecap.pieceLength` characters; a long chapter is
-  recapped piece by piece and joined; a fresh session per request. Recaps of whole chapters are kept
+  recapped piece by piece and joined; a fresh session per request. **Refusals:** novels have sex and violence, and the
+  default guardrails refused whole chapters (Maeve Fly lost dozens), so the model is made with
+  `.permissiveContentTransformations` (it then writes a refusal instead of throwing — `StoryRecap.isRefusal` catches it,
+  and `mayBeRefusal` keeps one being streamed off the sheet). A piece still refused is cut in thirds, down to
+  `StoryRecap.smallestPiece`, and what it takes is kept (`StoryRecap.summary`, Linux-checked with a fake model): a chapter is
+  `declined` only when none of it is taken; a refused join is the parts side by side. Recaps of whole chapters are kept
   (`Application Support/Recaps/<book>.json`, keyed by file, dropped when `StoryRecap.version` changes); by default only
   the latest `StoryTeller.recent` chapters are made fresh, the rest on "Recap From the Beginning". What the model writes
   streams into the sheet (`StoryAI.ask(onPartial:)`: `StoryTeller.draft`/`story`, `WhoTeller`'s `.writing`; a stream that said
