@@ -13,6 +13,16 @@ enum StoryServer {
     /// The credential to ask with, or nil when the server may not be asked (turned off, BookMaster not linked).
     @MainActor static var key: String? { allowed ? BookMaster.shared.user?.deviceKey : nil }
 
+    /// After a failed call (offline, a timeout, the server down) the server is not asked again for a minute, so a
+    /// recap whose refused parts are split and retried doesn't wait out one timeout per part.
+    private static let outage = Outage()
+    private final class Outage: @unchecked Sendable {
+        private let lock = NSLock()
+        private var until = Date.distantPast
+        var isOn: Bool { lock.lock(); defer { lock.unlock() }; return Date() < until }
+        func begin() { lock.lock(); until = Date().addingTimeInterval(60); lock.unlock() }
+    }
+
     private struct Reply: Decodable {
         let text: String?
         let error: String?
@@ -20,11 +30,12 @@ enum StoryServer {
 
     static func ask(_ prompt: String, instructions: String, length: Int, temperature: Double,
                     key: String) async throws -> String {
+        if outage.isOn { throw StoryAI.Failure.other("The server can’t be reached. Check your connection and try again.") }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(key, forHTTPHeaderField: "x-pt-key")
-        request.timeoutInterval = 90
+        request.timeoutInterval = 45
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "system": instructions, "prompt": prompt, "max_tokens": length, "temperature": temperature,
         ])
@@ -36,6 +47,7 @@ enum StoryServer {
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch {
+            outage.begin()
             throw StoryAI.Failure.other("The server can’t be reached. Check your connection and try again.")
         }
         let reply = try? JSONDecoder().decode(Reply.self, from: data)
@@ -46,7 +58,9 @@ enum StoryServer {
             return text
         case 413: throw StoryAI.Failure.tooLong
         case 401, 403: throw StoryAI.Failure.other("The server didn’t know this iPhone. Link BookMaster again in Settings.")
-        default: throw StoryAI.Failure.other(reply?.error ?? "The server couldn’t answer (\(code)). Try again later.")
+        default:
+            if code >= 500 { outage.begin() }
+            throw StoryAI.Failure.other(reply?.error ?? "The server couldn’t answer (\(code)). Try again later.")
         }
     }
 }
