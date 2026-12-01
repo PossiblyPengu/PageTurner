@@ -2,7 +2,8 @@ import Foundation
 
 /// The Story So Far and Who's This? where Apple's model won't answer: `functions/api/story.js` on
 /// pageturner.pages.dev, an open model on Cloudflare Workers AI. Only the request's own text is sent — the same
-/// text up to the reader's place Apple's model gets — and the device's BookMaster key is the credential.
+/// text up to the reader's place Apple's model gets — and the BookMaster username and device key are the credential,
+/// which the server checks with BookMaster.
 enum StoryServer {
     static let url = URL(string: "https://pageturner.pages.dev/api/story")!
     /// Settings → Reading, "Summarize What Apple Won’t"; on unless turned off.
@@ -10,8 +11,16 @@ enum StoryServer {
 
     static var allowed: Bool { UserDefaults.standard.object(forKey: allowedKey) as? Bool ?? true }
 
+    struct Credential: Sendable {
+        let user: String
+        let key: String
+    }
+
     /// The credential to ask with, or nil when the server may not be asked (turned off, BookMaster not linked).
-    @MainActor static var key: String? { allowed ? BookMaster.shared.user?.deviceKey : nil }
+    @MainActor static var key: Credential? {
+        guard allowed, let user = BookMaster.shared.user, let key = user.deviceKey else { return nil }
+        return Credential(user: user.username, key: key)
+    }
 
     /// After a failed call (offline, a timeout, the server down) the server is not asked again for a minute, so a
     /// recap whose refused parts are split and retried doesn't wait out one timeout per part.
@@ -29,12 +38,13 @@ enum StoryServer {
     }
 
     static func ask(_ prompt: String, instructions: String, length: Int, temperature: Double,
-                    key: String) async throws -> String {
+                    key: Credential) async throws -> String {
         if outage.isOn { throw StoryAI.Failure.other("The server can’t be reached. Check your connection and try again.") }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.setValue(key, forHTTPHeaderField: "x-pt-key")
+        request.setValue(key.key, forHTTPHeaderField: "x-pt-key")
+        request.setValue(key.user, forHTTPHeaderField: "x-pt-user")
         request.timeoutInterval = 45
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "system": instructions, "prompt": prompt, "max_tokens": length, "temperature": temperature,

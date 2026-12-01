@@ -465,7 +465,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   Apple Intelligence is off, goes to the server (`Reader/StoryServer.swift` → `functions/api/story.js`, an open model on
   Cloudflare Workers AI through the `AI` binding in `wrangler.toml`, model in `DEFAULT_MODEL` or the `STORY_MODEL`
   variable; vitest in `tests/story-function.test.js`). The server is asked only when Settings → Reading's "Summarize What
-  Apple Won’t" is on (default) and BookMaster is linked — the device key (`x-pt-key`) is the credential; otherwise the sheets
+  Apple Won’t" is on (default) and BookMaster is linked — the username (`x-pt-user`) and device key (`x-pt-key`) are the credential, checked against BookMaster (its `pageturner/quotes` route, through `PAGETURNER_SECRET`; a good pair is remembered an hour per isolate) before the model is asked; otherwise the sheets
   say what was left out and why (`StoryServerSection.note`). `StoryAI.isAvailable` is either one, and neither sheet is offered
   without it. Only text up to the reader's place goes in, to either (`ReaderModel.textSoFar`: reading-order
   files before the place whole, the current one cut at it), so nothing it says can give the book away. The window is
