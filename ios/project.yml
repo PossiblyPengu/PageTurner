@@ -35,6 +35,17 @@ targets:
         type: folder
       # the rustle of a page turning (Reader/PageTurnSound.swift)
       - path: Resources/Sounds
+    postBuildScripts:
+      - name: Embed llama.framework
+        basedOnDependencyAnalysis: false
+        script: |
+          [ "$PLATFORM_NAME" = iphoneos ] || exit 0
+          SRC="$PROJECT_DIR/Vendor/llama.xcframework/ios-arm64/llama.framework"
+          [ -d "$SRC" ] || { echo "error: $SRC is missing (.github/actions/ios-env fetches it)"; exit 1; }
+          DEST="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+          mkdir -p "$DEST"
+          rm -rf "$DEST/llama.framework"
+          ditto "$SRC" "$DEST/llama.framework"
     dependencies:
       - package: Readium
         product: ReadiumShared
@@ -183,8 +194,12 @@ targets:
         CURRENT_PROJECT_VERSION: "95"
         HARDCOVER_API: ""
         SWIFT_VERSION: "5.0"
-        # Apple's on-device model (FoundationModels, iOS 26) is used only behind #available: weak, so iOS 17 and 18 still launch
-        OTHER_LDFLAGS: "$(inherited) -weak_framework FoundationModels"
+        # llama.cpp runs the Story So Far's model on the phone (Reader/StoryModel.swift). CI fetches its xcframework into
+        # Vendor/ (.github/actions/ios-env); it has no Simulator slice, so it is linked, and embedded below, for a
+        # device build only, and the Simulator's build goes without (`canImport(llama)` is false there)
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/Vendor/llama.xcframework/ios-arm64"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) -framework llama"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_PREVIEWS: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

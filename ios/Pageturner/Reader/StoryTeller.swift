@@ -1,18 +1,10 @@
 import Foundation
-#if canImport(FoundationModels)
-import FoundationModels
-#endif
 
-/// Apple's on-device model (iOS 26 on an iPhone with Apple Intelligence), for "The Story So Far" and "Who's This?".
-/// It runs on the phone and only when asked; nothing is sent anywhere. Where it can't be asked the two are not
-/// offered at all.
+/// The open model on the phone (`StoryModel`, from the file `StoryModelStore` downloads), for "The Story So Far" and
+/// "Who's This?". It runs only when asked; nothing is sent anywhere. Where it can't run (the Simulator, an iPhone with
+/// less than 8 GB) the two are not offered at all; until it is downloaded their sheets offer the download.
 enum StoryAI {
-    static var isAvailable: Bool {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) { return SystemLanguageModel.default.isAvailable }
-        #endif
-        return false
-    }
+    static var isAvailable: Bool { StoryModel.isBuiltIn && StoryModelStore.phoneCanRun }
 
     enum Failure: Error, Equatable {
         case unavailable
@@ -23,46 +15,33 @@ enum StoryAI {
         case other(String)
     }
 
-    /// One answer to `prompt`, the model told `instructions` first — a session of its own each time, so one
-    /// request's text never crowds the next one's out of the model's window. With `onPartial` the answer is
+    /// One answer to `prompt`, the model told `instructions` first — nothing kept from one request to the next, so
+    /// one request's text never crowds the next one's out of the model's window. With `onPartial` the answer is
     /// streamed: it is called with the text so far as the model writes it, so the sheet fills in instead of waiting.
     static func ask(_ prompt: String, instructions: String, length: Int = 220, temperature: Double = 0.3,
                     onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
-            // a novel's recap is a summary of what it says, violence and sex included: the default guardrails refused
-            // whole chapters of one, where this mode is Apple's for transforming text the reader already has
-            let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-            let session = LanguageModelSession(model: model, instructions: instructions)
-            let options = GenerationOptions(temperature: temperature, maximumResponseTokens: length)
-            do {
-                if let onPartial {
-                    var latest = ""
-                    for try await snapshot in session.streamResponse(to: prompt, options: options) {
-                        latest = snapshot.content
-                        if !StoryRecap.mayBeRefusal(latest) { await onPartial(latest) }
-                    }
-                    let text = latest.trimmingCharacters(in: .whitespacesAndNewlines)
-                    // a stream that said nothing is asked again the plain way
-                    if !text.isEmpty { return try answer(text) }
-                }
-                let response = try await session.respond(to: prompt, options: options)
-                return try answer(response.content.trimmingCharacters(in: .whitespacesAndNewlines))
-            } catch let error as LanguageModelSession.GenerationError {
-                switch error {
-                case .exceededContextWindowSize: throw Failure.tooLong
-                case .guardrailViolation, .refusal: throw Failure.declined
-                default: throw Failure.other(error.localizedDescription)
-                }
+        guard StoryModel.isBuiltIn, StoryModelStore.isInstalled else { throw Failure.unavailable }
+        let stream: (@Sendable (String) -> Void)? = onPartial.map { show in
+            { text in
+                guard !StoryRecap.mayBeRefusal(text) else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { show(text) } }
             }
         }
-        #endif
-        throw Failure.unavailable
-    }
-
-    /// In the permissive mode a refusal is not thrown but written ("I can't help with that"): it is one all the same.
-    private static func answer(_ text: String) throws -> String {
+        let text: String
+        do {
+            text = try await StoryModel.shared.answer(model: StoryModelStore.path.path, system: instructions, prompt: prompt,
+                                                      length: length, temperature: temperature, onText: stream)
+        } catch let error as StoryModel.Failure {
+            switch error {
+            case .tooLong: throw Failure.tooLong
+            case .unloadable:
+                throw Failure.other("The model couldn’t be loaded. Close other apps and try again, or download it again in Settings → Reading.")
+            case .failed(let message): throw Failure.other(message)
+            }
+        }
+        // a model can still write a refusal ("I can't help with that"): it is never kept as an answer
         if StoryRecap.isRefusal(text) { throw Failure.declined }
+        guard !text.isEmpty else { throw Failure.other("The model gave no answer.") }
         return text
     }
 }
@@ -140,7 +119,7 @@ final class StoryTeller: ObservableObject {
     }
 
     #if DEBUG
-    /// A recap made up, for the simulator run's photograph of the sheet (no Apple Intelligence there).
+    /// A recap made up, for the simulator run's photograph of the sheet (no model there).
     func debugFill() {
         phase = .done
         story = "Ishmael, short of money and restless, takes ship from Nantucket on a whaler. He shares a bed with Queequeg, a harpooner from the South Seas, and they become close friends before the Pequod sails under a captain nobody has yet seen."
@@ -200,7 +179,7 @@ final class StoryTeller: ObservableObject {
                     }
                 } catch StoryAI.Failure.declined {
                     made.append(Recap(id: chapter.href, chapter: chapter.title,
-                                      summary: "Apple’s model wouldn’t summarize this part.", declined: true, partial: chapter.partial))
+                                      summary: "The model wouldn’t summarize this part.", declined: true, partial: chapter.partial))
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.draft = nil
@@ -245,7 +224,7 @@ final class StoryTeller: ObservableObject {
                     if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[id] = summary }
                 }
             } catch StoryAI.Failure.declined {
-                recap = Recap(id: id, chapter: chapter.title, summary: "Apple’s model wouldn’t summarize this part.",
+                recap = Recap(id: id, chapter: chapter.title, summary: "The model wouldn’t summarize this part.",
                               declined: true, partial: chapter.partial)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -324,9 +303,9 @@ final class StoryTeller: ObservableObject {
 
     static func describe(_ error: Error) -> String {
         switch error as? StoryAI.Failure {
-        case .unavailable: return "Apple Intelligence isn’t available on this iPhone right now."
+        case .unavailable: return "The Story So Far’s model isn’t downloaded. It’s in Settings → Reading."
         case .tooLong: return "That was more than the model can read at once."
-        case .declined: return "Apple’s model wouldn’t answer about this part of the book."
+        case .declined: return "The model wouldn’t answer about this part of the book."
         case .other(let message): return message
         case nil: return error.localizedDescription
         }
@@ -382,7 +361,7 @@ final class WhoTeller: ObservableObject {
     }
 
     #if DEBUG
-    /// An answer made up, for the simulator run's photograph of the sheet (no Apple Intelligence there).
+    /// An answer made up, for the simulator run's photograph of the sheet (no model there).
     func debugFill(trail: String?) {
         self.trail = trail
         phase = .answered("Queequeg is a harpooner from the South Seas whom Ishmael meets at the Spouter-Inn. He is tattooed from head to foot, and after a wary first night he and Ishmael become close friends.", mentions: 6)

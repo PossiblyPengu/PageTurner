@@ -183,7 +183,7 @@ struct SettingsView: View {
         case .bookmaster: BookMasterAccountPage()
         case .notifications: NotificationsSettingsPage()
         case .chat: ChatAppsSettingsPage()
-        case .reading: SettingsPageForm("Reading") { ReadingSection() }
+        case .reading: SettingsPageForm("Reading") { ReadingSection(); StoryModelSection() }
         case .readaloud: SettingsPageForm("Read Aloud") { ReadAloudSection() }
         case .playback: SettingsPageForm("Audiobooks") { PlaybackSection() }
         case .appearance: SettingsPageForm("Appearance") { AppearanceSection() }
