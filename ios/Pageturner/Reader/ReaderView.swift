@@ -837,16 +837,21 @@ struct ReaderView: View {
                     } else {
                     PTList {
                         if tab == .highlights {
+                            // the heading is a row, not a pinned section header: pinned over a list with no background of
+                            // its own (the paper behind it) the rows scrolled up under its lettering
                             Section {
+                                highlightsHeader
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .listRowSeparator(.hidden)
                                 ForEach(model.book.highlights.sorted { ($0.progression ?? 0) < ($1.progression ?? 0) }) { hl in
                                     highlightRow(hl)
                                 }
-                            } header: {
-                                highlightsHeader
                             }
                         }
                         if tab == .bookmarks {
-                            Section("Bookmarks") {
+                            // no heading: the tab above says it, and a pinned one is drawn over the rows (see highlights)
+                            Section {
                                 Button {
                                     model.toggleBookmark()
                                 } label: {
@@ -882,7 +887,7 @@ struct ReaderView: View {
                             }
                         }
                         if tab == .chapters {
-                            Section("Chapters") {
+                            Section {
                                 OutlineRows(links: model.toc, depth: 0, current: model.currentChapterID) { link in
                                     showContents = false
                                     model.go(to: link)
