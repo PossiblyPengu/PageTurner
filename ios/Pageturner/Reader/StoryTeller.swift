@@ -30,31 +30,40 @@ enum StoryAI {
                     onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            let session = LanguageModelSession(instructions: instructions)
+            // a novel's recap is a summary of what it says, violence and sex included: the default guardrails refused
+            // whole chapters of one, where this mode is Apple's for transforming text the reader already has
+            let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+            let session = LanguageModelSession(model: model, instructions: instructions)
             let options = GenerationOptions(temperature: temperature, maximumResponseTokens: length)
             do {
                 if let onPartial {
                     var latest = ""
                     for try await snapshot in session.streamResponse(to: prompt, options: options) {
                         latest = snapshot.content
-                        await onPartial(latest)
+                        if !StoryRecap.mayBeRefusal(latest) { await onPartial(latest) }
                     }
                     let text = latest.trimmingCharacters(in: .whitespacesAndNewlines)
                     // a stream that said nothing is asked again the plain way
-                    if !text.isEmpty { return text }
+                    if !text.isEmpty { return try answer(text) }
                 }
                 let response = try await session.respond(to: prompt, options: options)
-                return response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                return try answer(response.content.trimmingCharacters(in: .whitespacesAndNewlines))
             } catch let error as LanguageModelSession.GenerationError {
                 switch error {
                 case .exceededContextWindowSize: throw Failure.tooLong
-                case .guardrailViolation: throw Failure.declined
+                case .guardrailViolation, .refusal: throw Failure.declined
                 default: throw Failure.other(error.localizedDescription)
                 }
             }
         }
         #endif
         throw Failure.unavailable
+    }
+
+    /// In the permissive mode a refusal is not thrown but written ("I can't help with that"): it is one all the same.
+    private static func answer(_ text: String) throws -> String {
+        if StoryRecap.isRefusal(text) { throw Failure.declined }
+        return text
     }
 }
 
@@ -292,37 +301,25 @@ final class StoryTeller: ObservableObject {
             + StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: chapter.text, partial: chapter.partial))
     }
 
-    /// A chapter in a few sentences: in one request when it fits, else piece by piece and the pieces joined. The final
-    /// request is streamed to `onPartial`.
+    /// A chapter in a few sentences (`StoryRecap.summary`); the final request is streamed to `onPartial`.
     private static func summarize(_ chapter: StoryChapter, book: String, temperature: Double = 0.3,
                                   onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
-        func ask(_ prompt: String, streaming: Bool) async throws -> String {
-            try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, temperature: temperature,
-                                  onPartial: streaming ? onPartial : nil)
-        }
-        func one(_ text: String, streaming: Bool) async throws -> String {
-            do {
-                return try await ask(StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: text, partial: chapter.partial),
-                                     streaming: streaming)
-            } catch StoryAI.Failure.tooLong {
-                // more tokens to the letter than English has (another language, odd text): in halves
-                let halves = StoryRecap.pieces(of: text, limit: max(text.count / 2, 500))
-                var parts: [String] = []
-                for half in halves.prefix(4) {
-                    parts.append(try await ask(
-                        StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: half, partial: chapter.partial), streaming: false))
+        do {
+            return try await StoryRecap.summary(of: chapter.text, chapter: chapter.title, book: book, partial: chapter.partial) { prompt, last in
+                do {
+                    return try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, temperature: temperature,
+                                                 onPartial: last ? onPartial : nil)
+                } catch StoryAI.Failure.tooLong {
+                    throw StoryRecap.Unanswered.tooLong
+                } catch StoryAI.Failure.declined {
+                    throw StoryRecap.Unanswered.declined
                 }
-                return try await ask(StoryRecap.joinPrompt(chapter: chapter.title, parts: parts), streaming: streaming)
             }
+        } catch StoryRecap.Unanswered.declined {
+            throw StoryAI.Failure.declined
+        } catch StoryRecap.Unanswered.tooLong {
+            throw StoryAI.Failure.tooLong
         }
-        let pieces = StoryRecap.pieces(of: chapter.text)
-        guard pieces.count > 1 else { return try await one(chapter.text, streaming: true) }
-        var parts: [String] = []
-        for piece in pieces {
-            try Task.checkCancellation()
-            parts.append(try await one(piece, streaming: false))
-        }
-        return try await ask(StoryRecap.joinPrompt(chapter: chapter.title, parts: parts), streaming: true)
     }
 
     static func describe(_ error: Error) -> String {

@@ -146,7 +146,7 @@ func runData() async {
     runSeriesShelfChecks()
     runWordStudyChecks()
     runCompanionChecks()
-    runStoryRecapChecks()
+    await runStoryRecapChecks()
     runBookEndingChecks()
     runBMWebNavChecks()
     runCatalogueEditChecks()

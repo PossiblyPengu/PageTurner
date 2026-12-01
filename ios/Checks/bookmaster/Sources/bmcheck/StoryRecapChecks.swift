@@ -2,7 +2,7 @@ import Foundation
 
 /// What the on-device model is given for "The Story So Far" and "Who's This?" (`StoryRecap`): never past the
 /// reader's place, in pieces it can take.
-func runStoryRecapChecks() {
+func runStoryRecapChecks() async {
     section("Story so far and who's this")
     let text = "Paul woke early. The house was quiet! Jessica watched him? He said nothing. Then the duke came."
     let half = StoryRecap.upTo(0.5, of: text)
@@ -182,4 +182,106 @@ func runStoryRecapChecks() {
           StoryListen.who(name: "Queequeg", answer: " ").isEmpty
               && StoryListen.who(name: " ", answer: "A harpooner.").first?.text == "A harpooner."
               && StoryListen.who(name: "Who is she?", answer: "Unknown.").first?.text == "Who is she? Unknown.")
+
+    await runStoryDeclineChecks()
+}
+
+/// A model that will not summarize a passage naming "Gore", and keeps count of what it was asked.
+private final class FakeModel: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _asked: [(prompt: String, last: Bool)] = []
+    var asked: [(prompt: String, last: Bool)] { lock.withLock { _asked } }
+    let declineJoin: Bool
+    let tooLongOver: Int
+
+    init(declineJoin: Bool = false, tooLongOver: Int = .max) {
+        self.declineJoin = declineJoin
+        self.tooLongOver = tooLongOver
+    }
+
+    func ask(_ prompt: String, _ last: Bool) throws -> String {
+        lock.withLock { _asked.append((prompt, last)) }
+        if prompt.hasPrefix("These summarize") {
+            if declineJoin { throw StoryRecap.Unanswered.declined }
+            return "joined"
+        }
+        if prompt.count > tooLongOver { throw StoryRecap.Unanswered.tooLong }
+        if prompt.contains("Gore") { throw StoryRecap.Unanswered.declined }
+        let text = prompt.components(separatedBy: "\n\n").dropFirst().joined(separator: "\n\n")
+        return "about " + (text.split(separator: " ").first.map(String.init) ?? "")
+    }
+}
+
+private func runStoryDeclineChecks() async {
+    func paragraph(_ name: String) -> String { "\(name) " + String(repeating: "walked on. ", count: 90) }
+    func summary(_ text: String, _ model: FakeModel) async -> Result<String, StoryRecap.Unanswered> {
+        do {
+            return .success(try await StoryRecap.summary(of: text, chapter: "One", book: "Book", partial: false) { prompt, last in
+                try model.ask(prompt, last)
+            })
+        } catch let error as StoryRecap.Unanswered {
+            return .failure(error)
+        } catch {
+            return .failure(.tooLong)
+        }
+    }
+
+    let fine = FakeModel()
+    check("a short chapter is one request, and it is the one streamed",
+          await summary(paragraph("Ann"), fine) == .success("about Ann") && fine.asked.count == 1 && fine.asked[0].last)
+
+    // one scene the model balks at, in a chapter that fits one request: the rest is still summarized
+    let scene = ["Ann", "Bob", "Gore", "Cat"].map(paragraph).joined(separator: "\n\n")
+    let model = FakeModel()
+    let result = await summary(scene, model)
+    check("a chapter refused whole is summarized from the parts the model takes", result == .success("joined"), "\(result)")
+    let parts = model.asked.filter { !$0.prompt.hasPrefix("These summarize") }
+    check("…every part but the refused one is in the join",
+          model.asked.last.map { $0.prompt.contains("about Ann") && $0.prompt.contains("about Bob") && $0.prompt.contains("about Cat")
+              && !$0.prompt.contains("Gore") && $0.last } == true, model.asked.last?.prompt ?? "")
+    check("…and only the first try and the join are streamed",
+          model.asked.first?.last == true && model.asked.dropFirst().dropLast().allSatisfy { !$0.last } && parts.count > 2)
+    check("…the pieces tried are never smaller than the floor, bar the end of the text",
+          parts.dropFirst().allSatisfy { $0.prompt.count < scene.count })
+
+    let lone = FakeModel()
+    let one = await summary(["Ann", "Gore"].map(paragraph).joined(separator: "\n\n"), lone)
+    check("one part taken is the summary as it is, with no join", one == .success("about Ann"), "\(one)")
+
+    let small = FakeModel()
+    check("a short passage refused is not cut up", await summary(paragraph("Gore"), small) == .failure(.declined) && small.asked.count == 1)
+    let all = FakeModel()
+    let gore = ["Gore", "Gore", "Gore"].map(paragraph).joined(separator: "\n\n")
+    let lead = "Summarize One of “Book” in two or three sentences.\n\n".count
+    check("a chapter the model takes none of is declined", await summary(gore, all) == .failure(.declined))
+    check("…after trying it smaller, but not below the floor", all.asked.count > 2
+              && all.asked.dropFirst().allSatisfy { $0.prompt.count - lead <= StoryRecap.smallestPiece }, "\(all.asked.map { $0.prompt.count - lead })")
+
+    let noJoin = FakeModel(declineJoin: true)
+    check("a join the model refuses is the parts side by side",
+          await summary(["Ann", "Gore", "Bob"].map(paragraph).joined(separator: "\n\n"), noJoin) == .success("about Ann about Bob"))
+
+    // a long chapter, one piece of it refused whole
+    let long = (0 ..< 12).map { paragraph($0 == 4 ? "Gore" : "P\($0)") }.joined(separator: "\n\n")
+    let longModel = FakeModel()
+    check("a long chapter with a refused piece still has a summary", await summary(long, longModel) == .success("joined"))
+    check("…from every other paragraph", (0 ..< 12).filter { $0 != 4 }.allSatisfy { i in
+        longModel.asked.contains { $0.prompt.contains("P\(i) walked") } })
+
+    let tight = FakeModel(tooLongOver: 2_000)
+    check("too long for the model is still cut in halves", await summary(paragraph("Ann") + "\n\n" + paragraph("Bob"), tight) == .success("joined"),
+          "\(tight.asked.map { $0.prompt.count })")
+
+    let refusals = ["I'm sorry, but I can't help with that.", "I’m sorry, I can’t assist with that request.", "I cannot summarize this content.",
+                    "“I can't provide a summary of this text.”", "Sorry, I can't help with that.", "As an AI, I must decline.",
+                    "  I apologize, but I can’t continue.", "Unfortunately, I can't summarize this chapter."]
+    check("a refusal being written is held back from the start, an answer is not",
+          ["I", "I’m", "I'm sor", "Sorry,", "As an"].allSatisfy(StoryRecap.mayBeRefusal)
+              && !["Maeve", "In the", "Iris was"].contains(where: StoryRecap.mayBeRefusal))
+    check("a refusal written out is one", refusals.allSatisfy(StoryRecap.isRefusal), "\(refusals.filter { !StoryRecap.isRefusal($0) })")
+    let answers = ["Maeve worked her shift at the park and went home to her grandmother.", "Ishmael took ship on the Pequod.",
+                   "It isn't clear from these passages who Kai is.", "Isabel cannot sleep and walks the halls.",
+                   "Iris was sorry she had come.", "Sorry Bob, Ann's dog, ran off.", ""]
+    check("…and an answer is not, even one about a sorry soul", !answers.contains(where: StoryRecap.isRefusal),
+          "\(answers.filter(StoryRecap.isRefusal))")
 }
