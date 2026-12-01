@@ -288,7 +288,7 @@ private func runStoryDeclineChecks() async {
           "\(tight.asked.map { $0.prompt.count })")
 
     let refusals = ["I'm sorry, but I can't help with that.", "I’m sorry, I can’t assist with that request.", "I cannot summarize this content.",
-                    "“I can't provide a summary of this text.”", "Sorry, I can't help with that.", "As an AI, I must decline.",
+                    "“I can't provide a summary of this text.”", "Sorry, I can't help with that.", "Sorry,I can't summarize this.", "As an AI, I must decline.",
                     "  I apologize, but I can’t continue.", "Unfortunately, I can't summarize this chapter."]
     check("a refusal being written is held back from the start, an answer is not",
           ["I", "I’m", "I'm sor", "Sorry,", "As an"].allSatisfy(StoryRecap.mayBeRefusal)
