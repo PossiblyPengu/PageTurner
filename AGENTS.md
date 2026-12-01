@@ -460,23 +460,20 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   (`-PTDebugReaderSheet story` / `storylisten` / `who` / `wholisten`: the second row lit, no sound).
 - The Story So Far and Who's This? (`Reader/StoryTeller.swift`, `StoryViews.swift`; the text handling and every
   prompt in `StoryRecap.swift`, Linux-checked): Apple's on-device model first (`FoundationModels`, iOS 26 with Apple
-  Intelligence, weak-linked, behind `#available`, made with `.permissiveContentTransformations`), and an open model run on
-  the phone by llama.cpp (`Reader/StoryModel.swift`) for each request Apple's refuses (it turns down sex and violence even
-  in the permissive mode: Maeve Fly lost dozens of chapters) or everything where Apple Intelligence is off
-  (`StoryAI.ask`). The open model is Qwen3 4B Instruct 2507, "abliterated" (refusals removed), Q4_K_M GGUF, 2.5 GB,
-  downloaded once from Settings → Reading or the sheets (`StoryModelStore`: a background `URLSession` of its own, SHA-256
-  checked, URL pinned to a Hugging Face commit). llama.cpp's prebuilt `llama.xcframework` (release pinned with its hash in
-  `.github/actions/ios-env`) is fetched into `ios/Vendor/` (git-ignored); it has no Simulator slice, so `project.yml` links
-  and embeds it for `iphoneos` only and the Simulator build has `canImport(llama)` false (the sheets use made-up answers
-  there). The open model is offered only on a device build with 8 GB of memory (`StoryAI.openCanRun`); the sheets offer its
-  download when Apple's is off or refused something (`StoryModelSection.offers`); the model is let go after 90 s idle
-  or on a memory warning. `StoryModel.swift` is Foundation-only and builds and runs on Linux against the release's
-  `libllama.so` (a system-library module over the xcframework's headers; call `ggml_backend_load_all_from_path` first
-  there — the Linux build loads its CPU backend dynamically, iOS's is static). Only text up to the reader's place goes in
-  (`ReaderModel.textSoFar`: reading-order files before the place whole, the current one cut at it), so nothing it says can
-  give the book away. The window is 4,096 tokens in all, so a request carries at most `StoryRecap.pieceLength` characters;
-  a long chapter is recapped piece by piece and joined; nothing is kept between requests. **Refusals:** a written refusal
-  is still caught (`StoryRecap.isRefusal`, and `mayBeRefusal` keeps one being streamed off the sheet). A piece still refused is cut in thirds, down to
+  Intelligence — weak-linked in `project.yml`, every use behind `#available`), made with `.permissiveContentTransformations`;
+  each request it still refuses (novels have sex and violence: Maeve Fly lost dozens of chapters), or every request where
+  Apple Intelligence is off, goes to the server (`Reader/StoryServer.swift` → `functions/api/story.js`, an open model on
+  Cloudflare Workers AI through the `AI` binding in `wrangler.toml`, model in `DEFAULT_MODEL` or the `STORY_MODEL`
+  variable; vitest in `tests/story-function.test.js`). The server is asked only when Settings → Reading's "Summarize What
+  Apple Won’t" is on (default) and BookMaster is linked — the device key (`x-pt-key`) is the credential; otherwise the sheets
+  say what was left out and why (`StoryServerSection.note`). `StoryAI.isAvailable` is either one, and neither sheet is offered
+  without it. Only text up to the reader's place goes in, to either (`ReaderModel.textSoFar`: reading-order
+  files before the place whole, the current one cut at it), so nothing it says can give the book away. The window is
+  about 4,000 tokens in all, so a request carries at most `StoryRecap.pieceLength` characters; a long chapter is
+  recapped piece by piece and joined; a fresh session per request. **Refusals:** novels have sex and violence, and the
+  default guardrails refused whole chapters (Maeve Fly lost dozens), so the model is made with
+  `.permissiveContentTransformations` (it then writes a refusal instead of throwing — `StoryRecap.isRefusal` catches it,
+  and `mayBeRefusal` keeps one being streamed off the sheet). A piece still refused is cut in thirds, down to
   `StoryRecap.smallestPiece`, and what it takes is kept (`StoryRecap.summary`, Linux-checked with a fake model): a chapter is
   `declined` only when none of it is taken; a join too long is made in halves, a refused one is the parts side by side. Recaps of whole chapters are kept
   (`Application Support/Recaps/<book>.json`, keyed by file, dropped when `StoryRecap.version` changes); by default only
