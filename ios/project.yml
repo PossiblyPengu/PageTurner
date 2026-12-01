@@ -194,11 +194,13 @@ targets:
         CURRENT_PROJECT_VERSION: "95"
         HARDCOVER_API: ""
         SWIFT_VERSION: "5.0"
-        # llama.cpp runs the Story So Far's model on the phone (Reader/StoryModel.swift). CI fetches its xcframework into
+        # Apple's on-device model (FoundationModels, iOS 26) is used only behind #available: weak, so iOS 17 and 18 still launch
+        OTHER_LDFLAGS: "$(inherited) -weak_framework FoundationModels"
+        # llama.cpp runs the Story So Far's open model on the phone (Reader/StoryModel.swift). CI fetches its xcframework into
         # Vendor/ (.github/actions/ios-env); it has no Simulator slice, so it is linked, and embedded below, for a
         # device build only, and the Simulator's build goes without (`canImport(llama)` is false there)
         "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/Vendor/llama.xcframework/ios-arm64"
-        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) -framework llama"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) -weak_framework FoundationModels -framework llama"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_PREVIEWS: NO
