@@ -25,6 +25,26 @@ it: floating reader chrome, the mini player, the library's hero card.
 6. Dynamic Type, VoiceOver labels and Reduce Transparency must keep working:
    no fixed-height text, every icon-only button has an `accessibilityLabel`.
 
+## The look (Dec 2026 refresh): paper and ink
+
+The suite is one family: BookMaster's palette and type, drawn natively. `Design/Theme.swift` holds it.
+
+- **Paper.** Screens sit on `ptPage` (BookMaster's `paper-950`, warm cream / warm near-black), cards and cells on `ptCard`,
+  chips at rest on `ptRaised`, every edge a `ptHairline`. `ptCard(cornerRadius:tint:)` is the one card (paper, hairline, a
+  breath of shadow, an optional wash of a book's colour); `PTList`/`PTForm` are `List`/`Form` on the page — use them, not the
+  bare ones, or a screen is system grey. System bars, sheets, menus and glass stay the system's.
+- **Serif is the book, sans is the controls.** Navigation titles (large and inline, lettering only — `PTAppearance.install`),
+  a book's title anywhere it is shown, and section headings like "Also reading" are New York (`Font.ptSerif`); buttons, labels
+  and settings rows are San Francisco. The web apps do the same with Fraunces (`PageHeader`, a book's page).
+- **A cover is a bound book** (`BookCoverView`): 6 pt corners, a hinge along the spine and a sheen over the paper, a hairline so a
+  white page still reads, a tight shadow and a soft one. A book with no art gets a **jacket**: one of twelve book-cloth colours
+  picked from the title (the web's `BookCover` picks the same way — djb2 over the UTF-8 bytes, 64-bit, mod 12 — so a book is one
+  colour in both), a ruled frame, the title in serif and the author in small capitals, lettering sized to the cover.
+- **Colour comes from the book.** Book Info's backdrop, Now Playing's, and the Continue card's wash take the cover's average
+  colour, or the jacket's when there is none (`BookCoverView.tint`). The player shows the jacket, not a headphones tile.
+- **Earthy hues** for tags and Settings icons: `ptDenim`, `ptPlum`, `ptSage`, `ptBrick` (the web's ramps), the terracotta for
+  the rest. Never for text.
+
 ## Structure
 
 ```
