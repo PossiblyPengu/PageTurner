@@ -41,6 +41,8 @@ final class StoryModelStore {
     private let downloader = StoryModelDownloader()
     private var task: Task<Void, Never>?
     private var backgroundCompletion: (() -> Void)?
+    /// A check under way: a relaunch can land the file (`landed`) and find it on disk (`adoptRunning`) at once.
+    private var finishing = false
 
     private init() {
         phase = Self.isInstalled ? .installed : .absent
@@ -145,7 +147,12 @@ final class StoryModelStore {
     }
 
     private func finish() async {
-        defer { backgroundEventsDone() }
+        guard !finishing else { return }
+        finishing = true
+        defer {
+            finishing = false
+            backgroundEventsDone()
+        }
         phase = .checking
         let part = Self.partial
         let digest = await Task.detached(priority: .userInitiated) { Self.digest(of: part) }.value
