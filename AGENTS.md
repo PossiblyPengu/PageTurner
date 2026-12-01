@@ -110,6 +110,10 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### UI structure (Liquid Glass; see `ios/DESIGN.md`)
 
+- The look is **paper and ink** (`ios/DESIGN.md`, `Design/Theme.swift`; the web's `BookCover`/`PageHeader` match): `ptPage`/`ptCard`/
+  `ptRaised`/`ptHairline` surfaces, `PTList`/`PTForm` instead of bare `List`/`Form`, `ptCard()` for cards, serif (`Font.ptSerif`) for
+  titles and a book's name and sans for controls, covers bound by `BookCoverView` (spine, sheen, jacket in one of twelve cloths).
+  A new screen on `List` or `Form` writes `PTList`/`PTForm`; a new card is `ptCard()`, not a `secondarySystemGroupedBackground`.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Reading, Library,
   BookMaster). The library filters in **one** chip row (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the
   reader's shelves); the sort menu only sorts. A book's hold menu carries six things — open, Status ▸, Shelves, Book Info, Edit Details,
