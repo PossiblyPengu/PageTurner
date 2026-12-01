@@ -72,6 +72,7 @@ struct NowPlayingView: View {
         // keyed to the image instance so a mid-listen jacket swap re-tints
         .task(id: player.coverImage.map { ObjectIdentifier($0) }) {
             if let color = player.coverImage?.averageColor { tint = Color(color) }
+            else { tint = BookCoverView.colour(for: player.bookTitle) }
         }
         .onChange(of: voiceBoost) { _, _ in player.refreshVoiceTap() }
         .onChange(of: trimSilence) { _, _ in player.refreshVoiceTap() }
@@ -107,7 +108,7 @@ struct NowPlayingView: View {
 
     private var backdrop: some View {
         LinearGradient(
-            colors: [tint.opacity(0.55), tint.opacity(0.18), Color(.systemBackground)],
+            colors: [tint.opacity(0.55), tint.opacity(0.18), Color.ptPage],
             startPoint: .top, endPoint: .bottom
         )
         .ignoresSafeArea()
@@ -166,19 +167,12 @@ struct NowPlayingView: View {
                 // covers are 2:3, and a forced square crop cut them short
                 Image(uiImage: cover).resizable().scaledToFit()
             } else {
-                ZStack {
-                    LinearGradient(
-                        colors: [Color.ptAccent.opacity(0.8), .brown],
-                        startPoint: .top, endPoint: .bottom)
-                    Image(systemName: "headphones")
-                        .font(.system(size: 72))
-                        .foregroundStyle(.white.opacity(0.9))
-                }
-                .aspectRatio(1, contentMode: .fit)
+                // no art: the book's own jacket, as on the shelf, with the headphones that say it is heard
+                BookCoverView(book: player.record, cover: nil, showsBadges: false, corner: 12)
             }
         }
         .frame(maxWidth: 300, maxHeight: 300)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: player.coverImage == nil ? 12 : 16, style: .continuous))
         .shadow(color: tint.opacity(player.isPlaying ? 0.5 : 0.2), radius: player.isPlaying ? 30 : 12, y: player.isPlaying ? 14 : 6)
         .scaleEffect(player.isPlaying ? 1 : 0.88)
         .ptAnimation(.spring(duration: 0.5, bounce: 0.25), value: player.isPlaying)
@@ -191,7 +185,7 @@ struct NowPlayingView: View {
     private var titles: some View {
         VStack(spacing: 4) {
             Text(player.bookTitle)
-                .font(.title3.weight(.bold))
+                .font(.ptSerif(.title3, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
             if !player.bookAuthor.isEmpty {
@@ -509,7 +503,7 @@ private struct ClipListSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 ForEach(player.clips) { clip in
                     ClipRow(clip: clip,
                             onGo: { player.goToClip(clip); dismiss() },

@@ -14,7 +14,7 @@ struct BookNotesView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 Section("Comments") {
                     if let thread {
                         if thread.comments.isEmpty {

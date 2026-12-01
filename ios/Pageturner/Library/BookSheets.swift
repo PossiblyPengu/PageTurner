@@ -222,7 +222,7 @@ struct BookDetailSheet: View {
                 heroCover
                 VStack(spacing: 4) {
                     Text(book.title)
-                        .font(.title2.weight(.bold))
+                        .font(.ptSerif(.title2, weight: .bold))
                         .multilineTextAlignment(.center)
                     if !book.author.isEmpty {
                         Button { router.librarySearch = book.author } label: {
@@ -281,7 +281,7 @@ struct BookDetailSheet: View {
     private var heroCover: some View {
         VStack(spacing: 12) {
             Button { changeCover = true } label: {
-                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 16)
+                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 8)
                     .frame(width: 186)
                     .ptAnimation(.smooth(duration: 0.25), value: cover.map(ObjectIdentifier.init))
                     .overlay {
@@ -503,8 +503,9 @@ struct BookDetailSheet: View {
             .scrollContentBackground(.hidden)
             .ptSoftScrollEdges()
             .background(CoverTintBackdrop(tint: tint))
-            .task(id: cover.map(ObjectIdentifier.init)) {
-                tint = cover?.averageColor.map { Color($0) } ?? .ptAccent
+            // the page takes the book's colour: its cover's, or its jacket's when it has no art
+            .task(id: "\(cover.map { ObjectIdentifier($0).hashValue } ?? 0)|\(book.title)") {
+                tint = BookCoverView.tint(for: book, cover: cover)
             }
             // a book still in the Drive: ask the catalogues what they know of it, once, as the page opens
             .task(id: book.id) {
@@ -652,7 +653,7 @@ struct BookEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PTForm {
                 coverSection
                 Section {
                     TextField("Title", text: $title)
@@ -927,7 +928,7 @@ struct BookLookupSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 if modeSwitchable {
                     Picker("", selection: $coverOnly) {
                         Text("Details & Cover").tag(false)

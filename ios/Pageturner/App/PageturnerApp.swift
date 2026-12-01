@@ -41,6 +41,7 @@ struct PageturnerApp: App {
 
     init() {
         Log.install()
+        PTAppearance.install()
         // downloads iOS finished (or is still running) for books from Google Drive
         DriveDownloads.shared.reconnect()
         // and for neural voices — the same background-session pickup

@@ -14,7 +14,7 @@ struct GoogleDriveSettingsPage: View {
     private let sync = DriveSync.shared
 
     var body: some View {
-        Form {
+        PTForm {
             if auth.signedIn {
                 account
                 downloads
@@ -139,7 +139,7 @@ struct DriveBackupsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }

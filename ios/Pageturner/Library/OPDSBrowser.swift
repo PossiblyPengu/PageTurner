@@ -165,7 +165,7 @@ struct OPDSCatalogsView: View {
     @State private var adding = false
 
     var body: some View {
-        List {
+        PTList {
             if store.catalogs.isEmpty {
                 Section {
                     Text("Add a catalogue to browse and download books straight into your library. A Calibre content server on your network (its address ends in /opds) or any OPDS feed works.")
@@ -222,7 +222,7 @@ private struct AddCatalogSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PTForm {
                 Section {
                     TextField("Name", text: $name)
                     TextField("Address, e.g. 192.168.1.20:8080/opds", text: $address)
@@ -277,7 +277,7 @@ struct OPDSFeedView: View {
     private var shown: [OPDSEntry] { results ?? entries }
 
     var body: some View {
-        List {
+        PTList {
             ForEach(shown) { entry in
                 if entry.downloads.isEmpty, let target = entry.navigation {
                     NavigationLink {

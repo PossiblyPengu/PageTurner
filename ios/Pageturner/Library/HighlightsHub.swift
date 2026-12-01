@@ -63,7 +63,7 @@ struct HighlightsHubView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 if query.isEmpty, color == nil, library.books.contains(where: { !$0.words.isEmpty }) {
                     Section {
                         NavigationLink {

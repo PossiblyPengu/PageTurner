@@ -7,7 +7,7 @@ struct BookCoverView: View {
     let book: Book
     let cover: UIImage?
     var showsBadges = true
-    var corner: CGFloat = 10
+    var corner: CGFloat = 6
     /// nil outside select mode; true/false draws the tick.
     var selected: Bool?
     /// The book's file has gone from the device.
@@ -30,12 +30,16 @@ struct BookCoverView: View {
                     jacket
                 }
             }
+            // a book, not a picture: the hinge by the spine and a little light across the top
+            .overlay { binding }
             .overlay(alignment: .bottom) {
                 if showsBadges { badges }
             }
             // a cover is artwork with a fixed shape: its lettering and badges don't grow with the text size
             .dynamicTypeSize(...DynamicTypeSize.large)
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            // pale jackets (a white PDF page) still read against the page
+            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
             .overlay(alignment: .topTrailing) {
                 if let selected {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -45,30 +49,63 @@ struct BookCoverView: View {
                         .padding(6)
                 }
             }
-            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+            // sitting on the shelf: a tight shadow where it touches and a soft one under it
+            .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
+            .shadow(color: .black.opacity(0.16), radius: 9, y: 6)
             .accessibilityHidden(true)
     }
 
+    /// The hinge a hardback has along its spine, and the sheen of its paper — laid over art and jacket alike.
+    private var binding: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                LinearGradient(colors: [.white.opacity(0.13), .clear], startPoint: .topLeading, endPoint: UnitPoint(x: 0.75, y: 0.5))
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.22), location: 0),
+                        .init(color: .black.opacity(0.03), location: 0.55),
+                        .init(color: .white.opacity(0.16), location: 0.62),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .leading, endPoint: .trailing)
+                    .frame(width: max(3, proxy.size.width * 0.085))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// A cloth-bound jacket for a book with no art: a colour chosen from the title, a ruled frame, the title in serif
+    /// and the author in small capitals. Lettering is sized to the cover, so a thumbnail is as tidy as a big one.
     private var jacket: some View {
         let base = Self.colour(for: book.title)
-        return ZStack {
-            LinearGradient(colors: [base, base.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            // a light hue under white lettering needs a little dark behind it
-            Color.black.opacity(0.2)
-            VStack(spacing: 6) {
-                Text(book.title)
-                    .font(.system(.footnote, design: .serif).weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(5)
-                if !book.author.isEmpty {
-                    Text(book.author)
-                        .font(.system(.caption2, design: .serif))
-                        .opacity(0.95)
-                        .lineLimit(2)
+        return GeometryReader { proxy in
+            let w = proxy.size.width
+            ZStack {
+                base
+                LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.24)], startPoint: .top, endPoint: .bottom)
+                RoundedRectangle(cornerRadius: max(1, w * 0.02), style: .continuous)
+                    .strokeBorder(.white.opacity(0.24), lineWidth: max(0.5, w * 0.007))
+                    .padding(w * 0.07)
+                VStack(spacing: w * 0.06) {
+                    Text(book.title)
+                        .font(.system(size: max(7, w * 0.125), weight: .semibold, design: .serif))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(5)
+                        .minimumScaleFactor(0.7)
+                    if !book.author.isEmpty, w >= 60 {
+                        Capsule().fill(.white.opacity(0.5)).frame(width: w * 0.2, height: max(0.5, w * 0.008))
+                        Text(book.author.uppercased())
+                            .font(.system(size: max(5.5, w * 0.066), weight: .medium, design: .serif))
+                            .tracking(w * 0.008)
+                            .opacity(0.88)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
                 }
+                .foregroundStyle(.white)
+                .padding(.horizontal, w * 0.15)
+                .padding(.vertical, w * 0.16)
             }
-            .foregroundStyle(.white)
-            .padding(12)
         }
     }
 
@@ -112,12 +149,22 @@ struct BookCoverView: View {
         .padding(6)
     }
 
-    /// A warm, book-cloth colour from the title — the same title always gets the same one.
+    /// Book cloth: oxblood, forest, navy, ochre… chosen from the title, so the same title always gets the same one and
+    /// a shelf of plain jackets is a shelf of bound books, not a wall of one hue.
+    private static let cloth: [Int] = [
+        0x7B2D32, 0x2F5D46, 0x2B4468, 0xA9742A, 0x5E3A5A, 0x2F6B6D, 0x9C4A2A, 0x3A3633, 0x66683A, 0x4F6D8F, 0x8A4558, 0x5A4130,
+    ]
+
     static func colour(for title: String) -> Color {
         var hash: UInt64 = 5381
         for byte in title.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-        let hue = Double(hash % 360) / 360
-        return Color(hue: hue, saturation: 0.45, brightness: 0.55)
+        return Color(rgb: cloth[Int(hash % UInt64(cloth.count))])
+    }
+
+    /// The colour a book's pages take on — its cover's, or its jacket's when it has no art.
+    static func tint(for book: Book, cover: UIImage?) -> Color {
+        if let average = cover?.averageColor { return Color(average) }
+        return colour(for: book.title)
     }
 }
 
@@ -252,7 +299,7 @@ struct BookGrid: View {
                 cloud: cloud,
                 hasTextVersion: hasTextVersion)
             Text(book.title)
-                .font(.footnote.weight(.semibold))
+                .font(.ptSerif(.footnote))
                 .lineLimit(2)
                 .foregroundStyle(.primary)
             if !book.author.isEmpty {

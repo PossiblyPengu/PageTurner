@@ -10,7 +10,7 @@ struct SelectionChoicesSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 Section {
                     Text("“\(picked.text)”")
                         .font(.callout.italic())

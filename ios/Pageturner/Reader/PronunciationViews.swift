@@ -40,7 +40,7 @@ struct PronunciationEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PTForm {
                 Section {
                     TextField("Word", text: $written)
                         .textInputAutocapitalization(.never)
@@ -123,7 +123,7 @@ struct PronunciationListView: View {
     }
 
     var body: some View {
-        List {
+        PTList {
             if store.entries.isEmpty {
                 ContentUnavailableView(
                     "No Words Taught Yet",

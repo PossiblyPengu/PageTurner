@@ -9,7 +9,7 @@ struct ReaderSettingsView: View {
     var adjustsType = true
 
     var body: some View {
-        Form {
+        PTForm {
             Section {
                 ThemePicker(theme: $settings.theme)
             }
@@ -62,7 +62,7 @@ struct ReaderMoreOptions: View {
     var adjustsType = true
 
     var body: some View {
-        Form {
+        PTForm {
             Section {
                 Toggle("Night theme after dark", isOn: $settings.autoNight)
                 Toggle("Reading ruler", isOn: $settings.ruler)
@@ -140,7 +140,7 @@ struct ReadAloudSheetContent: View {
     @Binding var settings: ReaderSettings
 
     var body: some View {
-        Form {
+        PTForm {
             Section {
                 ReadAloudControls(rate: $settings.speechRate, voice: $settings.voiceIdentifier)
                 Toggle("Dim the screen while it reads", isOn: $settings.dimWhileNarrating)

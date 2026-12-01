@@ -60,7 +60,7 @@ struct SettingsPageForm<Content: View>: View {
     }
 
     var body: some View {
-        Form { content }
+        PTForm { content }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -86,7 +86,7 @@ struct LibrarySettingsPage: View {
     private let watcher = FolderWatcher.shared
 
     var body: some View {
-        Form {
+        PTForm {
             autoImport
             finishedBooks
             // was in the library's sort menu, with nothing to do with sorting
@@ -261,7 +261,7 @@ struct BackupSettingsPage: View {
     @State private var backupBusy = false
 
     var body: some View {
-        Form {
+        PTForm {
             AutoBackupSection()
             byHand
         }
@@ -376,7 +376,7 @@ struct DiagnosticsSettingsPage: View {
     @State private var shareItem: ShareItem?
 
     var body: some View {
-        Form {
+        PTForm {
             Section {
                 NavigationLink("View Log") { LogView() }
                 Button { shareItem = ShareItem(url: Log.shareURL()) } label: {

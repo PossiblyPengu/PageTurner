@@ -74,7 +74,7 @@ struct StorySoFarSheet: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-            List {
+            PTList {
                 if let story = teller.story {
                     Section("In Short") {
                         Text(story).textSelection(.enabled)
@@ -307,7 +307,7 @@ struct WhoSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 if let trail = teller.trail {
                     Section {
                         Label(trail, systemImage: "book.pages")

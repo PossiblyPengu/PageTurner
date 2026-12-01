@@ -835,7 +835,7 @@ struct ReaderView: View {
                     if tab == .search {
                         SearchResultsView(model: model) { showContents = false }
                     } else {
-                    List {
+                    PTList {
                         if tab == .highlights {
                             Section {
                                 ForEach(model.book.highlights.sorted { ($0.progression ?? 0) < ($1.progression ?? 0) }) { hl in

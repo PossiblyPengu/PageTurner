@@ -10,7 +10,7 @@ struct DuplicatesSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            PTList {
                 if groups.isEmpty {
                     ContentUnavailableView(
                         "No Duplicates", systemImage: "checkmark.circle",
@@ -99,7 +99,7 @@ struct BackupReminder: View {
                 }
             }
             .padding(12)
-            .background(Color.ptAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .ptCard(cornerRadius: 18, tint: .ptAccent)
         } else {
             HStack(spacing: 12) {
                 Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(Color.ptAccent).font(.title3)
@@ -115,7 +115,7 @@ struct BackupReminder: View {
                 }
             }
             .padding(12)
-            .background(Color.ptAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .ptCard(cornerRadius: 18, tint: .ptAccent)
         }
     }
 }
