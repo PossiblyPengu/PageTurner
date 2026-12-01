@@ -50,8 +50,14 @@ parsing, playback, and storage happen in the browser on the user's device.
 ## Native iOS app
 
 The SwiftUI app under `ios/` is built unsigned on CI. It has the same
-local-first posture: files live in the app container, metadata lookups are
-the only network calls, and no analytics or third-party SDKs are embedded.
+local-first posture: files live in the app container and no analytics or
+third-party SDKs are embedded. The network calls are metadata lookups,
+BookMaster sync, and one that carries book text: The Story So Far and Who's
+This? are written on the phone by Apple's model, and what it refuses (or
+everything where Apple Intelligence is off) is sent to `/api/story`
+(`functions/api/story.js`, Cloudflare Workers AI) when BookMaster is linked and
+Settings → Reading → "Summarize What Apple Won't" is on (the default). Only text
+the reader has already read is sent; the function stores none of it.
 
 ## Reporting
 
