@@ -15,7 +15,7 @@ enum StoryRecap {
     static let tooLongFloor = 500
 
     /// Bumped when what the model is asked changes, so recaps kept from before are made again.
-    static let version = 1
+    static let version = 2
 
     /// `text` up to `fraction` of it, ended after the last sentence before that point.
     static func upTo(_ fraction: Double, of text: String) -> String {

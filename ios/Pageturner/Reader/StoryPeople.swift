@@ -2,7 +2,7 @@ import Foundation
 import NaturalLanguage
 
 /// "People So Far": the people named in what has been read, found on the phone by NaturalLanguage's name tagger (no
-/// Apple Intelligence needed, nothing sent anywhere) and ranked by `StoryRecap.people`. Each opens Who's This?.
+/// model needed, nothing sent anywhere) and ranked by `StoryRecap.people`. Each opens Who's This?.
 /// A tagger is not a reader: it sometimes lists a place and misses a name (one that follows a title, "Captain Ahab",
 /// is added by `StoryRecap.titledNames`), and for a language it has no names for it finds none — then the row is
 /// simply not shown.

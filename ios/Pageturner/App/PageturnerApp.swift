@@ -15,6 +15,8 @@ final class PageturnerAppDelegate: NSObject, UIApplicationDelegate {
             DriveDownloads.shared.holdBackgroundCompletion(completionHandler)
         case NeuralDownloader.identifier:
             NeuralVoiceStore.shared.holdBackgroundCompletion(completionHandler)
+        case StoryModelDownloader.identifier:
+            StoryModelStore.shared.holdBackgroundCompletion(completionHandler)
         default:
             completionHandler()
         }
