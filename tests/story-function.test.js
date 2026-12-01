@@ -1,15 +1,28 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { onRequestPost, DEFAULT_MODEL } from "../functions/api/story.js";
 
 const KEY = "k".repeat(32);
-const call = (body, { key = KEY, ai } = {}) => {
+const ENV = { PAGETURNER_SECRET: "bridge" };
+let bookmaster;
+beforeEach(() => {
+  bookmaster = vi.fn(async (_url, init) =>
+    new Response("{}", { status: init.headers["x-pt-key"] === KEY ? 200 : 404 }));
+  vi.stubGlobal("fetch", bookmaster);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const call = (body, { key = KEY, user = "reader", ai, env = ENV } = {}) => {
   const run = ai ?? vi.fn(async () => ({ response: " A summary. " }));
   const request = new Request("https://pageturner.pages.dev/api/story", {
     method: "POST",
-    headers: { "content-type": "application/json", ...(key ? { "x-pt-key": key } : {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(key ? { "x-pt-key": key } : {}),
+      ...(user ? { "x-pt-user": user } : {}),
+    },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
-  return { run, response: onRequestPost({ request, env: { AI: { run } } }) };
+  return { run, response: onRequestPost({ request, env: { ...env, AI: { run } } }) };
 };
 const read = async (p) => {
   const r = await p;
@@ -35,10 +48,36 @@ describe("/api/story", () => {
     expect((await read(call({ system: "", prompt: "x" }, { ai }).response)).body.text).toBe("Done.");
   });
 
-  it("needs the BookMaster device key", async () => {
-    const { run, response } = call({ system: "", prompt: "x" }, { key: null });
-    expect((await read(response)).status).toBe(401);
+  it("needs the BookMaster username and device key", async () => {
+    for (const opts of [{ key: null }, { user: null }]) {
+      const { run, response } = call({ system: "", prompt: "x" }, opts);
+      expect((await read(response)).status).toBe(401);
+      expect(run).not.toHaveBeenCalled();
+    }
+    expect(bookmaster).not.toHaveBeenCalled();
+  });
+
+  it("asks BookMaster whether the key is that reader's, and remembers a good one", async () => {
+    const wrong = call({ system: "", prompt: "x" }, { key: "w".repeat(32), user: "someone" });
+    expect((await read(wrong.response)).status).toBe(401);
+    expect(wrong.run).not.toHaveBeenCalled();
+    const [url, init] = bookmaster.mock.calls[0];
+    expect(new URL(url).pathname).toBe("/api/pageturner/quotes");
+    expect(new URL(url).searchParams.get("username")).toBe("someone");
+    expect(init.headers.authorization).toBe("Bearer bridge");
+
+    bookmaster.mockClear();
+    expect((await read(call({ system: "", prompt: "x" }, { user: "kept" }).response)).status).toBe(200);
+    expect((await read(call({ system: "", prompt: "x" }, { user: "kept" }).response)).status).toBe(200);
+    expect(bookmaster).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 503 when BookMaster can't say", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    const { run, response } = call({ system: "", prompt: "x" }, { user: "offline" });
+    expect((await read(response)).status).toBe(503);
     expect(run).not.toHaveBeenCalled();
+    expect((await read(call({ system: "", prompt: "x" }, { env: {} }).response)).status).toBe(503);
   });
 
   it("refuses bad and oversized requests without asking the model", async () => {

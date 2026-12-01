@@ -4,8 +4,9 @@
  *
  * Pages Function over Workers AI (the `AI` binding in wrangler.toml). The app posts
  * one request's text — only what the reader has already read — and gets the model's
- * answer back; nothing is stored. The reader's BookMaster device key (`x-pt-key`) is
- * required, so the endpoint is not an open model for anyone to use.
+ * answer back; nothing is stored. The reader's BookMaster username (`x-pt-user`) and
+ * device key (`x-pt-key`) are checked with BookMaster before the model is asked, so
+ * only linked readers can use it.
  */
 
 export const DEFAULT_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
@@ -19,12 +20,43 @@ const json = (status, body) =>
     headers: { "content-type": "application/json" },
   });
 
+const BM = (env) => env.BOOKMASTER_URL || "https://bookmaster.pages.dev";
+const KEY_TTL = 60 * 60 * 1000;
+const known = new Map();
+
+// BookMaster answers any of its reader routes with 404 "Unknown reader" unless the key
+// is the one it minted for that username. A good pair is remembered for an hour.
+async function readerOk(env, user, key) {
+  const id = `${user}\n${key}`;
+  if ((known.get(id) ?? 0) > Date.now()) return true;
+  const url = new URL(`${BM(env)}/api/pageturner/quotes`);
+  url.searchParams.set("username", user);
+  url.searchParams.set("ub", "-");
+  const res = await fetch(url, {
+    headers: { authorization: `Bearer ${env.PAGETURNER_SECRET}`, "x-pt-key": key },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status === 404 || res.status === 401) return false;
+  if (!res.ok) throw new Error(`BookMaster answered ${res.status}`);
+  if (known.size > 1000) known.clear();
+  known.set(id, Date.now() + KEY_TTL);
+  return true;
+}
+
 const looksTooLong = (message) => /context|too long|too many tokens|max.*tokens|length/i.test(message);
 
 export const onRequestPost = async ({ request, env }) => {
   if (!env.AI) return json(503, { error: "Summaries aren't set up on this deployment" });
+  if (!env.PAGETURNER_SECRET) return json(503, { error: "Summaries aren't set up on this deployment" });
   const key = request.headers.get("x-pt-key") || "";
-  if (key.length < 16 || key.length > 256) return json(401, { error: "Link BookMaster to use this" });
+  const user = request.headers.get("x-pt-user") || "";
+  if (key.length < 16 || key.length > 256 || !user || user.length > 64)
+    return json(401, { error: "Link BookMaster to use this" });
+  try {
+    if (!(await readerOk(env, user, key))) return json(401, { error: "Link BookMaster to use this" });
+  } catch {
+    return json(503, { error: "BookMaster can't be reached. Try again later." });
+  }
 
   let body;
   try {
