@@ -502,7 +502,7 @@ enum StoryRecap {
         return " It is told in the first person by \(name): “I” in it is \(name), so write “\(name)”, never “the narrator”."
     }
 
-    private static let notVocatives: Set<String> = [
+    fileprivate static let notVocatives: Set<String> = [
         "yeah", "yes", "no", "well", "okay", "ok", "so", "what", "oh", "sorry", "please", "thanks", "hey", "hi",
         "hello", "look", "listen", "god", "sir", "madam", "mom", "dad", "mum", "mother", "father", "honey", "baby",
         "darling", "man", "dude", "now", "here", "there", "come", "wait", "right", "fine", "good", "sure", "jesus",
@@ -512,50 +512,112 @@ enum StoryRecap {
     /// words — and, if it is, the name the others call the narrator by most in speech ("…, Maeve." or "Maeve, …"),
     /// when one stands out. Nil for a book told in the third person.
     static func narration(in texts: [String]) -> Narration? {
-        let text = texts.joined(separator: "\n")
-        guard let speech = try? NSRegularExpression(pattern: #"“[^”]*”|"[^"]*""#),
-              let vocative = try? NSRegularExpression(pattern: #"(?:^[“"]|,\s)(\p{Lu}\p{Ll}+)(?=[,.!?…])"#),
-              let given = try? NSRegularExpression(pattern: #"\b(?:[Mm]y name is|[Cc]all me) (\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+)?)"#)
-        else { return nil }
-        let ns = text as NSString
-        var outside = ""
+        telling(of: [texts.joined(separator: "\n")]).book
+    }
+
+    /// Who tells the whole of what has been read (`book`) and each chapter of it (`chapters`, in the same order). A
+    /// chapter is judged on its own, so a book whose chapters have different narrators gives each its own; a chapter in
+    /// the first person that the others call no one in, or too short to tell, takes the book's narrator — which keeps a
+    /// name only when the chapters do not name another.
+    struct Telling: Equatable, Sendable {
+        var book: Narration?
+        var chapters: [Narration?]
+    }
+
+    static func telling(of chapters: [String]) -> Telling {
+        let whole = Voice(chapters.joined(separator: "\n"))
+        guard whole.words >= 200, whole.firstPerson else { return Telling(book: nil, chapters: chapters.map { _ in nil }) }
+        let names = whole.names
+        let own = chapters.map(Voice.init)
+        let picks = own.map { $0.pick(among: names) }
+        let others = Set(picks.compactMap { $0.map(firstName) })
+        var name = whole.pick(among: names)
+        if let found = name, others.contains(where: { $0 != firstName(found) }) { name = nil }
+        let book = Narration(name: name)
+        let each = zip(own, picks).map { voice, pick -> Narration? in
+            if let pick { return Narration(name: name.flatMap { firstName($0) == firstName(pick) ? $0 : nil } ?? whole.full[pick] ?? pick) }
+            return voice.firstPerson || voice.words < 200 ? book : nil
+        }
+        return Telling(book: book, chapters: each)
+    }
+
+    private static func firstName(_ name: String) -> String {
+        String(name.split(separator: " ").first ?? Substring(name)).lowercased()
+    }
+
+    /// What a stretch of text says about who tells it: how many words lie outside speech and how many of them are "I",
+    /// and the names called out in speech (a self-introduction counts three times).
+    private struct Voice {
+        var words = 0
+        var selves = 0
         var called: [String: Int] = [:]
-        var at = 0
-        speech.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { match, _, _ in
-            guard let range = match?.range else { return }
-            outside += ns.substring(with: NSRange(location: at, length: range.location - at)) + " "
-            let spoken = ns.substring(with: range)
-            let inner = spoken as NSString
-            vocative.enumerateMatches(in: spoken, range: NSRange(location: 0, length: inner.length)) { hit, _, _ in
-                guard let hit else { return }
-                called[inner.substring(with: hit.range(at: 1)), default: 0] += 1
-            }
-            at = range.location + range.length
-        }
-        outside += ns.substring(from: at)
-        let words = outside.split(whereSeparator: \.isWhitespace)
-        guard words.count >= 200 else { return nil }
-        let selves = words.filter { $0 == "I" || $0.hasPrefix("I’") || $0.hasPrefix("I'") || $0.trimmingCharacters(in: .punctuationCharacters) == "I" }.count
-        guard selves * 100 >= words.count else { return nil }
         var full: [String: String] = [:]
-        given.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { hit, _, _ in
-            guard let hit else { return }
-            let name = ns.substring(with: hit.range(at: 1))
-            let first = String(name.split(separator: " ")[0])
-            called[first, default: 0] += 3
-            if name.contains(" ") { full[first] = name }
+        let text: String
+        let outside: String
+
+        var firstPerson: Bool { words > 0 && selves * 100 >= words }
+
+        init(_ text: String) {
+            self.text = text
+            let ns = text as NSString
+            var outside = ""
+            guard let speech = try? NSRegularExpression(pattern: #"“[^”]*”|"[^"]*""#),
+                  let vocative = try? NSRegularExpression(pattern: #"(?:^[“"]|,\s)(\p{Lu}\p{Ll}+)(?=[,.!?…])"#),
+                  let given = try? NSRegularExpression(pattern: #"\b(?:[Mm]y name is|[Cc]all me) (\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+)?)"#)
+            else { self.outside = text; return }
+            var at = 0
+            var called: [String: Int] = [:]
+            speech.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { match, _, _ in
+                guard let range = match?.range else { return }
+                outside += ns.substring(with: NSRange(location: at, length: range.location - at)) + " "
+                let spoken = ns.substring(with: range)
+                let inner = spoken as NSString
+                vocative.enumerateMatches(in: spoken, range: NSRange(location: 0, length: inner.length)) { hit, _, _ in
+                    guard let hit else { return }
+                    called[inner.substring(with: hit.range(at: 1)), default: 0] += 1
+                }
+                at = range.location + range.length
+            }
+            outside += ns.substring(from: at)
+            var full: [String: String] = [:]
+            given.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { hit, _, _ in
+                guard let hit else { return }
+                let name = ns.substring(with: hit.range(at: 1))
+                let first = String(name.split(separator: " ")[0])
+                called[first, default: 0] += 3
+                if name.contains(" ") { full[first] = name }
+            }
+            let words = outside.split(whereSeparator: \.isWhitespace)
+            self.outside = outside
+            self.words = words.count
+            self.selves = words.filter { $0.hasPrefix("I’") || $0.hasPrefix("I'") || $0.trimmingCharacters(in: .punctuationCharacters) == "I" }.count
+            self.called = called
+            self.full = full
         }
-        // a name is one the book also writes mid-sentence, after a small word or a comma: not "Well" or "Yeah"
-        let ranked = called.sorted { $0.value > $1.value }.prefix(12).filter { name, _ in
-            guard !notVocatives.contains(name.lowercased()),
-                  let mid = try? NSRegularExpression(pattern: #"[\p{Ll},]\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\b"#)
-            else { return false }
-            return mid.numberOfMatches(in: text, range: NSRange(location: 0, length: ns.length)) >= 2
-        }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-        guard let best = ranked.first, best.value >= 3, best.value >= 2 * (ranked.dropFirst().first?.value ?? 0) else {
-            return Narration(name: nil)
+
+        /// The names that could be the narrator's: written mid-sentence after a small word or a comma (not "Well" or
+        /// "Yeah"), and seldom outside speech, where the narrator is "I" — someone the narrator talks to, or who
+        /// introduces themselves, is written about by name all the time ("Kate laughed").
+        var names: Set<String> {
+            let ns = text as NSString
+            let outsideNS = outside as NSString
+            return Set(called.sorted { $0.value > $1.value }.prefix(12).filter { name, count in
+                guard !StoryRecap.notVocatives.contains(name.lowercased()),
+                      let mid = try? NSRegularExpression(pattern: #"[\p{Ll},]\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\b"#),
+                      let bare = try? NSRegularExpression(pattern: #"\b"# + NSRegularExpression.escapedPattern(for: name) + #"\b"#)
+                else { return false }
+                return mid.numberOfMatches(in: text, range: NSRange(location: 0, length: ns.length)) >= 2
+                    && bare.numberOfMatches(in: outside, range: NSRange(location: 0, length: outsideNS.length)) <= 2 * count
+            }.map(\.key))
         }
-        return Narration(name: full[best.key] ?? best.key)
+
+        /// The one of `names` called out here at least three times and twice as often as any other, with its whole
+        /// name when one was given.
+        func pick(among names: Set<String>) -> String? {
+            let ranked = called.filter { names.contains($0.key) }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            guard let best = ranked.first, best.value >= 3, best.value >= 2 * (ranked.dropFirst().first?.value ?? 0) else { return nil }
+            return full[best.key] ?? best.key
+        }
     }
 
     // MARK: -

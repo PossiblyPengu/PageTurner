@@ -207,8 +207,8 @@ final class StoryTeller: ObservableObject {
         let book = bookTitle
         let id = bookID
         task = Task { [weak self] in
-            let narration = await Task.detached { StoryRecap.narration(in: chapters.map(\.text)) }.value
-            self?.narration = narration
+            let telling = await Task.detached { StoryRecap.telling(of: chapters.map(\.text)) }.value
+            self?.narration = telling.book
             var made: [Recap] = []
             let fresh = fromStart ? chapters.count : min(Self.recent, chapters.count)
             let firstFresh = chapters.count - fresh
@@ -216,6 +216,7 @@ final class StoryTeller: ObservableObject {
             for (i, chapter) in chapters.enumerated() {
                 guard !Task.isCancelled, let self else { return }
                 self.phase = .reading(done: i, of: chapters.count)
+                let narration = telling.chapters[i]
                 let kept = Self.kept(id)
                 if !chapter.partial, let summary = kept.recaps[chapter.href] {
                     made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary))
@@ -278,9 +279,10 @@ final class StoryTeller: ObservableObject {
         let bookID = bookID
         phase = .remaking
         task = Task { [weak self] in
-            let narration = await Task.detached { StoryRecap.narration(in: chapters.map(\.text)) }.value
-            guard let self else { return }
-            self.narration = narration
+            let telling = await Task.detached { StoryRecap.telling(of: chapters.map(\.text)) }.value
+            guard !Task.isCancelled, let self else { return }
+            self.narration = telling.book
+            let narration = chapters.firstIndex(where: { $0.href == id }).flatMap { telling.chapters[$0] }
             let key = Self.partialKey(chapter, book: book, narration: narration)
             Self.update(bookID) { kept in
                 kept.recaps[id] = nil
@@ -466,7 +468,7 @@ final class WhoTeller: ObservableObject {
         let bookID = bookID
         task = Task { [weak self] in
             let read = chapters.map { (title: $0.title, text: $0.text) }
-            let (found, narration) = await Task.detached { (StoryRecap.found(name, in: read), StoryRecap.narration(in: read.map(\.text))) }.value
+            let (found, narration) = await Task.detached { (StoryRecap.found(name, in: read), StoryRecap.telling(of: read.map(\.text)).book) }.value
             guard !Task.isCancelled, let self else { return }
             guard !found.passages.isEmpty else {
                 self.phase = .failed("“\(name)” hasn’t come up in what you’ve read so far.")
