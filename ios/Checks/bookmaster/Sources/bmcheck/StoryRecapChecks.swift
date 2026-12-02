@@ -98,6 +98,11 @@ func runStoryRecapChecks() async {
     check("a first-person chapter among many in the third person still has its narrator",
           mixed.chapters.last == StoryRecap.Narration(name: "Maeve") && mixed.chapters.dropLast().allSatisfy { $0 == nil }
               && mixed.book == nil, "\(mixed.book.debugDescription) \(mixed.chapters.last.debugDescription)")
+    let calledInThird = String(repeating: "David walked to the beach and he sat down. “Claire, wait,” he said. Claire laughed. ", count: 20)
+    let unnamedMine = mine.components(separatedBy: "Kate waved")[0]
+    let apart = StoryRecap.telling(of: Array(repeating: theirs, count: 30) + [calledInThird, unnamedMine])
+    check("a name called in a third-person chapter names no narrator, there or in the first-person chapter",
+          apart.chapters.dropLast().allSatisfy { $0 == nil } && apart.chapters.last == StoryRecap.Narration(name: nil), "\(apart.chapters.suffix(2))")
     check("the prompts say who “I” is",
           StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false, narration: .init(name: "Maeve"))
               .contains("told in the first person by Maeve") && StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false)
