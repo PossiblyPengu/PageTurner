@@ -237,8 +237,13 @@ final class AudioPlayer: ObservableObject {
         _ = checkpoint.adopt(position: book.audioPosition, progression: book.progression, playhead: position)
         opened = true
         configureSession()
-        AudioFocus.shared.register("audiobook", pause: { [weak self] in self?.pause() }, remote: remoteHandlers)
-        updateNowPlaying()
+        // Opening a book is not playing it. A paused audiobook opened while read-aloud is speaking used to take the
+        // lock screen's buttons and overwrite the voice's Now Playing card — the buttons then paused nothing. It
+        // claims when play() runs; with nothing else making sound it shows itself as before.
+        let quiet = !AudioFocus.shared.isIdle && AudioFocus.shared.holder != "audiobook"
+        AudioFocus.shared.register("audiobook", pause: { [weak self] in self?.pause() }, remote: remoteHandlers,
+                                   claiming: !quiet)
+        if AudioFocus.shared.holder == "audiobook" { updateNowPlaying() }
         // a call or alarm stops the audio — pause too, so the sitting ends there
         // instead of counting the interruption as listening
         interruptionObserver = NotificationCenter.default.addObserver(
@@ -400,7 +405,8 @@ final class AudioPlayer: ObservableObject {
             .sink { [weak self, weak item] status in
                 guard status == .failed, let self, let item else { return }
                 MainActor.assumeIsolated {
-                    guard !self.closed else { return }
+                    // a late status for a track that has since been replaced must not load it again
+                    guard !self.closed, item === self.player?.currentItem else { return }
                     // a stream that was refused (its token ran out part way through a long file) is asked for again with
                     // a fresh one, from where it was
                     if !self.urls[index].isFileURL, self.streamRetries < 2 {

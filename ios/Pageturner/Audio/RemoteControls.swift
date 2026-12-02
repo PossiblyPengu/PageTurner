@@ -34,10 +34,14 @@ final class RemoteControls {
 
     var activeOwner: String? { order.last }
 
-    func register(_ id: String, _ new: Handlers) {
+    /// `claiming`: whether registering also takes the buttons. Something that is merely open (a paused audiobook)
+    /// registers without claiming, so it does not take them from whatever is making sound.
+    func register(_ id: String, _ new: Handlers, claiming: Bool = true) {
         handlers[id] = new
-        order.removeAll { $0 == id }
-        order.append(id)
+        if claiming {
+            order.removeAll { $0 == id }
+            order.append(id)
+        }
         wireIfNeeded()
         apply()
     }

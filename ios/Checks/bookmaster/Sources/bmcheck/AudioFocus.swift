@@ -21,9 +21,11 @@ final class AudioFocus {
 
     /// Register something that makes sound, how to quieten it, and (if it has them) what the
     /// lock-screen and headset buttons do while it owns them.
-    func register(_ id: String, pause: @escaping () -> Void, remote: RemoteControls.Handlers? = nil) {
+    /// `claiming: false` registers without taking the stage — what is already making sound keeps the buttons.
+    func register(_ id: String, pause: @escaping () -> Void, remote: RemoteControls.Handlers? = nil,
+                  claiming: Bool = true) {
         owners[id] = pause
-        if let remote { RemoteControls.shared.register(id, remote) }
+        if let remote { RemoteControls.shared.register(id, remote, claiming: claiming) }
         holder = RemoteControls.shared.activeOwner
     }
 

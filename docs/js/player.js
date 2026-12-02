@@ -209,6 +209,9 @@ export const openPlayer = async (book, { onClose, onUpdate } = {}) => {
       // put a stale, unplayable title on the mini-player
       player.book = null;
       bmSessionStart = null;
+      // the parts already turned into object URLs stay pinned for the session otherwise
+      player.urls.forEach((u) => URL.revokeObjectURL(u));
+      player.urls = [];
       player.onUpdate();
       toast("Audio file missing", { error: true });
       return;

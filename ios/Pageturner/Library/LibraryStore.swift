@@ -642,7 +642,13 @@ final class LibraryStore: ObservableObject {
             // this waits for that batch instead of returning before a single file is copied.
             guard let first = urls.first else { return }
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                importWaiters.append((first, done))
+                // The later call's batch carries these files. If nothing is pending and no batch is running, that
+                // batch has already been and gone — waiting would never end, so this call goes now.
+                if pendingURLs.isEmpty, activeBatches == 0 {
+                    done.resume()
+                } else {
+                    importWaiters.append((first, done))
+                }
             }
             return
         }
@@ -651,12 +657,20 @@ final class LibraryStore: ObservableObject {
         activeBatches += 1
         let work = Task {
             await previous?.value
+            let batch = pendingURLs
+            pendingURLs = []
             defer {
                 activeBatches -= 1
                 importing = activeBatches > 0 || !pendingURLs.isEmpty
+                // An empty batch holds nobody's files: a caller waiting for one was waiting for a batch that is not
+                // coming, so it is let go here instead of waiting for good (a watched folder never closing its scope,
+                // a Drive temp file never deleted).
+                if batch.isEmpty, !importWaiters.isEmpty {
+                    let waiting = importWaiters
+                    importWaiters = []
+                    for waiter in waiting { waiter.done.resume() }
+                }
             }
-            let batch = pendingURLs
-            pendingURLs = []
             guard !batch.isEmpty else { return }
             var failures: [String] = []
             await importBatch(batch, failures: &failures, inArchive: false)
@@ -1463,10 +1477,12 @@ final class LibraryStore: ObservableObject {
     /// at (never a place behind BookMaster's own).
     func rate(_ id: UUID, stars: Int) {
         guard (1...5).contains(stars), let i = books.firstIndex(where: { $0.id == id }) else { return }
-        let place = max(books[i].progression ?? 0, (books[i].bmRemotePercent ?? 0) / 100)
-        guard place > 0 else { return }   // BookMaster takes a rating with a place; none yet, nothing to send
+        // The stars are the reader's whether or not there is a place to send them with: a book that has not been
+        // opened yet still keeps its rating, and only the push waits for a place.
         books[i].bmRating = stars
         save()
+        let place = max(books[i].progression ?? 0, (books[i].bmRemotePercent ?? 0) / 100)
+        guard place > 0 else { return }   // BookMaster takes a rating with a place; none yet, keep it here
         let book = books[i]
         Task {
             await BookMaster.shared.syncProgress(

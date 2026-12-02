@@ -11,7 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const call = (body, { key = KEY, user = "reader", ai, env = ENV } = {}) => {
+const call = (body, { key = KEY, user = "reader", ai, env = ENV, ip } = {}) => {
   const run = ai ?? vi.fn(async () => ({ response: " A summary. " }));
   const request = new Request("https://pageturner.pages.dev/api/story", {
     method: "POST",
@@ -19,6 +19,7 @@ const call = (body, { key = KEY, user = "reader", ai, env = ENV } = {}) => {
       "content-type": "application/json",
       ...(key ? { "x-pt-key": key } : {}),
       ...(user ? { "x-pt-user": user } : {}),
+      ...(ip ? { "cf-connecting-ip": ip } : {}),
     },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
@@ -100,6 +101,33 @@ describe("/api/story", () => {
     expect((await read(call({ system: "", prompt: "x" }, { ai: broken }).response)).status).toBe(502);
     const empty = vi.fn(async () => ({ response: "  " }));
     expect((await read(call({ system: "", prompt: "x" }, { ai: empty }).response)).status).toBe(502);
+  });
+
+  it("remembers a refused key too, so a bad one is not asked over and over", async () => {
+    bookmaster.mockClear();
+    const bad = { key: "b".repeat(32), user: "badkey" };
+    expect((await read(call({ system: "", prompt: "x" }, bad).response)).status).toBe(401);
+    expect((await read(call({ system: "", prompt: "x" }, bad).response)).status).toBe(401);
+    expect(bookmaster).toHaveBeenCalledTimes(1);
+  });
+
+  // last: it uses up a reader's minute
+  it("stops a flood from one reader before the model is asked", async () => {
+    const flood = { user: "flood", ip: "203.0.113.7" };
+    let allowed = 0;
+    let refused = null;
+    for (let i = 0; i < 130; i++) {
+      const { run, response } = call({ system: "", prompt: "x" }, flood);
+      const { status } = await read(response);
+      if (status !== 200) {
+        refused = status;
+        expect(run).not.toHaveBeenCalled();
+        break;
+      }
+      allowed += 1;
+    }
+    expect(allowed).toBe(120);
+    expect(refused).toBe(429);
   });
 
   it("is off without the binding", async () => {

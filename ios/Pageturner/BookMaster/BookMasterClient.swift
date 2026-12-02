@@ -625,7 +625,17 @@ final class BookMaster {
             queue.removeAll { $0.kind == "progress" && Self.sameBook($0.body, entry.body) }
         }
         queue.append(entry)
-        while queue.count > Self.queueMax { queue.removeFirst() }
+        // Over the limit, a stale position or jacket goes first: a queued session or quote is history that cannot be
+        // re-derived, while progress is sent again on the next page turn and a cover can be chosen again. Dropping
+        // from the front took whatever had been parked longest — usually the reading history.
+        while queue.count > Self.queueMax {
+            if let i = queue.firstIndex(where: { $0.kind == "progress" || $0.kind == "cover" }) {
+                queue.remove(at: i)
+            } else {
+                Log.error("bookmaster", "the offline queue is full: dropping the oldest \(queue.first?.kind ?? "entry")")
+                queue.removeFirst()
+            }
+        }
         saveQueue()
     }
 
