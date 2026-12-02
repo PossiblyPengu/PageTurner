@@ -355,7 +355,8 @@ final class StoryTeller: ObservableObject {
     private func storyAnswer(to prompt: String, shown: Bool) async throws -> String {
         let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
         if let kept = Self.kept(bookID).story(for: key) { return kept }
-        let onPartial: (@MainActor @Sendable (String) -> Void)? = shown ? { [weak self] text in self?.story = text } : nil
+        var onPartial: (@MainActor @Sendable (String) -> Void)?
+        if shown { onPartial = { [weak self] (text: String) in self?.story = text } }
         let text = try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, length: 320, onPartial: onPartial)
         Self.update(bookID) { $0.keepStory(text, for: key) }
         return text
