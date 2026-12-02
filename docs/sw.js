@@ -268,6 +268,23 @@ self.addEventListener('push', (event) => {
   })());
 });
 
+// The browser can replace a subscription (a rotated endpoint, a restored profile). BookMaster would keep waking the
+// dead one, so subscribe again with the same key and hand the new endpoint to the app — the worker has no reader
+// credentials of its own, so the page is what leaves it with the bridge (js/bm-push.js).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    let sub = event.newSubscription;
+    if (!sub) {
+      try {
+        sub = await self.registration.pushManager.subscribe(
+          event.oldSubscription?.options ?? { userVisibleOnly: true });
+      } catch { return; }   // no permission or no key: the settings row re-offers it
+    }
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) client.postMessage({ type: 'push-resubscribed', endpoint: sub.endpoint });
+  })());
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = event.notification.data?.url || '/';

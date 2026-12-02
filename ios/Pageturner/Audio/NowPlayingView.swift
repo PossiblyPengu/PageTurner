@@ -369,7 +369,11 @@ struct NowPlayingView: View {
                         Button("End of chapter") { player.setSleepTimerToChapterEnd() }
                     }
                 } label: {
-                    if let left = player.sleepRemaining {
+                    if player.sleepsAtChapterEnd {
+                        // the deadline moves with the playhead, so minutes left would read "1m" once the boundary
+                        // was reached while paused — with the bell still set for play() to re-aim
+                        chip("Chapter end", symbol: "moon.fill", compact: compact)
+                    } else if let left = player.sleepRemaining {
                         chip("\(Int(left / 60) + 1)m", symbol: "moon.fill", compact: compact)
                     } else {
                         chip("Sleep", symbol: "moon", compact: compact)

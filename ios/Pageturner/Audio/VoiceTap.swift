@@ -10,11 +10,10 @@ final class VoiceTap {
         var planar = true
         var supported = true
         /// The audio has been quiet for a moment (read by the main thread, written by the audio thread).
+        /// Nothing is called back from `process`: a Task allocated there is an allocation and a lock on the
+        /// realtime audio thread, which is exactly what a realtime callback must not do. The player watches this
+        /// flag instead (`AudioPlayer.watchSilence`).
         var inSilence: Bool { dsp.inSilence }
-        /// Told when `inSilence` flips — runs on the realtime audio thread, so reply, don't work.
-        var onSilenceChange: ((Bool) -> Void)?
-        /// What `onSilenceChange` last reported (audio thread only) — the flip alone is worth a call.
-        var lastInSilence = false
     }
 
     let state = State()
@@ -50,12 +49,8 @@ final class VoiceTap {
                     guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
                     planes.append(UnsafeMutableBufferPointer(start: data, count: Int(buffer.mDataByteSize) / MemoryLayout<Float>.size))
                 }
+                // nothing but the audio work happens here: no allocation, no callback, no task
                 state.dsp.process(planes, frames: Int(framesOut.pointee))
-                let silent = state.inSilence
-                if silent != state.lastInSilence {
-                    state.lastInSilence = silent
-                    state.onSilenceChange?(silent)
-                }
             })
         var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)

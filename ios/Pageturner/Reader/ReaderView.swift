@@ -178,8 +178,16 @@ struct ReaderView: View {
             .onChange(of: wantsVolumeTurns) { _, on in model.volumeButtons(on) }
             .onChange(of: holdsHandsFree) { _, held in model.holdHandsFree(held) }
             .onChange(of: model.handsFree != nil) { _, _ in keepAwake(visible) }
-            // a theme that follows the clock: look again every few minutes
-            .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in model.refreshNight() }
+            // A theme that follows the clock: look again every few minutes. A publisher built here was rebuilt on
+            // every body evaluation, so each page turn and each show/hide of the chrome restarted its countdown —
+            // with Auto Night on, refreshNight() could never fire while the reader was turning pages.
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(300))
+                    guard !Task.isCancelled else { break }
+                    model.refreshNight()
+                }
+            }
             .onAppear {
                 visible = true
                 BookMaster.shared.place = "reader"
