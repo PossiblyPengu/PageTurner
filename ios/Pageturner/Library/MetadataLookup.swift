@@ -566,7 +566,10 @@ enum MetadataLookup {
             fillMissing(&current, from: match)
             changed = current != before
         }
-        if let pin = match.bookmasterId, book.bookmasterId == nil {
+        // read the pin as it is now, not as it was when the lookup started: a shelf pull during the search may
+        // have pinned the book since, and the match must not overwrite that pin with its own (or with none)
+        let pinned = library.books.first(where: { $0.id == id })?.bookmasterId
+        if let pin = match.bookmasterId, pinned == nil {
             library.updateBookMaster(id) { $0.bookmasterId = pin }
             changed = true
         }

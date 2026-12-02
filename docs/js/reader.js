@@ -15,7 +15,7 @@ import {
   cleanSearchExcerpt,
   copyText,
 } from "./util.js";
-import { getFile, putBook, kvGet, kvSet } from "./db.js";
+import { getFile, getBook, putBook, kvGet, kvSet } from "./db.js";
 import { openTextReader } from "./reader-text.js";
 import { openPdfReader } from "./reader-pdf.js";
 import { cbrToCbz } from "./cbr.js";
@@ -182,12 +182,18 @@ const saveProgress = debounce(async () => {
   if (!activeBook || !activeRenderer) return;
   const p = activeRenderer.getProgress?.();
   if (!p) return;
+  // Read the record again before writing: the reader holds the copy it opened,
+  // and a BookMaster pull, a metadata edit or a restore may have changed it
+  // since. Writing the snapshot back whole would quietly undo that.
+  const stored = await getBook(activeBook.id).catch(() => null);
+  if (!stored) return; // deleted elsewhere — a page turn must not bring it back
+  Object.assign(activeBook, stored);
   activeBook.progress = p;
   activeBook.lastOpenedAt = Date.now();
   // quota/blocked errors mustn't surface as unhandled rejections — losing a
   // progress write is survivable, a page-killing error mid-read is not
-  await putBook(activeBook).catch((err) => console.warn("progress save failed", err));
-  syncProgress(activeBook);
+  await putBook(stored).catch((err) => console.warn("progress save failed", err));
+  syncProgress(stored);
 }, 1200);
 
 let lastStatus = { chapter: "", page: "", left: "" };
@@ -725,7 +731,14 @@ export const closeReader = async () => {
   searchQuery = "";
   clearJumpBack();
   const p = activeRenderer?.getProgress?.();
-  if (activeBook && p) { activeBook.progress = p; await putBook(activeBook); }
+  if (activeBook && p) {
+    const stored = await getBook(activeBook.id).catch(() => null);
+    if (stored) {
+      stored.progress = p;
+      Object.assign(activeBook, stored);
+      await putBook(stored).catch((err) => console.warn("progress save failed", err));
+    }
+  }
   // closing is a forced push — the throttle may have swallowed the last
   // turns — and a real stretch of reading becomes a session on the tracker
   endBookmasterSession();

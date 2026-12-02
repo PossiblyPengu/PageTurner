@@ -108,15 +108,24 @@ final class Notifier {
         else { return }
         let announce = settle(together)
         await refreshAuthorization()
-        guard !announce.isEmpty else { return }
+        guard !announce.isEmpty else {
+            // nothing new, but what was known is settled
+            commitSeen()
+            return
+        }
         // only an app behind another (or locked) needs a notification: while it is inactive — Control Centre
         // pulled down, the app switcher, a Face ID sheet — the screen is the app's, and iOS would hold back
         // a notification posted then
         if UIApplication.shared.applicationState != .background {
             if AppPrefs.bannersOn { show(announce) }
+            commitSeen()
         } else if notify, enabled {
-            await post(announce)
+            // only what the system actually took is marked as told: a post it dropped (permission taken away in
+            // iOS Settings, a failed add) leaves the id unseen, so the next look tells it again
+            let undelivered = await post(announce)
+            commitSeen(dropping: undelivered)
         }
+        // behind the app and not allowed to post: leave them unseen, to be told when the app is next opened
     }
 
     // MARK: Banners
@@ -164,15 +173,32 @@ final class Notifier {
         guard let key = seenKey else { return [] }
         let known = defaults.stringArray(forKey: key).map { Set($0) }
         let result = NotificationPlan.plan(nudges: together.nudges, notices: together.notices, seen: known)
-        defaults.set(Array(result.seen), forKey: key)
+        // held, not written: what was told is recorded by commitSeen once it really was
+        pendingSeen = Array(result.seen)
         refreshBadge()
         return result.items
     }
 
-    private func post(_ items: [NotificationPlan.Item]) async {
+    /// What the last look found new, waiting to be recorded as announced.
+    private var pendingSeen: [String] = []
+
+    /// Record what has been announced. `dropping` is what the system would not take — those stay unseen, so the next
+    /// look tells them again instead of losing them for good.
+    private func commitSeen(dropping: Set<String> = []) {
+        defer { pendingSeen = [] }
+        guard let key = seenKey, !pendingSeen.isEmpty else { return }
+        defaults.set(pendingSeen.filter { !dropping.contains($0) }, forKey: key)
+    }
+
+    /// Post each item now. Answers the ids the system would not take, so they are not recorded as told.
+    private func post(_ items: [NotificationPlan.Item]) async -> Set<String> {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional else { return }
+        guard status == .authorized || status == .provisional else {
+            // the reader took the permission away in iOS Settings: nothing is told, nothing is marked as told
+            return Set(items.map(\.id))
+        }
+        var failed = Set<String>()
         for item in items {
             let content = UNMutableNotificationContent()
             content.title = item.title
@@ -180,9 +206,15 @@ final class Notifier {
             content.sound = .default
             content.threadIdentifier = "together"
             content.userInfo = ["id": item.id]
-            // no trigger: deliver now
-            try? await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: nil))
+            do {
+                // no trigger: deliver now
+                try await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: nil))
+            } catch {
+                failed.insert(item.id)
+                Log.error("notifications", "could not post \(item.id): \(error.localizedDescription)")
+            }
         }
+        return failed
     }
 
     private func setBadge(_ count: Int) async {

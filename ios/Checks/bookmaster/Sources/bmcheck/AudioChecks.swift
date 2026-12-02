@@ -5,10 +5,21 @@ final class RemoteControls {
     static let shared = RemoteControls()
     struct Handlers {}
     private var registered: Set<String> = []
-    private(set) var activeOwner: String?
-    func register(_ id: String, _ handlers: Handlers) { registered.insert(id) }
-    func activate(_ id: String) { if registered.contains(id) { activeOwner = id } }
-    func unregister(_ id: String) { registered.remove(id); if activeOwner == id { activeOwner = nil } }
+    /// Oldest first: the last one holds the buttons (the real one, without MediaPlayer).
+    private var order: [String] = []
+    var activeOwner: String? { order.last }
+    func register(_ id: String, _ handlers: Handlers, claiming: Bool = true) {
+        registered.insert(id)
+        guard claiming else { return }
+        order.removeAll { $0 == id }
+        order.append(id)
+    }
+    func activate(_ id: String) {
+        guard registered.contains(id) else { return }
+        order.removeAll { $0 == id }
+        order.append(id)
+    }
+    func unregister(_ id: String) { registered.remove(id); order.removeAll { $0 == id } }
 }
 
 @MainActor
@@ -30,6 +41,18 @@ func runAudioChecks() async {
     focus.register("readaloud", pause: {}, remote: .init())
     focus.claim("readaloud")
     check("restarted narration regains focus and remotes", !focus.isIdle && RemoteControls.shared.activeOwner == "readaloud")
+    focus.unregister("readaloud")
+
+    section("A book opened while the voice speaks")
+    focus.register("readaloud", pause: {}, remote: .init())
+    focus.claim("readaloud")
+    // opening an audiobook registers its handlers but must not take the buttons from the voice
+    focus.register("audiobook", pause: {}, remote: .init(), claiming: false)
+    check("an audiobook opened behind the voice leaves it the buttons",
+          RemoteControls.shared.activeOwner == "readaloud")
+    focus.claim("audiobook")
+    check("playing it takes them", RemoteControls.shared.activeOwner == "audiobook")
+    focus.unregister("audiobook")
     focus.unregister("readaloud")
 
     section("Now-playing strip")

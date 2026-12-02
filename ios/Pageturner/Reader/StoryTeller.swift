@@ -284,10 +284,9 @@ final class StoryTeller: ObservableObject {
             self.narration = telling.book
             let narration = chapters.firstIndex(where: { $0.href == id }).flatMap { telling.chapters[$0] }
             let key = Self.partialKey(chapter, book: book, narration: narration)
-            Self.update(bookID) { kept in
-                kept.recaps[id] = nil
-                kept.forgetPartial(for: key)
-            }
+            // Nothing is dropped before the model answers. This used to clear the kept recap (and its partial) up
+            // front, so a refusal or a failed call left the chapter with no recap at all — the remake is only worth
+            // making if it can improve on what is there. A successful one writes over both below.
             let recap: Recap
             do {
                 let (summary, whole) = try await Self.summarize(chapter, book: book, narration: narration, temperature: 0.8) { [weak self] text in

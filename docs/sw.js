@@ -97,10 +97,15 @@ self.addEventListener('install', event => {
     // re-cache day-old copies of the app (js/css are served with max-age),
     // so a deploy didn't reach installed apps — or reached them half old,
     // half new.
+    // allSettled, not addAll: one missing asset used to fail the whole install,
+    // which left every installed client frozen on the old build with no error.
     caches.open(CACHE_NAME).then(cache =>
-      cache.addAll(APP_SHELL.map(url => new Request(url, { cache: "reload" }))))
+      Promise.allSettled(APP_SHELL.map(url => cache.add(new Request(url, { cache: "reload" })))))
   );
-  self.skipWaiting();
+  // No skipWaiting() here. The page offers the new build and swaps it in when the
+  // reader taps Reload (sw-register.js posts SKIP_WAITING). Calling it here made
+  // reg.waiting permanently null, so that banner's Reload did nothing — while the
+  // new worker had already taken the page, mixing builds mid-chapter.
 });
 
 /**

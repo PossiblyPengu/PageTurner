@@ -257,7 +257,11 @@ final class BackupStore {
         var files: [(source: URL, destination: URL)] = []
         for name in names {
             if let src = staged.files[name] {
-                files.append((src, booksDir.appendingPathComponent(name)))
+                let destination = booksDir.appendingPathComponent(name)
+                // The catalogue can be lost or corrupt while the book files themselves survive — the very case a
+                // restore is for. The file already there is the one this record names; copying over it would throw
+                // (and skip the book), so it counts as restored.
+                if !fm.fileExists(atPath: destination.path) { files.append((src, destination)) }
             } else if book.drive == nil, !book.fileRemoved {
                 throw BackupError.missingPayload
             }
