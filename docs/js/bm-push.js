@@ -90,3 +90,14 @@ export const disablePush = async () => {
   }
   return "off";
 };
+
+// sw.js re-subscribed after the browser rotated the endpoint: leave the new one with BookMaster, or it keeps waking
+// a subscription that no longer exists. Needs the page for the reader's username and device key, which the worker
+// does not have.
+if (typeof navigator !== "undefined" && navigator.serviceWorker) {
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    const data = event.data || {};
+    if (data.type !== "push-resubscribed" || !data.endpoint) return;
+    bridgePost("push-subscribe", { endpoint: data.endpoint }).catch(() => {});
+  });
+}

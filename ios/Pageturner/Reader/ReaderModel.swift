@@ -1406,26 +1406,28 @@ final class ReaderModel: ObservableObject {
         // each file's name from the contents, the first entry that points into it
         func flatten(_ links: [ReadiumShared.Link]) -> [ReadiumShared.Link] { links.flatMap { [$0] + flatten($0.children) } }
         let entries = flatten(toc)
-        var files: [(href: String, title: String, data: Data, cut: Double?)] = []
+        var chapters: [StoryChapter] = []
         for i in 0 ... at {
             let link = order[i]
             guard let resource = publication.get(link), let data = try? await resource.read().get() else { continue }
             let title = entries.first { $0.url().removingFragment().isEquivalentTo(link.url()) }?.title
                 ?? link.title ?? "Section \(i + 1)"
-            files.append((link.url().string, title, data, i == at ? (here.locations.progression ?? 0) : nil))
-        }
-        // the text is made off the main thread — a long book's chapters are a lot of HTML
-        let gathered = files
-        return await Task.detached {
-            gathered.compactMap { file -> StoryChapter? in
-                var text = BookText.plain(fromHTML: String(decoding: file.data, as: UTF8.self))
-                if let cut = file.cut { text = StoryRecap.upTo(cut, of: text) }
+            let href = link.url().string
+            let cut: Double? = i == at ? (here.locations.progression ?? 0) : nil
+            // Made per chapter, off the main thread, keeping only the text: holding every chapter's HTML until the
+            // end is the whole book in memory at once, which a big anthology does not survive (it was collected as
+            // Data first and converted afterwards).
+            guard let chapter = await Task.detached { () -> StoryChapter? in
+                var text = BookText.plain(fromHTML: String(decoding: data, as: UTF8.self))
+                if let cut { text = StoryRecap.upTo(cut, of: text) }
                 text = StoryRecap.story(in: text)
-                guard text.count >= 200 || file.cut != nil, !text.isEmpty,
-                      !StoryRecap.isFrontMatter(title: file.title, text: text) else { return nil }
-                return StoryChapter(href: file.href, title: file.title, text: text, partial: file.cut != nil)
-            }
-        }.value
+                guard text.count >= 200 || cut != nil, !text.isEmpty,
+                      !StoryRecap.isFrontMatter(title: title, text: text) else { return nil }
+                return StoryChapter(href: href, title: title, text: text, partial: cut != nil)
+            }.value else { continue }
+            chapters.append(chapter)
+        }
+        return chapters
     }
 
     /// A chapter of The Story So Far, tapped: the book goes to the start of that file (`StoryChapter.href`).

@@ -109,9 +109,6 @@ final class AudioPlayer: ObservableObject {
         // this book's own speed if it has one, else the last one used
         let own = book.audioRate ?? 0
         rate = own > 0 ? Float(own) : (saved > 0 ? Float(saved) : 1.0)
-        voiceTap.state.onSilenceChange = { [weak self] _ in
-            Task { @MainActor in self?.applyTrimRate() }
-        }
         clips = book.audioClips
         libraryChanges = library.$books.sink { [weak self] books in
             guard let self, !self.closed, let latest = books.first(where: { $0.id == self.book.id }) else { return }
@@ -332,7 +329,12 @@ final class AudioPlayer: ObservableObject {
             guard let track = tracks.first, let self, !self.closed, item === self.player?.currentItem else { return }
             item.audioMix = self.voiceTap.makeMix(for: track)
         }
-        if trim { applyTrimRate() }
+        if trim {
+            applyTrimRate()
+            watchSilence()
+        } else {
+            stopWatchingSilence()
+        }
     }
 
     /// The switches changed: apply them to what is playing now.
@@ -348,6 +350,33 @@ final class AudioPlayer: ObservableObject {
         guard isPlaying, AppPrefs.audioTrimSilence, let player else { return }
         let wanted = trimmedRate
         if abs(player.rate - wanted) > 0.01 { player.rate = wanted }
+    }
+
+    private var trimObserver: Any?
+    private var lastSilence = false
+
+    /// Watches the tap's silence flag ten times a second while trimming is on. The flip used to be reported by a
+    /// closure from the audio callback, which allocated a Task on the realtime thread; `inSilence` is documented
+    /// as safe to read from the main thread, so the audio thread only does its DSP now.
+    private func watchSilence() {
+        guard AppPrefs.audioTrimSilence, trimObserver == nil, let player else { return }
+        lastSilence = voiceTap.state.inSilence
+        trimObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.1, preferredTimescale: 10), queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let silent = self.voiceTap.state.inSilence
+                guard silent != self.lastSilence else { return }
+                self.lastSilence = silent
+                self.applyTrimRate()
+            }
+        }
+    }
+
+    private func stopWatchingSilence() {
+        if let trimObserver { player?.removeTimeObserver(trimObserver) }
+        trimObserver = nil
     }
 
     // MARK: - Marks
@@ -649,10 +678,12 @@ final class AudioPlayer: ObservableObject {
     /// In chapter-end mode the deadline is re-aimed at the boundary by whatever
     /// can move it (seek, rate, a resume after a pause) — the bell itself is
     /// rung once, exactly on the boundary, instead of a poll every 15 seconds.
-    private var sleepAtChapterEnd = false
+    /// Whether the timer is aimed at the chapter's end rather than a wall-clock length — the chip says which, since
+    /// minutes left is meaningless once the boundary has been reached while paused.
+    @Published private(set) var sleepsAtChapterEnd = false
 
     func setSleepTimer(minutes: Int?) {
-        sleepAtChapterEnd = false
+        sleepsAtChapterEnd = false
         player?.volume = 1   // a fade in progress ends with the timer
         sleepTimer?.invalidate()
         sleepTimer = nil
@@ -670,7 +701,7 @@ final class AudioPlayer: ObservableObject {
     /// chapter boundary rather than a wall-clock length.
     func setSleepTimerToChapterEnd() {
         guard chapterEnd != nil else { return }
-        sleepAtChapterEnd = true
+        sleepsAtChapterEnd = true
         reaimSleepTimer()
     }
 
@@ -691,7 +722,7 @@ final class AudioPlayer: ObservableObject {
     /// seek, a rate change or a resume can shift. Minute mode is absolute and
     /// needs no re-aim (re-arming it at the same deadline is a harmless no-op).
     private func reaimSleepTimer() {
-        if sleepAtChapterEnd, let end = chapterEnd {
+        if sleepsAtChapterEnd, let end = chapterEnd {
             sleepDeadline = Date().addingTimeInterval(
                 SleepTiming.wall(remainingMedia: end - position, rate: Double(rate)))
         }
@@ -711,7 +742,7 @@ final class AudioPlayer: ObservableObject {
         // Paused in chapter mode: the boundary cannot drift nearer while the
         // playhead is still — leave the bell set for play() to re-aim.
         guard SleepTiming.shouldPause(now: Date(), deadline: deadline,
-                                      isPlaying: isPlaying, chapterMode: sleepAtChapterEnd)
+                                      isPlaying: isPlaying, chapterMode: sleepsAtChapterEnd)
         else { return }
         // pause while the fade is still down: clearing the timer first would snap the volume up for an instant
         pause()
@@ -723,6 +754,7 @@ final class AudioPlayer: ObservableObject {
     /// Persist and release — call from the view's onDisappear.
     func close() {
         streamRefresh?.cancel()
+        stopWatchingSilence()
         savePosition()
         // the position write is queued behind the main thread — drain it only when suspension could
         // beat the queue; on screen it lands in a blink anyway and waiting here would stall the view
@@ -845,6 +877,9 @@ final class AudioPlayer: ObservableObject {
                 } else {
                     self.stalledTicks = 0
                 }
+                // a streamed track that is playing has proved its token works: the two re-asks are for a later
+                // refusal, not spent for the rest of the session
+                if self.isPlaying, !self.urls[self.trackIndex].isFileURL { self.streamRetries = 0 }
                 // persist about every 10s so resume survives a force-quit
                 if self.isPlaying, abs(self.position - self.lastSavedPosition) >= 10 {
                     self.lastSavedPosition = self.position
