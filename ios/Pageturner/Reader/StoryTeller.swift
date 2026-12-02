@@ -395,12 +395,17 @@ final class StoryTeller: ObservableObject {
         return support.appendingPathComponent("Recaps", isDirectory: true).appendingPathComponent("\(id.uuidString).json")
     }
 
-    /// What is kept for the book; nothing when it was made by an older wording of what the model is asked.
+    /// What is kept for the book. Recaps made by an older wording of what the model is asked are dropped; the
+    /// answers of "Who's This?" are filed under their own question's fingerprint, so they stay.
     static func kept(_ id: UUID) -> StoryRecap.Kept {
         guard let data = try? Data(contentsOf: keptURL(id)),
-              let kept = try? JSONDecoder().decode(StoryRecap.Kept.self, from: data),
-              kept.version == StoryRecap.version
+              let kept = try? JSONDecoder().decode(StoryRecap.Kept.self, from: data)
         else { return StoryRecap.Kept() }
+        guard kept.version == StoryRecap.version else {
+            var fresh = StoryRecap.Kept()
+            fresh.answers = kept.answers
+            return fresh
+        }
         return kept
     }
 
