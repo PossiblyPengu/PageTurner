@@ -526,19 +526,22 @@ enum StoryRecap {
 
     static func telling(of chapters: [String]) -> Telling {
         let whole = Voice(chapters.joined(separator: "\n"))
-        guard whole.words >= 200, whole.firstPerson else { return Telling(book: nil, chapters: chapters.map { _ in nil }) }
-        let names = whole.names
         let own = chapters.map(Voice.init)
+        // a book can have chapters in the first person among others in the third: each is still judged on its own
+        guard whole.words >= 200, whole.firstPerson || own.contains(where: { $0.words >= 200 && $0.firstPerson }) else {
+            return Telling(book: nil, chapters: chapters.map { _ in nil })
+        }
+        let names = whole.names
         let picks = own.map { $0.pick(among: names) }
         let others = Set(picks.compactMap { $0.map(firstName) })
         var name = whole.pick(among: names)
         if let found = name, others.contains(where: { $0 != firstName(found) }) { name = nil }
-        let book = Narration(name: name)
+        let teller = Narration(name: name)
         let each = zip(own, picks).map { voice, pick -> Narration? in
             if let pick { return Narration(name: name.flatMap { firstName($0) == firstName(pick) ? $0 : nil } ?? whole.full[pick] ?? pick) }
-            return voice.firstPerson || voice.words < 200 ? book : nil
+            return voice.firstPerson || (voice.words < 200 && whole.firstPerson) ? teller : nil
         }
-        return Telling(book: book, chapters: each)
+        return Telling(book: whole.firstPerson ? teller : nil, chapters: each)
     }
 
     private static func firstName(_ name: String) -> String {
