@@ -170,7 +170,10 @@ func runStoryRecapChecks() async {
     check("a site's stamp and what closes the file in capitals are not the story; a heading at the top is",
           StoryRecap.story(in: "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn.\n\nCOMING SOON\n\nSODOM\n\nOceanofPDF.com") == "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn."
               && StoryRecap.story(in: "He ran.\nwww.example.org/books\n“NO!”") == "He ran.\n“NO!”"
-              && StoryRecap.story(in: "PART ONE") == "PART ONE" && StoryRecap.story(in: "") == "",
+              && StoryRecap.story(in: "PART ONE") == "PART ONE" && StoryRecap.story(in: "") == ""
+              && StoryRecap.story(in: "The screen lit up.\n\nHELP ME") == "The screen lit up.\n\nHELP ME"
+              && !StoryRecap.isFrontMatter(title: "Chapter 9", text: "“Did you sign up for it?” she said. He had not.")
+              && StoryRecap.whoPrompt(name: "Fly", book: "B", passages: ["(One) Fly."], narration: .init(name: "Maeve Fly")).contains("Fly tells the story"),
           StoryRecap.story(in: "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn.\n\nCOMING SOON\n\nSODOM\n\nOceanofPDF.com"))
     check("what the model wrote is shown without its marks, its lead-in or a sentence cut short",
           StoryRecap.polished("Here is the summary:\n\n**Maeve** went home. She slept.\nThen she wo") == "Maeve went home. She slept."

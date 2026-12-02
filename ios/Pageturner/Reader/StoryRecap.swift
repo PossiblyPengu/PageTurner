@@ -234,8 +234,12 @@ enum StoryRecap {
     ]
     private static let frontMatterSays = [
         "all rights reserved", "isbn", "first published", "printed in", "library of congress", "thank you for buying",
-        "digital rights management", "this is a work of fiction", "©", "copyright infringement", "table of contents",
-        "email updates", "sign up for", "newsletter", "cover design", "cover art",
+        "digital rights management", "this is a work of fiction", "©", "copyright infringement",
+    ]
+    /// What a character might also say: two of them make a publisher's page, one does not.
+    private static let frontMatterHints = ["table of contents", "email updates", "sign up for", "newsletter", "cover design", "cover art"]
+    private static let closers: Set<String> = [
+        "the end", "end", "fin", "coming soon", "to be continued", "end of book one", "end of part one", "also by", "about the author",
     ]
 
     /// Whether a file of the book is the front of it, not the story: a contents page, a dedication, the copyright
@@ -256,10 +260,11 @@ enum StoryRecap {
         // a short page the contents does not list, headed by what it is: "CONTENTS", "About the Author"
         if text.count < 3_000,
            let heading = text.split(separator: "\n").lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }),
-           heading.count < 60, named(heading) { return true }
+           heading.count < 60, !heading.contains(where: { ".!?,“”\"".contains($0) }), named(heading) { return true }
         if text.count < 1_500 {
             let lowered = text.lowercased()
             if frontMatterSays.contains(where: lowered.contains) { return true }
+            if frontMatterHints.filter(lowered.contains).count > 1 { return true }
         }
         // an epigraph, whatever the file is called: a few lines, each quotation signed "—Someone"
         if text.count < 800 {
@@ -271,25 +276,24 @@ enum StoryRecap {
     }
 
     /// A chapter's text with what is not the story taken out: lines that are only a web address (the stamp of the
-    /// site a file came from, put at the foot of every chapter), and what closes the file in capitals after the last
-    /// sentence — "THE END", "COMING SOON", the next book's name. A heading in capitals at the top stays: it often
+    /// site a file came from, put at the foot of every chapter), and what closes the file after the last
+    /// sentence, from "THE END" or "COMING SOON" on — the next book's name. A heading in capitals at the top stays: it often
     /// says whose chapter it is.
     static func story(in text: String) -> String {
         var lines = text.components(separatedBy: "\n").filter { line in
             line.range(of: #"^\s*(https?://)?(www\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.(com|org|net|io|co|info|me|uk|us|ca)(/\S*)?\s*$"#,
                        options: [.regularExpression, .caseInsensitive]) == nil
         }
-        func closing(_ line: String) -> Bool {
+        // from "THE END" or "COMING SOON" on, when only headings follow it: capitals alone may be the plot ("HELP ME")
+        func heading(_ line: String) -> Bool {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return true }
-            guard trimmed.count < 80, trimmed.contains(where: \.isLetter), !trimmed.contains(where: \.isLowercase),
-                  let end = trimmed.last, !".!?…”\"’'".contains(end) else { return false }
-            return true
+            return trimmed.isEmpty || (trimmed.count < 80 && !trimmed.contains(where: \.isLowercase))
         }
         var cut = lines.count
-        while cut > 1, closing(lines[cut - 1]) { cut -= 1 }
-        // only when a sentence of the story comes before it: a file that is all headings is left alone
-        if cut < lines.count, lines[..<cut].contains(where: { $0.contains(where: \.isLowercase) }) { lines = Array(lines[..<cut]) }
+        while cut > 1, heading(lines[cut - 1]) { cut -= 1 }
+        if let close = lines[cut...].firstIndex(where: { closers.contains($0.trimmingCharacters(in: .whitespaces).lowercased()) }) {
+            lines = Array(lines[..<close])
+        }
         while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
         return lines.joined(separator: "\n")
     }
@@ -610,7 +614,9 @@ enum StoryRecap {
 
     static func whoPrompt(name: String, book: String, passages: [String], narration: Narration? = nil) -> String {
         var ask = "Who or what is \(name) in “\(book)”, from these passages?"
-        if let teller = narration?.name, teller.split(separator: " ").first?.lowercased() == name.split(separator: " ").first?.lowercased() {
+        // "Maeve", "Fly" and "Maeve Fly" are all the one who tells it
+        let asked = Set(name.lowercased().split(separator: " ")), tells = Set((narration?.name ?? "").lowercased().split(separator: " "))
+        if !asked.isEmpty, !tells.isEmpty, asked.isSubset(of: tells) || tells.isSubset(of: asked) {
             ask += " \(name) tells the story: “I” in the book is \(name)."
         } else if let teller = narration?.name {
             ask += " The book is told by \(teller): “I” in the passages is \(teller), not \(name)."
