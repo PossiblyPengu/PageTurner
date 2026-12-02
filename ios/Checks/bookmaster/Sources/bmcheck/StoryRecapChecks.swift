@@ -172,6 +172,8 @@ func runStoryRecapChecks() async {
               && StoryRecap.story(in: "He ran.\nwww.example.org/books\n“NO!”") == "He ran.\n“NO!”"
               && StoryRecap.story(in: "PART ONE") == "PART ONE" && StoryRecap.story(in: "") == ""
               && StoryRecap.story(in: "The screen lit up.\n\nHELP ME") == "The screen lit up.\n\nHELP ME"
+              && StoryRecap.story(in: "She waited.\n\nComing Soon\n\nSODOM") == "She waited."
+              && StoryRecap.isFrontMatter(title: "Section 2", text: "Maeve Fly\nTable of Contents\nChaper I\nChaper II")
               && !StoryRecap.isFrontMatter(title: "Chapter 9", text: "“Did you sign up for it?” she said. He had not.")
               && StoryRecap.whoPrompt(name: "Fly", book: "B", passages: ["(One) Fly."], narration: .init(name: "Maeve Fly")).contains("Fly tells the story"),
           StoryRecap.story(in: "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn.\n\nCOMING SOON\n\nSODOM\n\nOceanofPDF.com"))
