@@ -532,14 +532,17 @@ enum StoryRecap {
             return Telling(book: nil, chapters: chapters.map { _ in nil })
         }
         let names = whole.names
-        let picks = own.map { $0.pick(among: names) }
+        // only chapters in the first person (or too short to tell, in a book that is) say who "I" is
+        let told = own.map { $0.firstPerson || ($0.words < 200 && whole.firstPerson) }
+        let picks = zip(own, told).map { voice, told in told ? voice.pick(among: names) : nil }
         let others = Set(picks.compactMap { $0.map(firstName) })
-        var name = whole.pick(among: names)
+        let telling = Voice(zip(chapters, told).filter(\.1).map(\.0).joined(separator: "\n"))
+        var name = telling.pick(among: names)
         if let found = name, others.contains(where: { $0 != firstName(found) }) { name = nil }
         let teller = Narration(name: name)
-        let each = zip(own, picks).map { voice, pick -> Narration? in
+        let each = zip(told, picks).map { told, pick -> Narration? in
             if let pick { return Narration(name: name.flatMap { firstName($0) == firstName(pick) ? $0 : nil } ?? whole.full[pick] ?? pick) }
-            return voice.firstPerson || (voice.words < 200 && whole.firstPerson) ? teller : nil
+            return told ? teller : nil
         }
         return Telling(book: whole.firstPerson ? teller : nil, chapters: each)
     }
