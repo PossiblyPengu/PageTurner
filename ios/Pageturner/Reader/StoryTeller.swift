@@ -335,16 +335,11 @@ final class StoryTeller: ObservableObject {
         phase = .telling
         let usable = made.filter { !$0.declined }.map { (chapter: $0.chapter, summary: $0.summary) }
         guard !usable.isEmpty else { return }
-        let bookID = bookID
         do {
-            // each request is kept by what was asked: the runs of chapters read long ago are not asked again
-            let text = try await StoryRecap.story(book: bookTitle, recaps: usable, narration: narration) { [weak self] prompt, last in
-                let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
-                if let kept = await StoryTeller.kept(bookID).story(for: key) { return kept }
-                let shown: (@MainActor @Sendable (String) -> Void)? = last ? { [weak self] text in self?.story = text } : nil
-                let text = try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, length: 320, onPartial: shown)
-                await StoryTeller.update(bookID) { $0.keepStory(text, for: key) }
-                return text
+            let text = try await StoryRecap.story(book: bookTitle, recaps: usable, narration: narration) {
+                [weak self] (prompt: String, last: Bool) async throws -> String in
+                guard let self else { throw CancellationError() }
+                return try await self.storyAnswer(to: prompt, shown: last)
             }
             guard !Task.isCancelled else { return }
             story = text
@@ -353,6 +348,17 @@ final class StoryTeller: ObservableObject {
             story = nil
             if error as? StoryAI.Failure == .declined { leftOut = true }
         }
+    }
+
+    /// One request on the way to the story, kept by what was asked: the runs of chapters read long ago are not asked
+    /// again. `shown`: it is the story itself, shown as it is written.
+    private func storyAnswer(to prompt: String, shown: Bool) async throws -> String {
+        let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
+        if let kept = Self.kept(bookID).story(for: key) { return kept }
+        let onPartial: (@MainActor @Sendable (String) -> Void)? = shown ? { [weak self] text in self?.story = text } : nil
+        let text = try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, length: 320, onPartial: onPartial)
+        Self.update(bookID) { $0.keepStory(text, for: key) }
+        return text
     }
 
     /// What a chapter's recap is kept under when the chapter is cut at the reader's place: what was asked of the model.
