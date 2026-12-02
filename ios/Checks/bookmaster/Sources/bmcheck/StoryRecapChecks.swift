@@ -204,7 +204,7 @@ private final class FakeModel: @unchecked Sendable {
 
     func ask(_ prompt: String, _ last: Bool) throws -> String {
         lock.withLock { _asked.append((prompt, last)) }
-        if prompt.hasPrefix("These summarize") {
+        if prompt.hasPrefix("These tell") {
             if declineJoin { throw StoryRecap.Unanswered.declined }
             if prompt.components(separatedBy: "\n- ").count - 1 > joinLimit { throw StoryRecap.Unanswered.tooLong }
             return "joined"
@@ -239,7 +239,7 @@ private func runStoryDeclineChecks() async {
     let model = FakeModel()
     let result = await summary(scene, model)
     check("a chapter refused whole is summarized from the parts the model takes", result == .success("joined"), "\(result)")
-    let parts = model.asked.filter { !$0.prompt.hasPrefix("These summarize") }
+    let parts = model.asked.filter { !$0.prompt.hasPrefix("These tell") }
     check("…every part but the refused one is in the join",
           model.asked.last.map { $0.prompt.contains("about Ann") && $0.prompt.contains("about Bob") && $0.prompt.contains("about Cat")
               && !$0.prompt.contains("Gore") && $0.last } == true, model.asked.last?.prompt ?? "")
@@ -256,7 +256,7 @@ private func runStoryDeclineChecks() async {
     check("a short passage refused is not cut up", await summary(paragraph("Gore"), small) == .failure(.declined) && small.asked.count == 1)
     let all = FakeModel()
     let gore = ["Gore", "Gore", "Gore"].map(paragraph).joined(separator: "\n\n")
-    let lead = "Summarize One of “Book” in two or three sentences.\n\n".count
+    let lead = StoryRecap.chapterPrompt(book: "Book", chapter: "One", text: "", partial: false).count
     check("a chapter the model takes none of is declined", await summary(gore, all) == .failure(.declined))
     check("…after trying it smaller, but not below the floor", all.asked.count > 2
               && all.asked.dropFirst().allSatisfy { $0.prompt.count - lead <= StoryRecap.smallestPiece }, "\(all.asked.map { $0.prompt.count - lead })")
@@ -275,7 +275,7 @@ private func runStoryDeclineChecks() async {
     let crowded = FakeModel(joinLimit: 3)
     let many = (0 ..< 12).map { paragraph($0 % 3 == 1 ? "Gore" : "P\($0)") }.joined(separator: "\n\n")
     let manyResult = await summary(many, crowded)
-    let joins = crowded.asked.filter { $0.prompt.hasPrefix("These summarize") }
+    let joins = crowded.asked.filter { $0.prompt.hasPrefix("These tell") }
     check("parts too many for one join are joined in halves, and the halves joined", manyResult == .success("joined")
               && joins.count > 2 && joins.last?.last == true && joins.dropLast().allSatisfy { !$0.last }, "\(manyResult) \(joins.count)")
     let cramped = FakeModel(joinLimit: 1)

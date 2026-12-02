@@ -144,8 +144,8 @@ final class StoryTeller: ObservableObject {
     @Published private(set) var story: String?
     /// Chapters read whose recap was neither kept nor made this time (`tell(fromStart: false)`).
     @Published private(set) var skipped = 0
-    /// Something the model would not take was left out (a scene of a chapter, a chapter, the paragraph): the sheet
-    /// offers the open model, which would.
+    /// Something no model would take was left out (a scene of a chapter, a chapter, the paragraph): the sheet says
+    /// why (the server is off, unlinked or out of reach).
     @Published private(set) var leftOut = false
     /// The recap being made, as far as the model has written it.
     @Published private(set) var draft: Recap?
@@ -380,7 +380,7 @@ final class StoryTeller: ObservableObject {
 
     static func describe(_ error: Error) -> String {
         switch error as? StoryAI.Failure {
-        case .unavailable: return "Apple Intelligence isn’t on, and the open model isn’t downloaded (Settings → Reading)."
+        case .unavailable: return "Apple Intelligence isn’t on. Link BookMaster and turn on Summarize What Apple Won’t (Settings → Reading) to have the server write it."
         case .tooLong: return "That was more than the model can read at once."
         case .declined: return "The model wouldn’t answer about this part of the book."
         case .other(let message): return message
