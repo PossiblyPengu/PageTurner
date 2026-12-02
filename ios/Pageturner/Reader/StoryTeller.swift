@@ -91,7 +91,7 @@ enum StoryAI {
     /// A refusal can come written ("I can't help with that") instead of thrown: it is one all the same, never kept.
     private static func answer(_ text: String) throws -> String {
         if StoryRecap.isRefusal(text) { throw Failure.declined }
-        return text
+        return StoryRecap.polished(text)
     }
 }
 
@@ -335,19 +335,19 @@ final class StoryTeller: ObservableObject {
         phase = .telling
         let usable = made.filter { !$0.declined }.map { (chapter: $0.chapter, summary: $0.summary) }
         guard !usable.isEmpty else { return }
-        let prompt = StoryRecap.storyPrompt(book: bookTitle, recaps: usable, narration: narration)
-        let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
-        if let kept = Self.kept(bookID).story(for: key) {
-            story = kept
-            return
-        }
+        let bookID = bookID
         do {
-            let text = try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, length: 320) { [weak self] text in
-                self?.story = text
+            // each request is kept by what was asked: the runs of chapters read long ago are not asked again
+            let text = try await StoryRecap.story(book: bookTitle, recaps: usable, narration: narration) { [weak self] prompt, last in
+                let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
+                if let kept = await StoryTeller.kept(bookID).story(for: key) { return kept }
+                let shown: (@MainActor @Sendable (String) -> Void)? = last ? { [weak self] text in self?.story = text } : nil
+                let text = try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, length: 320, onPartial: shown)
+                await StoryTeller.update(bookID) { $0.keepStory(text, for: key) }
+                return text
             }
             guard !Task.isCancelled else { return }
             story = text
-            Self.update(bookID) { $0.keepStory(text, for: key) }
         } catch {
             guard !Task.isCancelled else { return }
             story = nil

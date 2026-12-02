@@ -15,7 +15,7 @@ enum StoryRecap {
     static let tooLongFloor = 500
 
     /// Bumped when what the model is asked changes, so recaps kept from before are made again.
-    static let version = 3
+    static let version = 4
 
     /// `text` up to `fraction` of it, ended after the last sentence before that point.
     static func upTo(_ fraction: Double, of text: String) -> String {
@@ -222,12 +222,20 @@ enum StoryRecap {
 
     private static let frontMatterWords: Set<String> = [
         "contents", "dedication", "epigraph", "frontispiece", "halftitle", "titlepage", "cover", "copyright", "map",
-        "maps", "illustrations", "legend",
+        "maps", "illustrations", "legend", "epigraphs", "dedications", "title", "imprint", "foreword", "preface",
     ]
     private static let frontMatterPhrases = [
         "table of contents", "title page", "half title", "list of illustrations", "list of maps", "list of characters",
         "cast of characters", "dramatis personae", "map of", "praise for", "also by", "other books", "books by",
-        "about the author", "by the same author", "all rights reserved",
+        "about the author", "by the same author", "all rights reserved", "copyright", "a note on", "note on the text",
+        "note to the reader", "authors note", "author s note", "translators note", "translator s note", "publishers note",
+        "publisher s note", "editors note", "editor s note", "content warning", "trigger warning", "content note",
+        "foreword by", "introduction by", "preface to",
+    ]
+    private static let frontMatterSays = [
+        "all rights reserved", "isbn", "first published", "printed in", "library of congress", "thank you for buying",
+        "digital rights management", "this is a work of fiction", "©", "copyright infringement", "table of contents",
+        "email updates", "sign up for", "newsletter", "cover design", "cover art",
     ]
 
     /// Whether a file of the book is the front of it, not the story: a contents page, a dedication, the copyright
@@ -235,21 +243,72 @@ enum StoryRecap {
     /// back matter that closes a book is judged the same way (`BookEnding.isBackMatter`), though it is never in what
     /// has been read so far.
     static func isFrontMatter(title: String, text: String) -> Bool {
-        let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        let words = folded.split { !$0.isLetter }.map(String.init)
-        if !words.isEmpty {
+        func named(_ title: String) -> Bool {
+            let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            let words = folded.split { !$0.isLetter }.map(String.init)
+            guard !words.isEmpty else { return false }
             if words.count == 1, frontMatterWords.contains(words[0]) { return true }
             let spaced = words.joined(separator: " ")
             if frontMatterPhrases.contains(where: { spaced == $0 || spaced.hasPrefix($0 + " ") }) { return true }
-            if BookEnding.isBackMatter(title) { return true }
+            return BookEnding.isBackMatter(title)
         }
+        if named(title) { return true }
+        // a short page the contents does not list, headed by what it is: "CONTENTS", "About the Author"
+        if text.count < 3_000,
+           let heading = text.split(separator: "\n").lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }),
+           heading.count < 60, named(heading) { return true }
         if text.count < 1_500 {
             let lowered = text.lowercased()
-            if ["all rights reserved", "isbn", "first published", "printed in", "library of congress"].contains(where: lowered.contains) {
-                return true
-            }
+            if frontMatterSays.contains(where: lowered.contains) { return true }
+        }
+        // an epigraph, whatever the file is called: a few lines, each quotation signed "—Someone"
+        if text.count < 800 {
+            let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let signed = lines.filter { $0.range(of: #"(^|\s)[—–―]\s?\p{Lu}[^.!?]*$"#, options: .regularExpression) != nil }.count
+            if signed > 0, signed * 3 >= lines.count { return true }
         }
         return false
+    }
+
+    /// A chapter's text with what is not the story taken out: lines that are only a web address (the stamp of the
+    /// site a file came from, put at the foot of every chapter), and what closes the file in capitals after the last
+    /// sentence — "THE END", "COMING SOON", the next book's name. A heading in capitals at the top stays: it often
+    /// says whose chapter it is.
+    static func story(in text: String) -> String {
+        var lines = text.components(separatedBy: "\n").filter { line in
+            line.range(of: #"^\s*(https?://)?(www\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.(com|org|net|io|co|info|me|uk|us|ca)(/\S*)?\s*$"#,
+                       options: [.regularExpression, .caseInsensitive]) == nil
+        }
+        func closing(_ line: String) -> Bool {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return true }
+            guard trimmed.count < 80, trimmed.contains(where: \.isLetter), !trimmed.contains(where: \.isLowercase),
+                  let end = trimmed.last, !".!?…”\"’'".contains(end) else { return false }
+            return true
+        }
+        var cut = lines.count
+        while cut > 1, closing(lines[cut - 1]) { cut -= 1 }
+        // only when a sentence of the story comes before it: a file that is all headings is left alone
+        if cut < lines.count, lines[..<cut].contains(where: { $0.contains(where: \.isLowercase) }) { lines = Array(lines[..<cut]) }
+        while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
+        return lines.joined(separator: "\n")
+    }
+
+    /// What the model wrote, made fit to show: no markdown marks, no "Here is the summary:" line, one paragraph, and —
+    /// when it ran out of room mid-sentence — ended at its last whole sentence.
+    static func polished(_ answer: String) -> String {
+        var lines = answer.components(separatedBy: "\n").map { line -> String in
+            var line = line.trimmingCharacters(in: .whitespaces)
+            line = line.replacingOccurrences(of: #"^(#{1,6}\s+|[-*•]\s+|\d+[.)]\s+)"#, with: "", options: .regularExpression)
+            return line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
+        }.filter { !$0.isEmpty }
+        if lines.count > 1, let first = lines.first, first.hasSuffix(":"), first.count < 80 { lines.removeFirst() }
+        var text = lines.joined(separator: " ")
+        if let last = text.last, !".!?…”\"’')".contains(last), let end = lastSentenceEnd(in: text) {
+            let whole = text[..<end]
+            if whole.count * 2 >= text.count { text = String(whole) }
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// A short, steady name for `text` (FNV-1a, 64 bits): what a kept answer is filed under. Not `hashValue`, which
@@ -280,7 +339,7 @@ enum StoryRecap {
         }
 
         static let partialLimit = 6
-        static let storyLimit = 6
+        static let storyLimit = 24
         static let answerLimit = 40
 
         init() {}
@@ -368,23 +427,25 @@ enum StoryRecap {
                 return parts.joined(separator: " ")
             }
         }
-        func split(_ text: String, limit: Int, last: Bool) async throws -> String? {
+        func split(_ text: String, limit: Int, last: Bool, before: String? = nil) async throws -> String? {
             var parts: [String] = []
             for piece in pieces(of: text, limit: limit) {
                 try Task.checkCancellation()
-                if let part = try await one(piece, last: false) { parts.append(part) }
+                // what came just before goes with it, so "she" and "the house" are known for who and what they are
+                if let part = try await one(piece, last: false, before: parts.last ?? before) { parts.append(part) }
             }
             return try await joined(parts, last: last)
         }
-        func one(_ text: String, last: Bool) async throws -> String? {
+        func one(_ text: String, last: Bool, before: String? = nil) async throws -> String? {
             do {
-                return try await ask(chapterPrompt(book: book, chapter: chapter, text: text, partial: partial, narration: narration), last)
+                return try await ask(chapterPrompt(book: book, chapter: chapter, text: text, partial: partial, narration: narration,
+                                                   before: before), last)
             } catch Unanswered.tooLong where text.count > tooLongFloor {
                 // more tokens to the letter than English has (another language, odd text): in halves
-                return try await split(text, limit: max(text.count / 2, tooLongFloor), last: last)
+                return try await split(text, limit: max(text.count / 2, tooLongFloor), last: last, before: before)
             } catch Unanswered.declined {
                 guard text.count > smallestPiece else { return nil }
-                return try await split(text, limit: max(text.count / 3, smallestPiece), last: last)
+                return try await split(text, limit: max(text.count / 3, smallestPiece), last: last, before: before)
             }
         }
         let found: String?
@@ -435,17 +496,26 @@ enum StoryRecap {
     static let recapInstructions = """
         You retell parts of a novel for a reader who has just read them and wants to remember what happened. Tell \
         it as a story, not a list: the few events that matter most, in order, who did them and why, and what came \
-        of them. Leave out scenery, backstory, passing remarks and small details. Write in the past tense, in plain \
-        connected sentences, naming the characters. A book told in the first person is told by one of its \
-        characters: the narrator is that person, never someone apart from them. Use only what the text says: never \
-        guess at what comes next. Keep within the length asked. No introduction, heading or bullet points.
+        of them. Leave out scenery, backstory, passing remarks and small details. Write in the past tense, in the \
+        third person, in plain connected sentences, calling each character by the name the text uses. A book told \
+        in the first person is told by one of its characters: the narrator is that person, never someone apart \
+        from them. Be exact: say who did each thing, and say how people are related (wife, brother, neighbour, \
+        friend) only when the text says it. Use only what the text says: add nothing, and never guess at what comes \
+        next. Begin with what happened, not with the name of the chapter or the book, and do not comment on the \
+        writing. Keep within the length asked. No introduction, heading or bullet points.
         """
 
     static func chapterPrompt(book: String, chapter: String, text: String, partial: Bool,
-                              narration: Narration? = nil) -> String {
+                              narration: Narration? = nil, before: String? = nil) -> String {
         let which = partial ? "the part the reader has read so far of \(chapter)" : chapter
-        return "What happened in \(which) of “\(book)”?\(told(narration)) Tell what matters in no more than four sentences, under 90 "
-            + "words, ending with where things stand at the close of it.\n\n\(text)"
+        var ask = "What happened in \(which) of “\(book)”?\(told(narration)) Tell what matters in no more than four sentences, under 90 "
+            + "words, ending with where things stand at the close of it."
+        if let before, !before.isEmpty {
+            ask += " This is a later part of the chapter. Before it: \(before) Tell only what happens in the part below."
+        }
+        // the length is said again after the text: a small model that has just read seven thousand characters of a
+        // novel otherwise goes on writing the novel, or forgets how short it was asked to be
+        return ask + "\n\n\(text)\n\nRetell what happened above in no more than four sentences, under 90 words."
     }
 
     static func joinPrompt(chapter: String, parts: [String], narration: Narration? = nil) -> String {
@@ -454,34 +524,96 @@ enum StoryRecap {
             + "one thing led to another.\n\n" + parts.map { "- \($0)" }.joined(separator: "\n")
     }
 
-    /// The whole story from the chapters' recaps — the latest kept whole when they are too many for one request.
-    static func storyPrompt(book: String, recaps: [(chapter: String, summary: String)], narration: Narration? = nil) -> String {
+    /// The request for the story so far from the chapters' recaps. `before` is the story up to the first of them
+    /// (`story(book:recaps:narration:ask:)`), when there are more than one request holds; without it, and with too
+    /// many, the earliest are dropped.
+    static func storyPrompt(book: String, recaps: [(chapter: String, summary: String)], narration: Narration? = nil,
+                            before: String? = nil) -> String {
         var lines = recaps.map { "\($0.chapter): \($0.summary)" }
         var dropped = false
         while lines.joined(separator: "\n").count > pieceLength, lines.count > 1 {
             lines.removeFirst()
             dropped = true
         }
-        let lead = dropped ? "Here are summaries of the latest chapters of “\(book)” the reader has read, in order."
+        var lead = dropped || before != nil ? "Here are summaries of the latest chapters of “\(book)” the reader has read, in order."
             : "Here are summaries of the chapters of “\(book)” the reader has read, in order."
-        return lead + told(narration) + " Tell the story so far in one paragraph under 170 words: the main threads, how the characters "
+        lead += told(narration)
+        if let before, !before.isEmpty { lead += " The story before these chapters: \(before)" }
+        return lead + " Tell the story so far in one paragraph under 170 words: the main threads, how the characters "
             + "got to where they are, and where things stand now. Follow the order of events, weaving together threads "
-            + "that run side by side, not chapter by chapter, and keep to what the summaries say.\n\n"
-            + lines.joined(separator: "\n")
+            + "that run side by side, not chapter by chapter, and keep to what the summaries say."
+            + (before == nil ? "" : " Give the earlier story its due, not only these chapters.")
+            + "\n\n" + lines.joined(separator: "\n") + "\n\nTell the story so far in one paragraph, under 170 words."
+    }
+
+    /// The request that carries the story forward over a run of chapters, for a book with more recaps than one
+    /// request holds.
+    static func carryPrompt(book: String, recaps: [(chapter: String, summary: String)], narration: Narration? = nil,
+                            before: String? = nil) -> String {
+        var lead = "Here are summaries of \(before == nil ? "the first" : "the next") chapters of “\(book)”, in order." + told(narration)
+        if let before, !before.isEmpty { lead += " The story before these chapters: \(before)" }
+        return lead + " Tell the whole story up to the end of these chapters in one paragraph under 150 words: what "
+            + "happened, who did it, and where each of the main characters stands. Keep what will matter later, and "
+            + "keep to what the summaries say.\n\n" + recaps.map { "\($0.chapter): \($0.summary)" }.joined(separator: "\n")
+            + "\n\nTell the story up to here in one paragraph, under 150 words."
+    }
+
+    /// The recaps in runs that each fit a request, in order.
+    static func runs(of recaps: [(chapter: String, summary: String)], limit: Int = pieceLength - 1_500) -> [[(chapter: String, summary: String)]] {
+        var out: [[(chapter: String, summary: String)]] = []
+        var size = 0
+        for recap in recaps {
+            let length = recap.chapter.count + recap.summary.count + 3
+            if out.isEmpty || size + length > limit {
+                out.append([recap])
+                size = length
+            } else {
+                out[out.count - 1].append(recap)
+                size += length
+            }
+        }
+        return out
+    }
+
+    /// The story so far from every chapter's recap, however many: in one request when they fit, else carried forward
+    /// run by run (`carryPrompt`, each run's story going into the next), so the start of a long book is still in it.
+    /// The runs are cut from the start, so those of chapters read long ago are asked the same each time and can be
+    /// kept. A run the model will not carry is passed over. `last` marks the request whose answer is the story.
+    static func story(book: String, recaps: [(chapter: String, summary: String)], narration: Narration? = nil,
+                      ask: @Sendable (_ prompt: String, _ last: Bool) async throws -> String) async throws -> String {
+        let runs = runs(of: recaps)
+        var before: String?
+        for run in runs.dropLast() {
+            try Task.checkCancellation()
+            do {
+                before = try await ask(carryPrompt(book: book, recaps: run, narration: narration, before: before), false)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                continue
+            }
+        }
+        return try await ask(storyPrompt(book: book, recaps: runs.last ?? [], narration: narration, before: before), true)
     }
 
     static let whoInstructions = """
-        You help a reader remember the people, places and things in a book they are part way through. Answer only \
-        from the passages you are given, which are all the reader has read about it so far, and never add anything \
-        they do not say. In three or four sentences, say whether it is a person, a place or something else, and what \
-        it is to the story: their part in it, how they are tied to the other characters, and what they have done so \
-        far. If the passages do not make clear what it is, say so in one sentence.
+        You help a reader remember the people, places and things in a novel they are part way through. Answer only \
+        from the passages you are given, which are all the reader has read about it so far: add nothing they do not \
+        say, and never guess at what comes later. In three or four plain sentences, in the past tense, say first who \
+        or what it is, then what it is to the story: their part in it, how they are tied to the other characters, \
+        and the main things they have done or that have happened to them so far. Say how people are related only \
+        when a passage says it, and keep each deed with the one who did it. A book told in the first person is told \
+        by one of its characters: “I” in a passage is that person, not the one asked about unless they are the \
+        same. No introduction, heading or bullet points. If the passages do not make clear what it is, say so in one \
+        sentence.
         """
 
     static func whoPrompt(name: String, book: String, passages: [String], narration: Narration? = nil) -> String {
         var ask = "Who or what is \(name) in “\(book)”, from these passages?"
         if let teller = narration?.name, teller.split(separator: " ").first?.lowercased() == name.split(separator: " ").first?.lowercased() {
             ask += " \(name) tells the story: “I” in the book is \(name)."
+        } else if let teller = narration?.name {
+            ask += " The book is told by \(teller): “I” in the passages is \(teller), not \(name)."
         }
         return ask + "\n\n" + passages.map { "- \($0)" }.joined(separator: "\n")
     }
