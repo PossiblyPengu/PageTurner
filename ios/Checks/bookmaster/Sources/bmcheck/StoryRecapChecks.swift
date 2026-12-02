@@ -94,6 +94,10 @@ func runStoryRecapChecks() async {
     let single = StoryRecap.telling(of: [mine, String(repeating: "I ran. ", count: 40), theirs])
     check("one narrator: a first-person chapter that names no one is theirs; a third-person one is no one's",
           single.chapters == [StoryRecap.Narration(name: "Maeve"), StoryRecap.Narration(name: "Maeve"), nil] && single.book == StoryRecap.Narration(name: "Maeve"), "\(single)")
+    let mixed = StoryRecap.telling(of: Array(repeating: theirs, count: 30) + [mine])
+    check("a first-person chapter among many in the third person still has its narrator",
+          mixed.chapters.last == StoryRecap.Narration(name: "Maeve") && mixed.chapters.dropLast().allSatisfy { $0 == nil }
+              && mixed.book == nil, "\(mixed.book.debugDescription) \(mixed.chapters.last.debugDescription)")
     check("the prompts say who “I” is",
           StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false, narration: .init(name: "Maeve"))
               .contains("told in the first person by Maeve") && StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false)
