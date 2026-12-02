@@ -82,6 +82,18 @@ func runStoryRecapChecks() async {
     check("a book told in the third person has no narrator, though they say “I”", StoryRecap.narration(in: [theirs]) == nil)
     check("first person with no name the others use: told so, unnamed",
           StoryRecap.narration(in: [mine.components(separatedBy: "Kate waved")[0]]) == StoryRecap.Narration(name: nil))
+    let watson = String(repeating: "I followed Holmes to the door. Holmes knocked, and I waited. Holmes smiled. “Holmes, look,” I said. ", count: 20)
+    check("someone the narrator talks to, and the book names all the time, is not the narrator",
+          StoryRecap.narration(in: [watson]) == StoryRecap.Narration(name: nil), "\(String(describing: StoryRecap.narration(in: [watson])))")
+    let introduced = String(repeating: "I sat at the bar. Then I drank, and I left. ", count: 30)
+        + "“My name is Derek,” he said. Derek smiled. Derek left. Derek came back. Derek sat."
+    check("…nor someone else who gives their name", StoryRecap.narration(in: [introduced])?.name == nil)
+    let alternating = StoryRecap.telling(of: [mine, mine.replacingOccurrences(of: "Maeve", with: "Rosa")])
+    check("chapters told by two narrators: each chapter its own, the book no one's name",
+          alternating.chapters == [StoryRecap.Narration(name: "Maeve"), StoryRecap.Narration(name: "Rosa")] && alternating.book == StoryRecap.Narration(name: nil), "\(alternating)")
+    let single = StoryRecap.telling(of: [mine, String(repeating: "I ran. ", count: 40), theirs])
+    check("one narrator: a first-person chapter that names no one is theirs; a third-person one is no one's",
+          single.chapters == [StoryRecap.Narration(name: "Maeve"), StoryRecap.Narration(name: "Maeve"), nil] && single.book == StoryRecap.Narration(name: "Maeve"), "\(single)")
     check("the prompts say who “I” is",
           StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false, narration: .init(name: "Maeve"))
               .contains("told in the first person by Maeve") && StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false)
