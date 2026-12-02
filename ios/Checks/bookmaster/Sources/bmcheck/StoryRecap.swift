@@ -257,10 +257,12 @@ enum StoryRecap {
             return BookEnding.isBackMatter(title)
         }
         if named(title) { return true }
-        // a short page the contents does not list, headed by what it is: "CONTENTS", "About the Author"
-        if text.count < 3_000,
-           let heading = text.split(separator: "\n").lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }),
-           heading.count < 60, !heading.contains(where: { ".!?,“”\"".contains($0) }), named(heading) { return true }
+        // a short page the contents does not list, headed by what it is, under the book's name or not: "CONTENTS",
+        // "About the Author"
+        if text.count < 3_000 {
+            let top = text.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(3)
+            if top.contains(where: { $0.count < 60 && !$0.contains(where: { ".!?,“”\"".contains($0) }) && named($0) }) { return true }
+        }
         if text.count < 1_500 {
             let lowered = text.lowercased()
             if frontMatterSays.contains(where: lowered.contains) { return true }
@@ -287,7 +289,7 @@ enum StoryRecap {
         // from "THE END" or "COMING SOON" on, when only headings follow it: capitals alone may be the plot ("HELP ME")
         func heading(_ line: String) -> Bool {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return trimmed.isEmpty || (trimmed.count < 80 && !trimmed.contains(where: \.isLowercase))
+            return trimmed.isEmpty || (trimmed.count < 80 && !trimmed.contains(where: \.isLowercase)) || closers.contains(trimmed.lowercased())
         }
         var cut = lines.count
         while cut > 1, heading(lines[cut - 1]) { cut -= 1 }
