@@ -157,17 +157,51 @@ func runStoryRecapChecks() async {
     check("a short page that says all rights reserved is, whatever it is called",
           StoryRecap.isFrontMatter(title: "Section 2", text: "Copyright © 2020. All rights reserved. ISBN 978-0-00-000000-0.")
               && !StoryRecap.isFrontMatter(title: "Section 2", text: String(repeating: "All rights reserved, said the king. ", count: 60)))
+    check("a copyright notice, epigraphs, a publisher's page and a note are not the story either",
+          ["Copyright Notice", "Epigraphs", "Author’s Note", "Foreword", "Content Warning"].allSatisfy {
+              StoryRecap.isFrontMatter(title: $0, text: String(repeating: "x ", count: 800))
+          } && StoryRecap.isFrontMatter(title: "Maeve Fly", text: "Begin Reading\nTable of Contents\nThank you for buying this ebook.")
+              && StoryRecap.isFrontMatter(title: "Section 4", text: "I am a sick man, I am a spiteful man.\n—Fyodor Dostoyevsky, Notes from Underground")
+              && StoryRecap.isFrontMatter(title: "Section 62", text: "CONTENTS\n\nTitle Page\nChaper I\nChaper II")
+              && StoryRecap.isFrontMatter(title: "72", text: "About the Author\n\nBorn in Portsmouth, England, he lives by the sea.")
+              && !StoryRecap.isFrontMatter(title: "9", text: "ZOE\n\n“Keep running!” Zoe pulled on her arm.")
+              && !StoryRecap.isFrontMatter(title: "XLI", text: "Silence.")
+              && !StoryRecap.isFrontMatter(title: "Section 4", text: "He ran—Peter did—down the hill. Then he stopped. “Who is it?” he said."))
+    check("a site's stamp and what closes the file in capitals are not the story; a heading at the top is",
+          StoryRecap.story(in: "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn.\n\nCOMING SOON\n\nSODOM\n\nOceanofPDF.com") == "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn."
+              && StoryRecap.story(in: "He ran.\nwww.example.org/books\n“NO!”") == "He ran.\n“NO!”"
+              && StoryRecap.story(in: "PART ONE") == "PART ONE" && StoryRecap.story(in: "") == "",
+          StoryRecap.story(in: "ZOE\n\n“Stop!” Zoe ran.\n\nShe waited her turn.\n\nCOMING SOON\n\nSODOM\n\nOceanofPDF.com"))
+    check("what the model wrote is shown without its marks, its lead-in or a sentence cut short",
+          StoryRecap.polished("Here is the summary:\n\n**Maeve** went home. She slept.\nThen she wo") == "Maeve went home. She slept."
+              && StoryRecap.polished("- Maeve went home.\n- She slept.") == "Maeve went home. She slept."
+              && StoryRecap.polished("Maeve went home") == "Maeve went home" && StoryRecap.polished("") == "",
+          StoryRecap.polished("Here is the summary:\n\n**Maeve** went home. She slept.\nThen she wo"))
+    let manyRecaps = (1 ... 40).map { (chapter: "Chapter \($0)", summary: String(repeating: "Things happened. ", count: 20)) }
+    let asked = Asked()
+    let carried = try? await StoryRecap.story(book: "Dune", recaps: manyRecaps) { prompt, last in
+        asked.add(prompt, last)
+        return last ? "The story." : "Carried \(asked.count)."
+    }
+    check("a long book's story is carried forward run by run, the start still in it",
+          carried == "The story." && asked.count > 2 && asked.prompts[0].contains("the first chapters") && asked.prompts[0].contains("Chapter 1:")
+              && asked.prompts[1].contains("The story before these chapters: Carried 1.") && asked.lasts == Array(repeating: false, count: asked.count - 1) + [true]
+              && asked.prompts.last!.contains("Chapter 40:") && asked.prompts.last!.contains("The story before these chapters: Carried \(asked.count - 1).")
+              && asked.prompts.allSatisfy { $0.count < StoryRecap.pieceLength + 600 }, "\(asked.count) requests")
+    let few = Asked()
+    _ = try? await StoryRecap.story(book: "Dune", recaps: Array(manyRecaps.prefix(3))) { prompt, last in few.add(prompt, last); return "S" }
+    check("a short one is one request", few.count == 1 && few.prompts[0] == StoryRecap.storyPrompt(book: "Dune", recaps: Array(manyRecaps.prefix(3))))
     check("a fingerprint is the same each time and differs by text",
           StoryRecap.fingerprint("a") == "af63dc4c8601ec8c" && StoryRecap.fingerprint("") == "cbf29ce484222325"
               && StoryRecap.fingerprint("ab") != StoryRecap.fingerprint("ba"))
     var kept = StoryRecap.Kept()
     kept.recaps["c1"] = "He went to sea."
-    for i in 1 ... 8 { kept.keepStory("story \(i)", for: "k\(i)") }
-    check("the latest six paragraphs are kept", kept.stories.count == 6 && kept.story(for: "k1") == nil && kept.story(for: "k3") == "story 3"
-          && kept.story(for: "k8") == "story 8")
+    for i in 1 ... StoryRecap.Kept.storyLimit + 2 { kept.keepStory("story \(i)", for: "k\(i)") }
+    check("only the latest paragraphs are kept", kept.stories.count == StoryRecap.Kept.storyLimit && kept.story(for: "k1") == nil
+          && kept.story(for: "k3") == "story 3" && kept.story(for: "k\(StoryRecap.Kept.storyLimit + 2)") != nil)
     kept.keepStory("again", for: "k3")
     check("a paragraph made again replaces the one before and is the latest",
-          kept.stories.count == 6 && kept.story(for: "k3") == "again" && kept.stories.last?.key == "k3")
+          kept.stories.count == StoryRecap.Kept.storyLimit && kept.story(for: "k3") == "again" && kept.stories.last?.key == "k3")
     for i in 1 ... 45 { kept.keepAnswer("a\(i)", for: "w\(i)") }
     check("the latest forty answers are kept", kept.answers.count == 40 && kept.answer(for: "w5") == nil && kept.answer(for: "w6") == "a6")
     for i in 1 ... 8 { kept.keepPartial("part \(i)", for: "p\(i)") }
@@ -341,4 +375,13 @@ private func runStoryDeclineChecks() async {
                    "Iris was sorry she had come.", "Sorry Bob, Ann's dog, ran off.", "As an aide to the king, Kai kept the seal.", ""]
     check("…and an answer is not, even one about a sorry soul", !answers.contains(where: StoryRecap.isRefusal),
           "\(answers.filter(StoryRecap.isRefusal))")
+}
+
+/// The prompts a check's fake model was asked, in order.
+private final class Asked: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var prompts: [String] = []
+    private(set) var lasts: [Bool] = []
+    var count: Int { prompts.count }
+    func add(_ prompt: String, _ last: Bool) { lock.lock(); prompts.append(prompt); lasts.append(last); lock.unlock() }
 }

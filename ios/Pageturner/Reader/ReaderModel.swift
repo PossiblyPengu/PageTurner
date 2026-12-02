@@ -1420,6 +1420,7 @@ final class ReaderModel: ObservableObject {
             gathered.compactMap { file -> StoryChapter? in
                 var text = BookText.plain(fromHTML: String(decoding: file.data, as: UTF8.self))
                 if let cut = file.cut { text = StoryRecap.upTo(cut, of: text) }
+                text = StoryRecap.story(in: text)
                 guard text.count >= 200 || file.cut != nil, !text.isEmpty,
                       !StoryRecap.isFrontMatter(title: file.title, text: text) else { return nil }
                 return StoryChapter(href: file.href, title: file.title, text: text, partial: file.cut != nil)
