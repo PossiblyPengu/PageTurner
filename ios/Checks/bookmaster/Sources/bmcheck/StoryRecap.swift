@@ -15,7 +15,7 @@ enum StoryRecap {
     static let tooLongFloor = 500
 
     /// Bumped when what the model is asked changes, so recaps kept from before are made again.
-    static let version = 2
+    static let version = 3
 
     /// `text` up to `fraction` of it, ended after the last sentence before that point.
     static func upTo(_ fraction: Double, of text: String) -> String {
@@ -433,19 +433,23 @@ enum StoryRecap {
     // MARK: What the model is told
 
     static let recapInstructions = """
-        You summarize parts of a novel for someone who has just read them and wants to remember what happened. \
-        Write plainly, in the past tense, saying who did what. Use only what the text says: never guess at what \
-        comes next or explain what it means. No introduction and no heading.
+        You retell parts of a novel for a reader who has just read them and wants to remember what happened. Tell \
+        it as a story, not a list: the few events that matter most, in order, who did them and why, and what came \
+        of them. Leave out scenery, backstory, passing remarks and small details. Write in the past tense, in plain \
+        connected sentences, naming the characters. Use only what the text says: never guess at what comes next. \
+        Keep within the length asked. No introduction, heading or bullet points.
         """
 
     static func chapterPrompt(book: String, chapter: String, text: String, partial: Bool) -> String {
         let which = partial ? "the part the reader has read so far of \(chapter)" : chapter
-        return "Summarize \(which) of “\(book)” in two or three sentences.\n\n\(text)"
+        return "What happened in \(which) of “\(book)”? Tell what matters in no more than four sentences, under 90 "
+            + "words, ending with where things stand at the close of it.\n\n\(text)"
     }
 
     static func joinPrompt(chapter: String, parts: [String]) -> String {
-        "These summarize, in order, the parts of one chapter, \(chapter). Join them into one summary of two or three "
-            + "sentences.\n\n" + parts.map { "- \($0)" }.joined(separator: "\n")
+        "These tell, in order, what happened in each part of one chapter, \(chapter). Retell the whole chapter as one "
+            + "connected account in no more than four sentences, under 90 words, keeping what matters most and how "
+            + "one thing led to another.\n\n" + parts.map { "- \($0)" }.joined(separator: "\n")
     }
 
     /// The whole story from the chapters' recaps — the latest kept whole when they are too many for one request.
@@ -458,7 +462,9 @@ enum StoryRecap {
         }
         let lead = dropped ? "Here are summaries of the latest chapters of “\(book)” the reader has read, in order."
             : "Here are summaries of the chapters of “\(book)” the reader has read, in order."
-        return lead + " Tell the story so far in one paragraph of four to six sentences, keeping to what they say.\n\n"
+        return lead + " Tell the story so far in one paragraph under 170 words: the main threads, how the characters "
+            + "got to where they are, and where things stand now. Follow the order of events, weaving together threads "
+            + "that run side by side, not chapter by chapter, and keep to what the summaries say.\n\n"
             + lines.joined(separator: "\n")
     }
 
