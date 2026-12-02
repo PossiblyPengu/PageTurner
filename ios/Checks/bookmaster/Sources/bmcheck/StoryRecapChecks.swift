@@ -70,6 +70,27 @@ func runStoryRecapChecks() async {
     check("it asks about places and things too", StoryRecap.whoPrompt(name: "the Pequod", book: "Moby-Dick", passages: ["(One) The Pequod sailed."])
           .hasPrefix("Who or what is the Pequod") && StoryRecap.whoInstructions.contains("places"))
 
+    section("Story so far: who tells it")
+    let mine = String(repeating: "I walked to the park and I sat down. Then I went home, and I slept. ", count: 30)
+        + "Kate waved at me. “Maeve, this is Derek.” She grinned. “Don’t mind her, Maeve.” “Well, Maeve, we should go.” "
+        + "I told Derek that Kate was late, and Kate laughed. “Yeah, Kate.” Derek looked at Maeve. Kate and Maeve left."
+    check("a book told by its heroine is told by her, named as the others call her",
+          StoryRecap.narration(in: [mine]) == StoryRecap.Narration(name: "Maeve"), "\(String(describing: StoryRecap.narration(in: [mine])))")
+    check("“my name is” gives the whole name",
+          StoryRecap.narration(in: [mine + " My name is Maeve Fly. Kate called to Maeve again."])?.name == "Maeve Fly")
+    let theirs = String(repeating: "David walked to the beach and he sat down. “I am tired,” he said. Claire laughed. ", count: 30)
+    check("a book told in the third person has no narrator, though they say “I”", StoryRecap.narration(in: [theirs]) == nil)
+    check("first person with no name the others use: told so, unnamed",
+          StoryRecap.narration(in: [mine.components(separatedBy: "Kate waved")[0]]) == StoryRecap.Narration(name: nil))
+    check("the prompts say who “I” is",
+          StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false, narration: .init(name: "Maeve"))
+              .contains("told in the first person by Maeve") && StoryRecap.chapterPrompt(book: "B", chapter: "One", text: "x", partial: false)
+              .contains("first person") == false
+          && StoryRecap.storyPrompt(book: "B", recaps: [(chapter: "One", summary: "s")], narration: .init(name: "Maeve")).contains("never “the narrator”"))
+    check("asked about the narrator, the model is told it is them",
+          StoryRecap.whoPrompt(name: "Maeve Fly", book: "B", passages: ["(One) Maeve."], narration: .init(name: "Maeve")).contains("Maeve Fly tells the story")
+          && !StoryRecap.whoPrompt(name: "Kate", book: "B", passages: ["(One) Kate."], narration: .init(name: "Maeve")).contains("tells the story"))
+
     section("Story so far: people in it")
     let tagged = [
         ["Queequeg", "Ishmael", "Captain Ahab", "Queequeg"],

@@ -147,6 +147,8 @@ final class StoryTeller: ObservableObject {
     /// Something no model would take was left out (a scene of a chapter, a chapter, the paragraph): the sheet says
     /// why (the server is off, unlinked or out of reach).
     @Published private(set) var leftOut = false
+    /// Who tells the book, found in what has been read (`StoryRecap.narration`): put to the model with each request.
+    private var narration: StoryRecap.Narration?
     /// The recap being made, as far as the model has written it.
     @Published private(set) var draft: Recap?
 
@@ -205,6 +207,8 @@ final class StoryTeller: ObservableObject {
         let book = bookTitle
         let id = bookID
         task = Task { [weak self] in
+            let narration = await Task.detached { StoryRecap.narration(in: chapters.map(\.text)) }.value
+            self?.narration = narration
             var made: [Recap] = []
             let fresh = fromStart ? chapters.count : min(Self.recent, chapters.count)
             let firstFresh = chapters.count - fresh
@@ -219,7 +223,7 @@ final class StoryTeller: ObservableObject {
                     continue
                 }
                 // the chapter the reader is in, cut at the same place as before: as it was made then
-                let key = Self.partialKey(chapter, book: book)
+                let key = Self.partialKey(chapter, book: book, narration: narration)
                 if chapter.partial, let summary = kept.partial(for: key) {
                     made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary, partial: true))
                     self.recaps = made
@@ -230,7 +234,7 @@ final class StoryTeller: ObservableObject {
                     continue
                 }
                 do {
-                    let (summary, whole) = try await Self.summarize(chapter, book: book) { [weak self] text in
+                    let (summary, whole) = try await Self.summarize(chapter, book: book, narration: narration) { [weak self] text in
                         self?.draft = Recap(id: chapter.href, chapter: chapter.title, summary: text, partial: chapter.partial)
                     }
                     guard !Task.isCancelled else { return }
@@ -274,15 +278,17 @@ final class StoryTeller: ObservableObject {
         let bookID = bookID
         phase = .remaking
         task = Task { [weak self] in
+            let narration = await Task.detached { StoryRecap.narration(in: chapters.map(\.text)) }.value
             guard let self else { return }
-            let key = Self.partialKey(chapter, book: book)
+            self.narration = narration
+            let key = Self.partialKey(chapter, book: book, narration: narration)
             Self.update(bookID) { kept in
                 kept.recaps[id] = nil
                 kept.forgetPartial(for: key)
             }
             let recap: Recap
             do {
-                let (summary, whole) = try await Self.summarize(chapter, book: book, temperature: 0.8) { [weak self] text in
+                let (summary, whole) = try await Self.summarize(chapter, book: book, narration: narration, temperature: 0.8) { [weak self] text in
                     self?.draft = Recap(id: id, chapter: chapter.title, summary: text, partial: chapter.partial)
                 }
                 guard !Task.isCancelled else { return }
@@ -327,7 +333,7 @@ final class StoryTeller: ObservableObject {
         phase = .telling
         let usable = made.filter { !$0.declined }.map { (chapter: $0.chapter, summary: $0.summary) }
         guard !usable.isEmpty else { return }
-        let prompt = StoryRecap.storyPrompt(book: bookTitle, recaps: usable)
+        let prompt = StoryRecap.storyPrompt(book: bookTitle, recaps: usable, narration: narration)
         let key = StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n" + prompt)
         if let kept = Self.kept(bookID).story(for: key) {
             story = kept
@@ -348,18 +354,21 @@ final class StoryTeller: ObservableObject {
     }
 
     /// What a chapter's recap is kept under when the chapter is cut at the reader's place: what was asked of the model.
-    private static func partialKey(_ chapter: StoryChapter, book: String) -> String {
+    private static func partialKey(_ chapter: StoryChapter, book: String, narration: StoryRecap.Narration?) -> String {
         StoryRecap.fingerprint(StoryRecap.recapInstructions + "\n"
-            + StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: chapter.text, partial: chapter.partial))
+            + StoryRecap.chapterPrompt(book: book, chapter: chapter.title, text: chapter.text, partial: chapter.partial,
+                                       narration: narration))
     }
 
     /// A chapter in a few sentences (`StoryRecap.summary`); the final request is streamed to `onPartial`. `whole` is
     /// false when a piece the model refused was left out of it.
-    private static func summarize(_ chapter: StoryChapter, book: String, temperature: Double = 0.3,
+    private static func summarize(_ chapter: StoryChapter, book: String, narration: StoryRecap.Narration?,
+                                  temperature: Double = 0.3,
                                   onPartial: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> (summary: String, whole: Bool) {
         let refused = RefusalCount()
         do {
-            let summary = try await StoryRecap.summary(of: chapter.text, chapter: chapter.title, book: book, partial: chapter.partial) { prompt, last in
+            let summary = try await StoryRecap.summary(of: chapter.text, chapter: chapter.title, book: book, partial: chapter.partial,
+                                                       narration: narration) { prompt, last in
                 do {
                     return try await StoryAI.ask(prompt, instructions: StoryRecap.recapInstructions, temperature: temperature,
                                                  onPartial: last ? onPartial : nil)
@@ -457,7 +466,7 @@ final class WhoTeller: ObservableObject {
         let bookID = bookID
         task = Task { [weak self] in
             let read = chapters.map { (title: $0.title, text: $0.text) }
-            let found = await Task.detached { StoryRecap.found(name, in: read) }.value
+            let (found, narration) = await Task.detached { (StoryRecap.found(name, in: read), StoryRecap.narration(in: read.map(\.text))) }.value
             guard !Task.isCancelled, let self else { return }
             guard !found.passages.isEmpty else {
                 self.phase = .failed("“\(name)” hasn’t come up in what you’ve read so far.")
@@ -465,7 +474,7 @@ final class WhoTeller: ObservableObject {
             }
             self.trail = found.trail
             let mentions = found.passages.count
-            let prompt = StoryRecap.whoPrompt(name: name, book: book, passages: found.passages)
+            let prompt = StoryRecap.whoPrompt(name: name, book: book, passages: found.passages, narration: narration)
             let key = StoryRecap.fingerprint(StoryRecap.whoInstructions + "\n" + prompt)
             if let kept = StoryTeller.kept(bookID).answer(for: key) {
                 self.phase = .answered(kept, mentions: mentions)
