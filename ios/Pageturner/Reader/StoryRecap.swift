@@ -223,6 +223,7 @@ enum StoryRecap {
     private static let frontMatterWords: Set<String> = [
         "contents", "dedication", "epigraph", "frontispiece", "halftitle", "titlepage", "cover", "copyright", "map",
         "maps", "illustrations", "legend", "epigraphs", "dedications", "title", "imprint", "foreword", "preface",
+        "acknowledgments", "acknowledgements",
     ]
     private static let frontMatterPhrases = [
         "table of contents", "title page", "half title", "list of illustrations", "list of maps", "list of characters",
@@ -247,21 +248,23 @@ enum StoryRecap {
     /// back matter that closes a book is judged the same way (`BookEnding.isBackMatter`), though it is never in what
     /// has been read so far.
     static func isFrontMatter(title: String, text: String) -> Bool {
-        func named(_ title: String) -> Bool {
+        // `listed`: the book's own contents calls it this. A heading inside the text is held to the surer names only:
+        // "Interview with the Witness" may be the story's
+        func named(_ title: String, listed: Bool = true) -> Bool {
             let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             let words = folded.split { !$0.isLetter }.map(String.init)
             guard !words.isEmpty else { return false }
             if words.count == 1, frontMatterWords.contains(words[0]) { return true }
             let spaced = words.joined(separator: " ")
             if frontMatterPhrases.contains(where: { spaced == $0 || spaced.hasPrefix($0 + " ") }) { return true }
-            return BookEnding.isBackMatter(title)
+            return listed && BookEnding.isBackMatter(title)
         }
         if named(title) { return true }
         // a short page the contents does not list, headed by what it is, under the book's name or not: "CONTENTS",
         // "About the Author"
         if text.count < 3_000 {
             let top = text.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(3)
-            if top.contains(where: { $0.count < 60 && !$0.contains(where: { ".!?,“”\"".contains($0) }) && named($0) }) { return true }
+            if top.contains(where: { $0.count < 60 && !$0.contains(where: { ".!?,“”\"".contains($0) }) && named($0, listed: false) }) { return true }
         }
         if text.count < 1_500 {
             let lowered = text.lowercased()
