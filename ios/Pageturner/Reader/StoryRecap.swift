@@ -351,14 +351,14 @@ enum StoryRecap {
     /// sheet streams): in one request when it fits, else piece by piece and the pieces joined. A piece the model will
     /// not take is tried again in smaller ones and what it will summarize of them is kept, so one scene it balks at
     /// does not cost the whole chapter. Throws `declined` only when it would take none of it.
-    static func summary(of text: String, chapter: String, book: String, partial: Bool,
+    static func summary(of text: String, chapter: String, book: String, partial: Bool, narration: Narration? = nil,
                         ask: @escaping @Sendable (_ prompt: String, _ last: Bool) async throws -> String) async throws -> String {
         /// The pieces' summaries in one, or the one there is; nil for none. Too many for one request (a chapter cut
         /// small around what the model refused) are joined in halves and the halves joined.
         func joined(_ parts: [String], last: Bool) async throws -> String? {
             guard parts.count > 1 else { return parts.first }
             do {
-                return try await ask(joinPrompt(chapter: chapter, parts: parts), last)
+                return try await ask(joinPrompt(chapter: chapter, parts: parts, narration: narration), last)
             } catch Unanswered.tooLong where parts.count > 2 {
                 let half = parts.count / 2
                 let halves = [try await joined(Array(parts[..<half]), last: false),
@@ -378,7 +378,7 @@ enum StoryRecap {
         }
         func one(_ text: String, last: Bool) async throws -> String? {
             do {
-                return try await ask(chapterPrompt(book: book, chapter: chapter, text: text, partial: partial), last)
+                return try await ask(chapterPrompt(book: book, chapter: chapter, text: text, partial: partial, narration: narration), last)
             } catch Unanswered.tooLong where text.count > tooLongFloor {
                 // more tokens to the letter than English has (another language, odd text): in halves
                 return try await split(text, limit: max(text.count / 2, tooLongFloor), last: last)
@@ -436,24 +436,26 @@ enum StoryRecap {
         You retell parts of a novel for a reader who has just read them and wants to remember what happened. Tell \
         it as a story, not a list: the few events that matter most, in order, who did them and why, and what came \
         of them. Leave out scenery, backstory, passing remarks and small details. Write in the past tense, in plain \
-        connected sentences, naming the characters. Use only what the text says: never guess at what comes next. \
-        Keep within the length asked. No introduction, heading or bullet points.
+        connected sentences, naming the characters. A book told in the first person is told by one of its \
+        characters: the narrator is that person, never someone apart from them. Use only what the text says: never \
+        guess at what comes next. Keep within the length asked. No introduction, heading or bullet points.
         """
 
-    static func chapterPrompt(book: String, chapter: String, text: String, partial: Bool) -> String {
+    static func chapterPrompt(book: String, chapter: String, text: String, partial: Bool,
+                              narration: Narration? = nil) -> String {
         let which = partial ? "the part the reader has read so far of \(chapter)" : chapter
-        return "What happened in \(which) of “\(book)”? Tell what matters in no more than four sentences, under 90 "
+        return "What happened in \(which) of “\(book)”?\(told(narration)) Tell what matters in no more than four sentences, under 90 "
             + "words, ending with where things stand at the close of it.\n\n\(text)"
     }
 
-    static func joinPrompt(chapter: String, parts: [String]) -> String {
-        "These tell, in order, what happened in each part of one chapter, \(chapter). Retell the whole chapter as one "
+    static func joinPrompt(chapter: String, parts: [String], narration: Narration? = nil) -> String {
+        "These tell, in order, what happened in each part of one chapter, \(chapter).\(told(narration)) Retell the whole chapter as one "
             + "connected account in no more than four sentences, under 90 words, keeping what matters most and how "
             + "one thing led to another.\n\n" + parts.map { "- \($0)" }.joined(separator: "\n")
     }
 
     /// The whole story from the chapters' recaps — the latest kept whole when they are too many for one request.
-    static func storyPrompt(book: String, recaps: [(chapter: String, summary: String)]) -> String {
+    static func storyPrompt(book: String, recaps: [(chapter: String, summary: String)], narration: Narration? = nil) -> String {
         var lines = recaps.map { "\($0.chapter): \($0.summary)" }
         var dropped = false
         while lines.joined(separator: "\n").count > pieceLength, lines.count > 1 {
@@ -462,7 +464,7 @@ enum StoryRecap {
         }
         let lead = dropped ? "Here are summaries of the latest chapters of “\(book)” the reader has read, in order."
             : "Here are summaries of the chapters of “\(book)” the reader has read, in order."
-        return lead + " Tell the story so far in one paragraph under 170 words: the main threads, how the characters "
+        return lead + told(narration) + " Tell the story so far in one paragraph under 170 words: the main threads, how the characters "
             + "got to where they are, and where things stand now. Follow the order of events, weaving together threads "
             + "that run side by side, not chapter by chapter, and keep to what the summaries say.\n\n"
             + lines.joined(separator: "\n")
@@ -471,12 +473,89 @@ enum StoryRecap {
     static let whoInstructions = """
         You help a reader remember the people, places and things in a book they are part way through. Answer only \
         from the passages you are given, which are all the reader has read about it so far, and never add anything \
-        they do not say. Answer in two or three sentences, saying whether it is a person, a place or something else. \
-        If the passages do not make clear what it is, say so in one sentence.
+        they do not say. In three or four sentences, say whether it is a person, a place or something else, and what \
+        it is to the story: their part in it, how they are tied to the other characters, and what they have done so \
+        far. If the passages do not make clear what it is, say so in one sentence.
         """
 
-    static func whoPrompt(name: String, book: String, passages: [String]) -> String {
-        "Who or what is \(name) in “\(book)”, from these passages?\n\n" + passages.map { "- \($0)" }.joined(separator: "\n")
+    static func whoPrompt(name: String, book: String, passages: [String], narration: Narration? = nil) -> String {
+        var ask = "Who or what is \(name) in “\(book)”, from these passages?"
+        if let teller = narration?.name, teller.split(separator: " ").first?.lowercased() == name.split(separator: " ").first?.lowercased() {
+            ask += " \(name) tells the story: “I” in the book is \(name)."
+        }
+        return ask + "\n\n" + passages.map { "- \($0)" }.joined(separator: "\n")
+    }
+
+    // MARK: Who tells it
+
+    /// How a book is told, when it is told in the first person: by `name` when the others call the narrator by it
+    /// ("Maeve, this is Derek.") or the narrator gives it ("My name is Maeve Fly."). Without it a model writes "the
+    /// narrator" and the narrator's name as two people.
+    struct Narration: Equatable, Sendable {
+        var name: String?
+    }
+
+    /// The sentence for a prompt saying who tells the book; empty when it is not told in the first person.
+    static func told(_ narration: Narration?) -> String {
+        guard let narration else { return "" }
+        guard let name = narration.name else { return " It is told in the first person: “I” is one of its characters." }
+        return " It is told in the first person by \(name): “I” in it is \(name), so write “\(name)”, never “the narrator”."
+    }
+
+    private static let notVocatives: Set<String> = [
+        "yeah", "yes", "no", "well", "okay", "ok", "so", "what", "oh", "sorry", "please", "thanks", "hey", "hi",
+        "hello", "look", "listen", "god", "sir", "madam", "mom", "dad", "mum", "mother", "father", "honey", "baby",
+        "darling", "man", "dude", "now", "here", "there", "come", "wait", "right", "fine", "good", "sure", "jesus",
+    ]
+
+    /// Whether `texts` (what has been read) is told in the first person — "I" outside speech at least once in a hundred
+    /// words — and, if it is, the name the others call the narrator by most in speech ("…, Maeve." or "Maeve, …"),
+    /// when one stands out. Nil for a book told in the third person.
+    static func narration(in texts: [String]) -> Narration? {
+        let text = texts.joined(separator: "\n")
+        guard let speech = try? NSRegularExpression(pattern: #"“[^”]*”|"[^"]*""#),
+              let vocative = try? NSRegularExpression(pattern: #"(?:^[“"]|,\s)(\p{Lu}\p{Ll}+)(?=[,.!?…])"#),
+              let given = try? NSRegularExpression(pattern: #"\b(?:[Mm]y name is|[Cc]all me) (\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+)?)"#)
+        else { return nil }
+        let ns = text as NSString
+        var outside = ""
+        var called: [String: Int] = [:]
+        var at = 0
+        speech.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { match, _, _ in
+            guard let range = match?.range else { return }
+            outside += ns.substring(with: NSRange(location: at, length: range.location - at)) + " "
+            let spoken = ns.substring(with: range)
+            let inner = spoken as NSString
+            vocative.enumerateMatches(in: spoken, range: NSRange(location: 0, length: inner.length)) { hit, _, _ in
+                guard let hit else { return }
+                called[inner.substring(with: hit.range(at: 1)), default: 0] += 1
+            }
+            at = range.location + range.length
+        }
+        outside += ns.substring(from: at)
+        let words = outside.split(whereSeparator: \.isWhitespace)
+        guard words.count >= 200 else { return nil }
+        let selves = words.filter { $0 == "I" || $0.hasPrefix("I’") || $0.hasPrefix("I'") || $0.trimmingCharacters(in: .punctuationCharacters) == "I" }.count
+        guard selves * 100 >= words.count else { return nil }
+        var full: [String: String] = [:]
+        given.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { hit, _, _ in
+            guard let hit else { return }
+            let name = ns.substring(with: hit.range(at: 1))
+            let first = String(name.split(separator: " ")[0])
+            called[first, default: 0] += 3
+            if name.contains(" ") { full[first] = name }
+        }
+        // a name is one the book also writes mid-sentence, after a small word or a comma: not "Well" or "Yeah"
+        let ranked = called.sorted { $0.value > $1.value }.prefix(12).filter { name, _ in
+            guard !notVocatives.contains(name.lowercased()),
+                  let mid = try? NSRegularExpression(pattern: #"[\p{Ll},]\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\b"#)
+            else { return false }
+            return mid.numberOfMatches(in: text, range: NSRange(location: 0, length: ns.length)) >= 2
+        }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        guard let best = ranked.first, best.value >= 3, best.value >= 2 * (ranked.dropFirst().first?.value ?? 0) else {
+            return Narration(name: nil)
+        }
+        return Narration(name: full[best.key] ?? best.key)
     }
 
     // MARK: -
