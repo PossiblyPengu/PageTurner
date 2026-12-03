@@ -12,8 +12,12 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 - There is no Mac on this machine — builds run on GitHub Actions macOS runners.
   `.github/workflows/ios.yml` installs XcodeGen, generates the project from `ios/project.yml`,
   builds Release unsigned (`CODE_SIGNING_ALLOWED=NO`) and uploads `Pageturner.ipa` (artifact
-  `Pageturner-ipa`). Install it with AltStore/SideStore/Sideloadly. The Xcode project is generated,
-  not committed: `cd ios && xcodegen`.
+  `Pageturner-ipa`). Install it with AltStore/SideStore/Sideloadly unless the project only needs a look:
+  `ios/Pageturner.xcodeproj` **is committed** (Xcode 16 synchronized folders, so a new Swift file under
+  `ios/Pageturner/` joins the target with no project edit), because Run and the app's build tool both need
+  a project in the repository. CI still regenerates it from `ios/project.yml` before building, so a
+  *setting* added there belongs in the committed project too — `scripts/version.js` writes the version pair
+  into both, and `npm run version:check` fails if either drifts.
 - **Releasing:** Actions → *iOS release* → *Run workflow* on `main` (`.github/workflows/ios-release.yml`). Leave the
   version blank to release the one in `package.json`, or give a new one (`2.14.0`): the workflow runs
   `node scripts/version.js 2.14.0`, commits "Release 2.14.0" to `main`, asks for CI on that commit (a push made with the
@@ -38,9 +42,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`.
 - `ios/Checks/bookmaster/` compiles the app's **real** pure-logic sources (BookMaster client and
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
-  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock and the page-curl geometry) on Linux with a Swift 6 toolchain and runs them: against a
+  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock and the page-curl geometry) on Linux or macOS with a Swift 6 toolchain and runs them: against a
   live local BookMaster (`run.sh`, needs a BookMaster checkout, `wrangler`, `python3`) or alone
-  (`run.sh data`, ~430 checks, no servers). Anything that can be written without UIKit/Readium should
+  (`run.sh data`, ~1,340 checks, no servers). Anything that can be written without UIKit/Readium should
   be, so it can be checked there; `assemble.sh` lists the files it copies. `run.sh` stops if the target fails to
   build (it used to run the previous binary and report green).
   The live run (`BOOKMASTER_REPO=<checkout> run.sh`) starts two wrangler servers and can take minutes before the first check: run it in
@@ -112,7 +116,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 - The look is **paper and ink** (`ios/DESIGN.md`, `Design/Theme.swift`; the web's `BookCover`/`PageHeader` match): `ptPage`/`ptCard`/
   `ptRaised`/`ptHairline` surfaces, `PTList`/`PTForm` instead of bare `List`/`Form`, `ptCard()` for cards, serif (`Font.ptSerif`) for
-  titles and a book's name and sans for controls, covers bound by `BookCoverView` (spine, sheen, jacket in one of twelve cloths).
+  titles and a book's name and sans for controls, covers bound by `BookCoverView` (spine, sheen, jacket in one of twelve cloths — `Library/BookJacket.swift`, the web app's own hash and palette, Linux-checked).
   A new screen on `List` or `Form` writes `PTList`/`PTForm`; a new card is `ptCard()`, not a `secondarySystemGroupedBackground`.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Reading, Library,
   BookMaster). The library filters in **one** chip row (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the

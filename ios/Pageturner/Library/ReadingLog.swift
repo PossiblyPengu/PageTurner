@@ -49,8 +49,17 @@ final class ReadingLog: ObservableObject {
         decoder.dateDecodingStrategy = .secondsSince1970
         guard let incoming = try? decoder.decode([ReadingSession].self, from: data) else { return }
         let have = Set(sessions.map(\.id))
+        // a restored sitting is held to the rules a recorded one is: no NaN, nothing negative, a tap that
+        // isn't reading dropped, and nothing longer than a session can be — a backup can carry anything
         let new = incoming.filter {
-            !have.contains($0.id) && $0.minutes.isFinite && $0.progressStart.isFinite && $0.progressEnd.isFinite
+            !have.contains($0.id) && $0.minutes.isFinite && $0.minutes >= 0.1
+                && $0.progressStart.isFinite && $0.progressEnd.isFinite
+        }.map { session -> ReadingSession in
+            var session = session
+            session.minutes = min(session.minutes, Self.longestSession)
+            session.progressStart = min(max(session.progressStart, 0), 1)
+            session.progressEnd = min(max(session.progressEnd, 0), 1)
+            return session
         }
         guard !new.isEmpty else { return }
         sessions.append(contentsOf: new)

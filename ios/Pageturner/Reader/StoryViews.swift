@@ -253,7 +253,17 @@ struct StorySoFarSheet: View {
         case .remaking:
             Section { ProgressView("Making this one again…") }
         case let .failed(message):
-            Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+            Section {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+                Button {
+                    narrator.stop()
+                    teller.tell(chapters, fromStart: false)
+                } label: {
+                    Label("Try Again", systemImage: "arrow.clockwise")
+                }
+                .disabled(chapters.isEmpty)
+            }
         case .done:
             EmptyView()
         }
@@ -274,6 +284,7 @@ struct WhoSheet: View {
     private let voiceID: String?
     private let rate: Double
     let load: () async -> [StoryChapter]
+    @State private var chapters: [StoryChapter] = []
 
     init(name: String, book: String, bookID: UUID, voiceID: String? = nil, rate: Double = 1,
          load: @escaping () async -> [StoryChapter]) {
@@ -338,7 +349,16 @@ struct WhoSheet: View {
                         Text("From \(mentions == 1 ? "one passage" : "\(mentions) passages") you’ve read. Nothing past your place is used. It can get things wrong.")
                     }
                 case let .failed(message):
-                    Label(message, systemImage: "questionmark.circle").foregroundStyle(.secondary)
+                    Section {
+                        Label(message, systemImage: "questionmark.circle")
+                            .foregroundStyle(.secondary)
+                        Button {
+                            teller.ask(about: name, book: book, chapters: chapters)
+                        } label: {
+                            Label("Try Again", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(chapters.isEmpty)
+                    }
                 }
             }
             .navigationTitle(name)
@@ -362,7 +382,10 @@ struct WhoSheet: View {
                 }
                 #endif
                 guard StoryServerSection.isReady else { return }
-                teller.ask(about: name, book: book, chapters: await load())
+                let loaded = await load()
+                guard !Task.isCancelled else { return }
+                chapters = loaded
+                teller.ask(about: name, book: book, chapters: loaded)
             }
             .onDisappear {
                 teller.cancel()

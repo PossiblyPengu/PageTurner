@@ -47,6 +47,9 @@ func waitForBookMaster(up: Bool, seconds: Int = 60) -> Bool {
 // Library data: dates, authors, and old files — no servers needed.
 @MainActor
 func runData() async {
+    jacketChecks()
+    storedValueChecks()
+
     section("Dates (the 31-year drift)")
     func mk() -> Book { Book(id: UUID(), title: "T", author: "A", fileName: "x.epub", fileNames: ["x.epub"], addedAt: Date()) }
     let now = Date()
@@ -437,11 +440,11 @@ func run() async {
 
     // ---------------------------------------------------------------- outage
     section("Outage and recovery")
-    _ = system("'\(harness)/stack.sh' stop-bm-only >/dev/null 2>&1")
+    _ = sh("'\(harness)/stack.sh' stop-bm-only >/dev/null 2>&1")
     check("BookMaster is down", waitForBookMaster(up: false, seconds: 20))
     // keep the Pageturner bridge alive (it was started with its own workerd) — restart it if the kill took it too
     if sh("curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8789/").trimmingCharacters(in: .whitespaces) != "200" {
-        _ = system("'\(harness)/stack.sh' start-pt >/dev/null 2>&1 </dev/null")
+        _ = sh("'\(harness)/stack.sh' start-pt >/dev/null 2>&1 </dev/null")
         for _ in 0..<40 { if sh("curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8789/").contains("200") { break }; usleep(1_000_000) }
     }
     let sessionsBefore = (q("select count(*) c from reading_sessions").first?["c"] as? Int) ?? -1
@@ -467,7 +470,7 @@ func run() async {
         check("two edits made offline are one parked entry", parked.filter { $0["kind"] as? String == "edit-book" }.count == 1, "\(parked.map { $0["kind"] ?? "?" })")
     }
 
-    _ = system("'\(harness)/stack.sh' start-bm >/dev/null 2>&1 </dev/null")
+    _ = sh("'\(harness)/stack.sh' start-bm >/dev/null 2>&1 </dev/null")
     check("BookMaster is back", waitForBookMaster(up: true, seconds: 60))
     await bm.flush()
     let sessionsAfter = (q("select count(*) c from reading_sessions").first?["c"] as? Int) ?? -1

@@ -69,6 +69,8 @@ struct DuplicatesSheet: View {
 
     private func detail(_ book: Book, keep: Bool) -> String {
         var parts = [book.ext.uppercased()]
+        // why a less-advanced copy is the one kept: the other one's file has gone
+        if library.hasNoFile(book) { parts.append("no file") }
         if let p = book.progression, p > 0 { parts.append("\(Int((p * 100).rounded()))%") }
         let marks = book.highlights.count + book.bookmarks.count
         if marks > 0 { parts.append("\(marks) marked") }

@@ -74,10 +74,10 @@ struct BookCoverView: View {
         .allowsHitTesting(false)
     }
 
-    /// A cloth-bound jacket for a book with no art: a colour chosen from the title, a ruled frame, the title in serif
+    /// A cloth-bound jacket for a book with no art: a colour chosen from its title and author, a ruled frame, the title in serif
     /// and the author in small capitals. Lettering is sized to the cover, so a thumbnail is as tidy as a big one.
     private var jacket: some View {
-        let base = Self.colour(for: book.title)
+        let base = Self.colour(for: book.title, author: book.author)
         return GeometryReader { proxy in
             let w = proxy.size.width
             ZStack {
@@ -149,22 +149,18 @@ struct BookCoverView: View {
         .padding(6)
     }
 
-    /// Book cloth: oxblood, forest, navy, ochre… chosen from the title, so the same title always gets the same one and
-    /// a shelf of plain jackets is a shelf of bound books, not a wall of one hue.
-    private static let cloth: [Int] = [
-        0x7B2D32, 0x2F5D46, 0x2B4468, 0xA9742A, 0x5E3A5A, 0x2F6B6D, 0x9C4A2A, 0x3A3633, 0x66683A, 0x4F6D8F, 0x8A4558, 0x5A4130,
-    ]
-
-    static func colour(for title: String) -> Color {
-        var hash: UInt64 = 5381
-        for byte in title.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-        return Color(rgb: cloth[Int(hash % UInt64(cloth.count))])
+    /// Book cloth: oxblood, forest, navy, ochre… chosen from the book's title and author, so the same
+    /// book always gets the same one and a shelf of plain jackets is a shelf of bound books, not a wall
+    /// of one hue. The colours and the hash are the web app's own (`BookJacket`), so a book that has no
+    /// art is one colour here and on BookMaster's pages.
+    static func colour(for title: String, author: String) -> Color {
+        Color(rgb: BookJacket.colour(title: title, author: author))
     }
 
     /// The colour a book's pages take on — its cover's, or its jacket's when it has no art.
     static func tint(for book: Book, cover: UIImage?) -> Color {
         if let average = cover?.averageColor { return Color(average) }
-        return colour(for: book.title)
+        return colour(for: book.title, author: book.author)
     }
 }
 

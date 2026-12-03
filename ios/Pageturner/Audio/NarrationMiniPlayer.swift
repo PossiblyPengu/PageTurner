@@ -18,10 +18,10 @@ struct NarrationMiniPlayer: View {
     /// controls don't fit: the skip buttons and the subtitle step aside, play/pause stays.
     private static let compactBelow: CGFloat = 340
 
-    /// How far through the book the voice is — the narrated spot is written to
-    /// `book.progression` as it moves.
+    /// How far through the book the voice is: its own sentence's place, which moves as it reads — the saved
+    /// `book.progression` is written every 20 s while narration runs and lags behind it.
     private var fraction: Double {
-        min(max(model.book.progression ?? 0, 0), 1)
+        NarrationProgress.fraction(readAloud.progression ?? model.book.progression)
     }
 
     var body: some View {
@@ -30,12 +30,14 @@ struct NarrationMiniPlayer: View {
         }
         .frame(height: 44)
         .overlay(alignment: .top) {
-            // a hairline of how far through the book the voice has read
+            // a hairline of how far through the book the voice has read, on a track so it reads on any page
             GeometryReader { geo in
-                Capsule()
-                    .fill(Color.ptAccent)
-                    .frame(width: geo.size.width * fraction, height: 2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.10))
+                    Capsule()
+                        .fill(Color.ptAccent)
+                        .frame(width: geo.size.width * fraction)
+                }
             }
             .frame(height: 2)
             .accessibilityHidden(true)
@@ -80,6 +82,8 @@ struct NarrationMiniPlayer: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Reading aloud: \(model.book.title)")
+            .accessibilityValue(NarrationProgress.line(progression: readAloud.progression ?? model.book.progression,
+                                                        secondsLeft: readAloud.estimatedRemaining))
             .accessibilityHint("Opens the book")
             .contextMenu { menu }
             .accessibilityAction(named: "Stop reading aloud") { model.stopReadAloud() }

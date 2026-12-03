@@ -53,10 +53,12 @@ const ROUTES = new Set([
   "import",
 ]);
 
+// A bridge answer is one reader's — a shelf, a chat, their progress — so nothing may cache it: a GET carries
+// no validator of its own, and a browser left to guess would serve yesterday's shelf from its own cache.
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
 export const onRequest = async ({ request, env, params }) => {
@@ -107,6 +109,9 @@ export const onRequest = async ({ request, env, params }) => {
   }
   return new Response(upstream.body, {
     status: upstream.status,
-    headers: { "content-type": upstream.headers.get("content-type") || "application/json" },
+    headers: {
+      "content-type": upstream.headers.get("content-type") || "application/json",
+      "cache-control": "no-store",
+    },
   });
 };

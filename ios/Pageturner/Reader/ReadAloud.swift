@@ -44,6 +44,10 @@ final class ReadAloud: NSObject, ObservableObject {
     /// Estimated seconds of narration left in the book, once enough of it has
     /// played to judge; nil before that.
     @Published private(set) var estimatedRemaining: TimeInterval?
+    /// How far through the book the voice is, 0…1 — what the read-aloud bar and the strip draw their line from.
+    /// Taken from the sentence being said, so it moves with the voice; the reader's saved place
+    /// (`book.progression`) is written at most every 20 s while it reads and lags behind it.
+    @Published private(set) var progression: Double?
 
     private let publication: Publication
     private weak var navigator: VisualNavigator?
@@ -75,7 +79,15 @@ final class ReadAloud: NSObject, ObservableObject {
     private let spokenSubject = CurrentValueSubject<Spoken, Never>(Spoken())
     private var spoken: Spoken {
         get { spokenSubject.value }
-        set { spokenSubject.send(newValue) }
+        set {
+            let wasSaying = spokenSubject.value.sentence
+            spokenSubject.send(newValue)
+            // the book's own progress, once per sentence (the word changes three times a second and moves nothing)
+            if newValue.sentence != wasSaying, let place = newValue.sentence?.locations.totalProgression {
+                let shown = NarrationProgress.fraction(place)
+                if shown != progression { progression = shown }
+            }
+        }
     }
     /// Sentences said since the voice last started — for the memory line in the log.
     private var sentencesSaid = 0
@@ -645,6 +657,7 @@ final class ReadAloud: NSObject, ObservableObject {
         // marks would stay on the page
         wordTimeout?.cancel()
         namedAWordIn = nil
+        progression = nil
         spoken = Spoken()
         // taken off here, on screen or not: the painting sink skips a page nobody is looking at, and a
         // stop behind a locked screen (the sleep timer) left the marks there for the unlock

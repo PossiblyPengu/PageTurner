@@ -93,10 +93,12 @@ struct ReadingStats: Equatable {
         return stats
     }
 
-    /// "1h 05m", "42m", "0m".
+    /// "1h 05m", "42m", "0m". A wild number — a corrupt log, a hand-edited one, a backup from elsewhere —
+    /// reads as "0m" or at its ceiling rather than trapping: `Int(_:)` on a NaN, an infinity or anything past
+    /// `Int.max` is a crash, and `duration` is on every stats row.
     static func duration(minutes: Double) -> String {
-        let total = Int(minutes.rounded())
-        if total <= 0 { return "0m" }
+        guard minutes.isFinite, minutes > 0 else { return "0m" }
+        let total = Int(min(minutes.rounded(), 999_999))
         return total >= 60 ? String(format: "%dh %02dm", total / 60, total % 60) : "\(total)m"
     }
 }

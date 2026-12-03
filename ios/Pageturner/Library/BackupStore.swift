@@ -315,6 +315,10 @@ final class BackupStore {
             fileNames: fileNames,
             addedAt: Date()
         )
+        // when it was added and last read, so a restored library sorts and carries on where it was — the web
+        // writes them in milliseconds (and an older export in seconds): StoredDate reads either
+        book.addedAt = StoredDate.read((rec["addedAt"] as? NSNumber)?.doubleValue) ?? Date()
+        book.lastOpenedAt = StoredDate.read((rec["lastOpenedAt"] as? NSNumber)?.doubleValue)
         // web stores progress as {fraction, positionSec}; accept a bare
         // number too in case an older export wrote one
         if let p = rec["progress"] as? [String: Any] {
