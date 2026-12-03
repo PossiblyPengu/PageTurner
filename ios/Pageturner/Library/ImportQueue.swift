@@ -10,6 +10,7 @@ import Foundation
 struct ImportQueue {
     /// What one drain took: the files to import, and the tickets waiting on them.
     struct Batch: Equatable {
+        /// Each file once, in the order it first came ("Open in" twice, the watched folder plus a manual import).
         let urls: [URL]
         /// In the order the calls came.
         let tickets: [Int]
@@ -19,7 +20,8 @@ struct ImportQueue {
         var isEmpty: Bool { urls.isEmpty }
     }
 
-    /// The files held for the next batch, each with the call that brought it.
+    /// The files held for the next batch, each with the call that brought it — a file two calls gave is held once per
+    /// call, and the drain makes it one file for both.
     private(set) var held: [(url: URL, ticket: Int)] = []
     /// Tickets not yet answered — those still holding files when a drain comes.
     private var waiting: [Int] = []
@@ -36,12 +38,20 @@ struct ImportQueue {
 
     /// Take everything held, with the tickets waiting on it. Nothing held takes no tickets (an empty batch nobody is
     /// waiting for).
+    ///
+    /// A file two calls gave is one file for the batch: imported twice, the second lands on the store's duplicate guard
+    /// and the reader gets an error alert for a book that arrived — so it goes in at its first place, owned by both
+    /// calls, and each of them is still answered with the book it brought.
     mutating func drain() -> Batch {
+        var urls: [URL] = []
         var owners: [URL: [Int]] = [:]
-        for item in held where !(owners[item.url]?.contains(item.ticket) ?? false) {
-            owners[item.url, default: []].append(item.ticket)
+        for item in held {
+            if owners[item.url] == nil { urls.append(item.url) }
+            if owners[item.url]?.contains(item.ticket) != true {
+                owners[item.url, default: []].append(item.ticket)
+            }
         }
-        let batch = Batch(urls: held.map(\.url), tickets: waiting, owners: owners)
+        let batch = Batch(urls: urls, tickets: waiting, owners: owners)
         held = []
         waiting = []
         return batch

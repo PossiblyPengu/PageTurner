@@ -31,14 +31,26 @@ func runImportQueueChecks() {
     check("the drain after it takes nothing and answers nobody",
           queue.drain() == ImportQueue.Batch(urls: [], tickets: [], owners: [:]))
 
-    // the same file from two calls: the queue does not fold it (the store's duplicate guard refuses the second copy),
-    // but the book that does come in is both calls' to report
+    // the same file from two calls: one import, and the book that comes in is both calls' to report. Imported twice it
+    // would land on the store's duplicate guard, which the reader sees as a failure for a book that arrived fine.
     var twice = ImportQueue()
     let early = twice.enqueue([a])
     let late = twice.enqueue([a])
     let shared = twice.drain()
-    check("a file delivered twice is both calls', and imported as each call gave it",
-          shared.urls == [a, a] && shared.owners[a] == [early, late], "\(shared)")
+    check("a file delivered twice is imported once, owned by both calls",
+          shared.urls == [a] && shared.owners == [a: [early, late]], "\(shared)")
+
+    // a repeat after other files keeps the place it first came in
+    var merged = ImportQueue()
+    let firstCall = merged.enqueue([a, b])
+    let secondCall = merged.enqueue([b, c, a])
+    let mixed = merged.drain()
+    check("a repeat keeps its first place among the batch's files,",
+          mixed.urls == [a, b, c], "\(mixed.urls)")
+    check("and belongs to every call that gave it,",
+          mixed.owners == [a: [firstCall, secondCall], b: [firstCall, secondCall], c: [secondCall]]
+              && mixed.tickets == [firstCall, secondCall],
+          "\(mixed.owners)")
 
     // the takeover: one call holds a file, a later one takes the wait over and its batch carries it
     var taken = ImportQueue()
@@ -61,48 +73,76 @@ func runImportQueueChecks() {
     check("the next drain takes its ticket with nothing to import",
           answered.isEmpty && answered.tickets == [none], "\(answered)")
 
-    // every interleaving of the two: a ticket is answered once, by the first drain after it was made, and no file is
-    // lost or moved
+    // every interleaving of the two: a ticket is answered once, by the first drain after it was made, and each batch
+    // imports each file once, in the order it first came, however often it was given — while a file given again in a
+    // later batch is imported again (that is the store's duplicate guard's business, not the queue's)
     var random = ImportQueue()
     var madeAt: [Int: Int] = [:]
     var answeredAt: [Int: Int] = [:]
     var answers = 0
     var drains = 0
-    var sent: [URL] = []
-    var got: [URL] = []
+    var deliveries = 0
+    var imports = 0
+    var given: [URL] = []
+    var expectedBatch: [URL] = []
+    var batchOwners: [URL: [Int]] = [:]
+    var filesMatch = true
+    var ownersMatch = true
+    var mismatch = ""
     var generator = SystemRandomNumberGenerator()
+    func take() {
+        drains += 1
+        let batch = random.drain()
+        imports += batch.urls.count
+        if batch.urls != expectedBatch {
+            filesMatch = false
+            if mismatch == "" {
+                mismatch = "took \(batch.urls.map(\.lastPathComponent)) expected \(expectedBatch.map(\.lastPathComponent))"
+            }
+        }
+        if batch.owners != batchOwners { ownersMatch = false }
+        expectedBatch = []
+        batchOwners = [:]
+        for ticket in batch.tickets {
+            answers += 1
+            answeredAt[ticket] = drains
+        }
+    }
     for _ in 0 ..< 500 {
         if Bool.random(using: &generator) {
-            let count = Int.random(in: 0 ... 3, using: &generator)
-            let urls = (0 ..< count).map { _ in URL(fileURLWithPath: "/tmp/\(UUID().uuidString).epub") }
-            madeAt[random.enqueue(urls)] = drains
-            sent.append(contentsOf: urls)
-        } else {
-            drains += 1
-            let batch = random.drain()
-            got.append(contentsOf: batch.urls)
-            for ticket in batch.tickets {
-                answers += 1
-                answeredAt[ticket] = drains
+            var urls: [URL] = []
+            for _ in 0 ..< Int.random(in: 0 ... 3, using: &generator) {
+                // half the deliveries are a file already given, as a re-delivered or twice-picked file is
+                let repeatOne = !given.isEmpty && Bool.random(using: &generator)
+                let url = repeatOne
+                    ? given.randomElement(using: &generator)!
+                    : URL(fileURLWithPath: "/tmp/\(UUID().uuidString).epub")
+                urls.append(url)
+                given.append(url)
+                deliveries += 1
             }
+            let ticket = random.enqueue(urls)
+            madeAt[ticket] = drains
+            // first place across the whole batch, and the call's own once, however often this call gave the file
+            for url in urls {
+                if batchOwners[url] == nil { expectedBatch.append(url) }
+                if batchOwners[url]?.contains(ticket) != true { batchOwners[url, default: []].append(ticket) }
+            }
+        } else {
+            take()
         }
     }
     // whatever is still held goes with a last drain, as the store's next batch would take it
-    drains += 1
-    let last = random.drain()
-    got.append(contentsOf: last.urls)
-    for ticket in last.tickets {
-        answers += 1
-        answeredAt[ticket] = drains
-    }
+    take()
     check("every ticket is answered exactly once, out of the whole run",
           answers == madeAt.count && Set(answeredAt.keys) == Set(madeAt.keys),
           "\(answers) answers for \(madeAt.count) tickets")
     check("always by the very next drain",
           madeAt.allSatisfy { answeredAt[$0.key] == $0.value + 1 },
           "\(madeAt.count) tickets")
-    check("and every file goes in one batch, in the order it was given", got == sent,
-          "\(got.count) of \(sent.count) files")
+    check("a batch imports each file once, in the order it first came", filesMatch && imports < deliveries,
+          "\(imports) imports for \(deliveries) deliveries; \(mismatch)")
+    check("and each is every call's in that batch that gave it", ownersMatch, "\(imports) imports")
 
     section("What an import call brought")
 
