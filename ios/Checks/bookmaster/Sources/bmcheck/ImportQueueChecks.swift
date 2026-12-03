@@ -171,6 +171,44 @@ func runImportQueueChecks() {
     check("files that differ are left as they came",
           ImportFold.fold([(other, [1]), (inside, [2])]).map(\.url) == [other, inside])
 
+    section("What a batch a moment ago brought in")
+
+    let start = Date(timeIntervalSince1970: 1_700_000_000)
+    let book = UUID()
+    var memo = ImportMemo(window: 120)
+    check("nothing is known to start with",
+          memo.divide([a, b], at: start).fresh == [a, b] && memo.recall(a, at: start) == nil)
+
+    memo.remember(a, made: book, at: start)
+    check("a file a batch just brought is answered with its book",
+          memo.recall(a, at: start.addingTimeInterval(30)) == book)
+    let afterIt = memo.divide([a, b], at: start.addingTimeInterval(31))
+    check("and is not brought in a second time",
+          afterIt.fresh == [b] && afterIt.known.count == 1 && afterIt.known[0].url == a
+              && afterIt.known[0].book == book, "\(afterIt)")
+
+    check("a file picked long enough after is a genuine re-add",
+          memo.recall(a, at: start.addingTimeInterval(120)) == nil)
+    check("and its next batch imports it again",
+          memo.divide([a], at: start.addingTimeInterval(121)).fresh == [a])
+
+    // the case it is for: a folder picked, and a file inside it picked a moment later
+    var folderMemo = ImportMemo(window: 120)
+    let inFolder = ImportFold.fold([(inside, [1]), (other, [1])])
+    check("the folder's files are all imported",
+          folderMemo.divide(inFolder.map(\.url), at: start).fresh == [inside, other])
+    let madeInside = UUID()
+    folderMemo.remember(inside, made: madeInside, at: start.addingTimeInterval(2))
+    let again = folderMemo.divide([inside], at: start.addingTimeInterval(3))
+    check("the file picked a moment later is that book, not a second import",
+          again.fresh.isEmpty && again.known.map(\.book) == [madeInside], "\(again)")
+
+    memo.remember(a, made: UUID(), at: start.addingTimeInterval(100))
+    let latest = UUID()
+    memo.remember(a, made: latest, at: start.addingTimeInterval(140))
+    check("the latest book for a file is the one answered",
+          memo.recall(a, at: start.addingTimeInterval(141)) == latest)
+
     section("What an import call brought")
 
     let one = UUID()

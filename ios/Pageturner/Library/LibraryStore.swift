@@ -630,6 +630,10 @@ final class LibraryStore: ObservableObject {
     /// The books each import call brought, by its ticket (`ImportLedger`) — a call reports only its own.
     private var ledger = ImportLedger()
 
+    /// The books the last batches just made, by file (`ImportMemo`) — a folder and then a file inside it, a moment
+    /// apart, are one import.
+    private var memo = ImportMemo()
+
     /// `importFiles` for files the reader chose (the picker, "Open in"), answering with the books that came in — new
     /// ones, and ones kept without their file that have it again. The books are the ones this call's files brought
     /// (`ImportLedger`), so two adds at once answer with their own.
@@ -740,7 +744,14 @@ final class LibraryStore: ObservableObject {
             for file in expanded([url]) { deliveries.append((file, tickets)) }
         }
         // a folder picked together with a file inside it is one file, not two (`ImportFold`)
-        for (file, tickets) in ImportFold.fold(deliveries) {
+        let folded = ImportFold.fold(deliveries)
+        let ticketsFor = Dictionary(folded.map { ($0.url, $0.tickets) }, uniquingKeysWith: { $0 + $1 })
+        // and a file that came in with a folder a moment ago is a book already: imported again it lands on the duplicate
+        // guard, and the reader is told a book that is on the shelf failed (`ImportMemo`)
+        let (fresh, known) = memo.divide(folded.map(\.url), at: Date())
+        for already in known { ledger.record(already.book, for: ticketsFor[already.url] ?? []) }
+        for file in fresh {
+            let tickets = ticketsFor[file] ?? []
             let ext = file.pathExtension.lowercased()
             if Book.audioExtensions.contains(ext) {
                 audio.append((file, tickets))
@@ -749,15 +760,24 @@ final class LibraryStore: ObservableObject {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else if let format = TextBook.format(forExtension: ext) {
-                do { try await importTextBook(file, format: format, tickets: tickets) } catch {
+                do {
+                    let made = try await importTextBook(file, format: format, tickets: tickets)
+                    memo.remember(file, made: made, at: Date())
+                } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else if ext == "rtf" {
-                do { try await importRTF(file, tickets: tickets) } catch {
+                do {
+                    let made = try await importRTF(file, tickets: tickets)
+                    memo.remember(file, made: made, at: Date())
+                } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else {
-                do { try await importFile(file, tickets: tickets) } catch {
+                do {
+                    let made = try await importFile(file, tickets: tickets)
+                    memo.remember(file, made: made, at: Date())
+                } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             }
@@ -775,7 +795,11 @@ final class LibraryStore: ObservableObject {
             for item in group {
                 for ticket in byURL[item.url] ?? [] where !tickets.contains(ticket) { tickets.append(ticket) }
             }
-            do { try await importAudiobook(group.map(\.url), tickets: tickets) } catch {
+            do {
+                let made = try await importAudiobook(group.map(\.url), tickets: tickets)
+                // the parts of a book just made: picked again alone, they are answered with it
+                for part in group { memo.remember(part.url, made: made, at: Date()) }
+            } catch {
                 failures.append("\(group.count) audio files: \(error.localizedDescription)")
             }
         }
@@ -824,7 +848,8 @@ final class LibraryStore: ObservableObject {
 
     /// Plain text, Markdown or HTML: rebuilt as an EPUB (chapters found, text
     /// un-wrapped) so it reads like any other book, then imported as one.
-    private func importTextBook(_ source: URL, format: TextBook.Format, tickets: [Int]) async throws {
+    @discardableResult
+    private func importTextBook(_ source: URL, format: TextBook.Format, tickets: [Int]) async throws -> UUID {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -839,7 +864,8 @@ final class LibraryStore: ObservableObject {
     }
 
     /// RTF: read by iOS into HTML, then made an EPUB like any HTML book.
-    private func importRTF(_ source: URL, tickets: [Int]) async throws {
+    @discardableResult
+    private func importRTF(_ source: URL, tickets: [Int]) async throws -> UUID {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -922,14 +948,16 @@ final class LibraryStore: ObservableObject {
 
     /// A converted book written into the Books folder and put on the shelf. `tickets`: the import calls whose files
     /// brought it.
-    private func save(_ converted: TextBook.Converted, tickets: [Int]) async throws {
+    @discardableResult
+    private func save(_ converted: TextBook.Converted, tickets: [Int]) async throws -> UUID {
         let id = UUID()
         let fileName = "\(id.uuidString).epub"
         try converted.epub.write(to: booksDir.appendingPathComponent(fileName), options: .atomic)
-        try await register(id: id, fileName: fileName, fallbackTitle: converted.title, tickets: tickets)
+        return try await register(id: id, fileName: fileName, fallbackTitle: converted.title, tickets: tickets)
     }
 
-    private func importAudiobook(_ sources: [URL], tickets: [Int]) async throws {
+    @discardableResult
+    private func importAudiobook(_ sources: [URL], tickets: [Int]) async throws -> UUID {
         // full paths, not basenames: sibling "CD 1"/"CD 2" parts can share a
         // name, and only their folders keep them apart and in order
         let sorted = sources.sorted {
@@ -1004,9 +1032,11 @@ final class LibraryStore: ObservableObject {
         books.insert(book, at: 0)
         save()
         ledger.record(id, for: tickets)
+        return id
     }
 
-    private func importFile(_ source: URL, tickets: [Int]) async throws {
+    @discardableResult
+    private func importFile(_ source: URL, tickets: [Int]) async throws -> UUID {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -1017,15 +1047,16 @@ final class LibraryStore: ObservableObject {
         try await Task.detached(priority: .userInitiated) {
             try FileManager.default.copyItem(at: source, to: destination)
         }.value
-        try await register(id: id, fileName: fileName, fallbackTitle: source.deletingPathExtension().lastPathComponent,
-                           tickets: tickets)
+        return try await register(id: id, fileName: fileName,
+                                  fallbackTitle: source.deletingPathExtension().lastPathComponent, tickets: tickets)
     }
 
     /// Open a copied file with Readium for its title, author and cover, and put
     /// it on the shelf. A file Readium can't open is removed again.
     /// `tickets`: the calls whose files brought this book, for `add` to answer each with its own (`ImportLedger`) —
     /// none for a book the app makes for itself (a PDF's text version).
-    private func register(id: UUID, fileName: String, fallbackTitle: String, tickets: [Int] = []) async throws {
+    @discardableResult
+    private func register(id: UUID, fileName: String, fallbackTitle: String, tickets: [Int] = []) async throws -> UUID {
         let dest = booksDir.appendingPathComponent(fileName)
         var book = Book(
             id: id,
@@ -1063,7 +1094,7 @@ final class LibraryStore: ObservableObject {
             if kept.fileRemoved { mutate(kept.id) { $0.fileRemoved = false } }
             ledger.record(kept.id, for: tickets)
             Log.event("library", "file of “\(kept.title)” given back by an import")
-            return
+            return kept.id
         }
         // the same file twice ("Open in" twice, the watched folder plus a manual import) is one book
         if let size = Self.fileSize(dest),
@@ -1079,6 +1110,7 @@ final class LibraryStore: ObservableObject {
         books.insert(book, at: 0)
         save()
         ledger.record(book.id, for: tickets)
+        return book.id
     }
 
     /// What Readium finds in a book file: its title, author, blurb, year, ISBN and series go onto `book`, and its cover

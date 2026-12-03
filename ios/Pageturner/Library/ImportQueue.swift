@@ -83,6 +83,56 @@ enum ImportFold {
     }
 }
 
+/// What an import batch brought in, remembered for a short while.
+///
+/// A folder picked and a file inside it picked a moment later are two batches — `ImportFold` cannot see across them, and
+/// each alone would import the file, the second landing on the store's duplicate guard: "Couldn't Add a File" for a book
+/// that is on the shelf. So a book a batch has just made is remembered against the file it came from, and a file picked
+/// again within `window` is answered with that book instead of being imported again. The window is short and nothing is
+/// remembered between launches: a file that is a book already, picked again later, is a genuine re-add and still says so.
+struct ImportMemo {
+    private struct Entry: Equatable {
+        let at: Date
+        let book: UUID
+    }
+
+    /// How long a book is remembered as just brought in — a moment's double pick, not a second visit to the library.
+    let window: TimeInterval
+    private var entries: [URL: Entry] = [:]
+
+    init(window: TimeInterval = 120) { self.window = window }
+
+    /// The book this file made a moment ago, if a batch made one within the window.
+    mutating func recall(_ url: URL, at now: Date) -> UUID? {
+        prune(at: now)
+        return entries[url]?.book
+    }
+
+    /// Remember that a batch just made `book` from `url`.
+    mutating func remember(_ url: URL, made book: UUID, at now: Date) {
+        prune(at: now)
+        entries[url] = Entry(at: now, book: book)
+    }
+
+    /// The files of `urls` no batch has just made a book from (`fresh`, in the order given), and the ones that were
+    /// (`known`, with that book) — the batch imports the first and answers the rest with what is already there. Nothing
+    /// is remembered here: the caller remembers each fresh file's book once it has one.
+    mutating func divide(_ urls: [URL], at now: Date) -> (fresh: [URL], known: [(url: URL, book: UUID)]) {
+        prune(at: now)
+        var fresh: [URL] = []
+        var known: [(url: URL, book: UUID)] = []
+        for url in urls {
+            if let book = entries[url]?.book { known.append((url, book)) } else { fresh.append(url) }
+        }
+        return (fresh, known)
+    }
+
+    /// Entries older than the window go — a recount of what is left is all it costs, and there are never many.
+    private mutating func prune(at now: Date) {
+        entries = entries.filter { now.timeIntervalSince($0.value.at) < window }
+    }
+}
+
 /// Which books an import brought in, and for which call — the ticket the book's file came in on (`ImportQueue`).
 ///
 /// One array in the store served every call at once, so two `add` calls running together could hand each other's book
