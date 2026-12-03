@@ -488,7 +488,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   last six "In Short" paragraphs and the last forty Who's This? answers, each filed under `StoryRecap.fingerprint` (FNV-1a, never
   `hashValue`) of what the model was asked — so the same place opens instantly and a changed question is asked again.
   `StoryTeller.update` reads, changes and writes with nothing awaited in between (a recap and an answer made together don't undo
-  each other). The front of the book (contents, dedication, copyright, "Praise for…", a short page of "all rights reserved":
+  each other); the tell loop reads the file once for its lookups but saves each fresh recap through `update`, never by writing
+  that copy back, or an answer saved meanwhile would be wiped. The front of the book (contents, dedication, copyright,
+  "Praise for…", a short page of "all rights reserved":
   `StoryRecap.isFrontMatter`) is left out in `ReaderModel.textSoFar`. A chapter's row goes to that chapter
   (`ReaderModel.goToChapter`), holds "Make Again"/"Try Again" (`StoryTeller.remake`: temperature 0.8, the paragraph made afresh),
   and Share sends `StoryRecap.shareText`. Who's This? (`StoryRecap.found`) gives the model the sentences naming the person (the

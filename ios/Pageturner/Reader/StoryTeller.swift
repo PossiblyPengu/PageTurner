@@ -248,8 +248,9 @@ final class StoryTeller: ObservableObject {
             let telling = await Task.detached { StoryRecap.telling(of: chapters.map(\.text)) }.value
             self?.narration = telling.book
             var made: [Recap] = []
-            // read once for the whole book: each chapter used to read the file on its own, and write it back
-            // read-modify-write after every fresh recap — dozens of disk round-trips for a long book
+            // read once for the whole book, for lookups only: each chapter used to read the file on its own — dozens
+            // of disk round-trips for a long book. Nothing here writes this copy back; a fresh recap goes through
+            // `update` (which re-reads), so an answer saved while the recap runs is not undone by it.
             var stored = Self.kept(id)
             let fresh = fromStart ? chapters.count : min(Self.recent, chapters.count)
             let firstFresh = chapters.count - fresh
@@ -282,8 +283,14 @@ final class StoryTeller: ObservableObject {
                     made.append(Recap(id: chapter.href, chapter: chapter.title, summary: summary, partial: chapter.partial))
                     // a recap with a scene left out is not kept, so it is made whole once a model would take the scene
                     if whole {
+                        // Laid over the file as it is now, not written from the copy read at the start: an answer of
+                        // "Who's This?" saved while this runs would otherwise be wiped by the next write. Only the
+                        // fresh chapters are written (three by default), so the re-read costs little; the copy kept
+                        // for lookups takes the same change, so what is looked up afterwards is not stale.
+                        Self.update(id) { kept in
+                            if chapter.partial { kept.keepPartial(summary, for: key) } else { kept.recaps[chapter.href] = summary }
+                        }
                         if chapter.partial { stored.keepPartial(summary, for: key) } else { stored.recaps[chapter.href] = summary }
-                        Self.save(stored, for: id)
                     } else {
                         self.leftOut = true
                     }
@@ -480,8 +487,8 @@ final class StoryTeller: ObservableObject {
         save(current, for: id)
     }
 
-    /// Write a `Kept` already in memory, for a caller that read it once and changes it chapter by chapter —
-    /// `update` re-reads the file every time, which a whole book's worth of chapters makes expensive.
+    /// Write a `Kept` whole. Only `update` calls this, with the copy it has just read and changed: writing a copy
+    /// read earlier would undo whatever was saved in between (a recap and an answer made at the same time).
     static func save(_ kept: StoryRecap.Kept, for id: UUID) {
         let url = keptURL(id)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
