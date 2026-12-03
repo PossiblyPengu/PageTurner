@@ -1,9 +1,5 @@
 .build/
 .work/
-Sources/bmcheck/BookMaster*.swift
-Sources/bmcheck/BookModel.swift
-Sources/bmcheck/LibraryStub.swift
-Sources/bmcheck/TextBook.swift
-Sources/bmcheck/ZipWriter.swift
-Sources/bmcheck/BookText.swift
+# Everything assemble.sh copies of the app's sources, made again on every run.
+Sources/bmcheck/generated/
 .build.log

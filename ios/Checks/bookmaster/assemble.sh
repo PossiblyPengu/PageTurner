@@ -1,10 +1,16 @@
 #!/bin/sh
-# Copy the app's real BookMaster sources into the check's target, with the few
-# changes Linux needs. Run again after changing anything under ios/Pageturner/BookMaster.
+# Copy the app's real UIKit-free sources into the check's target, with the few
+# changes Linux needs. Run again after changing any source it lists.
+#
+# Every file copied here is generated, never committed: it is written into
+# `Sources/bmcheck/generated/`, which git ignores, so no copy in the repository
+# can go stale behind the app source it came from. The checks written by hand
+# live in `Sources/bmcheck/` beside it.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC="$HERE/../../Pageturner"
-OUT="$HERE/Sources/bmcheck"
+OUT="$HERE/Sources/bmcheck/generated"
+mkdir -p "$OUT"
 cp "$SRC/BookMaster/BookMasterModels.swift" "$OUT/BookMasterModels.swift"
 cp "$SRC/BookMaster/BookMasterShelf.swift" "$OUT/BookMasterShelf.swift"
 cp "$SRC/BookMaster/BookMasterLinkURL.swift" "$OUT/BookMasterLinkURL.swift"

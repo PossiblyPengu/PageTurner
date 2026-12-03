@@ -38,6 +38,10 @@ one-time code), runs, and tears everything down — including the throwaway
 Re-run it after changing `ios/Pageturner/BookMaster/`, `functions/api/bookmaster/`,
 or BookMaster's `functions/_lib/routes/pageturner.ts`.
 
+`assemble.sh` copies the app's sources into `Sources/bmcheck/generated/`, which git ignores — they
+are made again on every run, so no copy in the repository can go stale behind the source it came
+from. The checks written by hand sit beside them in `Sources/bmcheck/`.
+
 ## What it does not cover
 
 SwiftUI, the in-app sign-in sheet and the audio engine on a real device — those need
