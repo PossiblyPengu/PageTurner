@@ -150,6 +150,7 @@ func runData() async {
     runWordStudyChecks()
     runCompanionChecks()
     await runStoryRecapChecks()
+    runRecapFileChecks()
     runBookEndingChecks()
     runBMWebNavChecks()
     runCatalogueEditChecks()

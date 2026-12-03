@@ -460,40 +460,13 @@ final class StoryTeller: ObservableObject {
 
     // MARK: Kept recaps
 
-    private static func keptURL(_ id: UUID) -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("Recaps", isDirectory: true).appendingPathComponent("\(id.uuidString).json")
-    }
-
-    /// What is kept for the book. Recaps made by an older wording of what the model is asked are dropped; the
-    /// answers of "Who's This?" are filed under their own question's fingerprint, so they stay.
-    static func kept(_ id: UUID) -> StoryRecap.Kept {
-        guard let data = try? Data(contentsOf: keptURL(id)),
-              let kept = try? JSONDecoder().decode(StoryRecap.Kept.self, from: data)
-        else { return StoryRecap.Kept() }
-        guard kept.version == StoryRecap.version else {
-            var fresh = StoryRecap.Kept()
-            fresh.answers = kept.answers
-            return fresh
-        }
-        return kept
-    }
+    /// What is kept for the book — the file itself is `RecapFile`, which is Foundation only so the Linux checks
+    /// run it (`RecapFileChecks`).
+    static func kept(_ id: UUID) -> StoryRecap.Kept { RecapFile.load(id) }
 
     /// Read, changed and written back in one go — nothing waits in between, so a recap and an answer made at the
     /// same moment do not undo each other.
-    static func update(_ id: UUID, _ change: (inout StoryRecap.Kept) -> Void) {
-        var current = kept(id)
-        change(&current)
-        save(current, for: id)
-    }
-
-    /// Write a `Kept` whole. Only `update` calls this, with the copy it has just read and changed: writing a copy
-    /// read earlier would undo whatever was saved in between (a recap and an answer made at the same time).
-    static func save(_ kept: StoryRecap.Kept, for id: UUID) {
-        let url = keptURL(id)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(kept) { try? data.write(to: url, options: .atomic) }
-    }
+    static func update(_ id: UUID, _ change: (inout StoryRecap.Kept) -> Void) { RecapFile.update(id) { change(&$0) } }
 }
 
 /// "Who's This?": what the passages read so far say about a name — a person, a place or a thing — from the model,

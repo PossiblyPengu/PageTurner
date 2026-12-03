@@ -44,7 +44,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
   history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock and the page-curl geometry) on Linux or macOS with a Swift 6 toolchain and runs them: against a
   live local BookMaster (`run.sh`, needs a BookMaster checkout, `wrangler`, `python3`) or alone
-  (`run.sh data`, ~1,340 checks, no servers). Anything that can be written without UIKit/Readium should
+  (`run.sh data`, ~1,400 checks, no servers). Anything that can be written without UIKit/Readium should
   be, so it can be checked there; `assemble.sh` lists the files it copies. `run.sh` stops if the target fails to
   build (it used to run the previous binary and report green).
   The live run (`BOOKMASTER_REPO=<checkout> run.sh`) starts two wrangler servers and can take minutes before the first check: run it in
@@ -487,9 +487,10 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   `Recaps/<book>.json`; files from before still load): the recap of the chapter the reader is in as it was cut at their place, the
   last six "In Short" paragraphs and the last forty Who's This? answers, each filed under `StoryRecap.fingerprint` (FNV-1a, never
   `hashValue`) of what the model was asked — so the same place opens instantly and a changed question is asked again.
-  `StoryTeller.update` reads, changes and writes with nothing awaited in between (a recap and an answer made together don't undo
-  each other); the tell loop reads the file once for its lookups but saves each fresh recap through `update`, never by writing
-  that copy back, or an answer saved meanwhile would be wiped. The front of the book (contents, dedication, copyright,
+  `RecapFile` (Foundation only, Linux-checked: `RecapFileChecks`) holds `Recaps/<book>.json`: `load`, and `update` as the only way
+  to write — it reads the file, changes it and writes it back with nothing awaited in between (a recap and an answer made together
+  don't undo each other). The tell loop reads the file once for its lookups but saves each fresh recap through `update`, never by
+  writing that copy back, or an answer saved meanwhile would be wiped. The front of the book (contents, dedication, copyright,
   "Praise for…", a short page of "all rights reserved":
   `StoryRecap.isFrontMatter`) is left out in `ReaderModel.textSoFar`. A chapter's row goes to that chapter
   (`ReaderModel.goToChapter`), holds "Make Again"/"Try Again" (`StoryTeller.remake`: temperature 0.8, the paragraph made afresh),
