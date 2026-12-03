@@ -62,6 +62,27 @@ struct ImportQueue {
     var isHolding: Bool { !held.isEmpty }
 }
 
+/// The files a batch's calls resolved to, folded back to one entry per file.
+///
+/// The queue merges the urls it is handed, but a picker can give a folder and a file inside it as two different urls:
+/// the folder expands to that file, so the batch would import it twice — the second copy landing on the store's duplicate
+/// guard, which the reader sees as an error for a book that arrived. A file keeps the place it first came in, and the
+/// tickets of every call that brought it (through the folder, or picked itself), so both calls are still answered with it.
+enum ImportFold {
+    static func fold(_ deliveries: [(url: URL, tickets: [Int])]) -> [(url: URL, tickets: [Int])] {
+        var order: [URL] = []
+        var owners: [URL: [Int]] = [:]
+        var seen: Set<URL> = []
+        for delivery in deliveries {
+            if seen.insert(delivery.url).inserted { order.append(delivery.url) }
+            for ticket in delivery.tickets where !(owners[delivery.url]?.contains(ticket) ?? false) {
+                owners[delivery.url, default: []].append(ticket)
+            }
+        }
+        return order.map { ($0, owners[$0] ?? []) }
+    }
+}
+
 /// Which books an import brought in, and for which call — the ticket the book's file came in on (`ImportQueue`).
 ///
 /// One array in the store served every call at once, so two `add` calls running together could hand each other's book

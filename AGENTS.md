@@ -620,7 +620,8 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   file was part of it, and `add` answers only with its own, once — the store used to keep them in one array for every call,
   so two adds at once could hand each other's relinked book back or lose their own in the resets. A file two calls gave is
   also one import in the batch, owned by both: imported twice the second lands on the duplicate guard, and the reader gets
-  an error alert for a book that arrived fine.
+  an error alert for a book that arrived fine. The same holds after a folder is expanded (`ImportFold`, same file): picking a
+  folder and a file inside it is one url twice, folded back to one file owned by both calls.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.

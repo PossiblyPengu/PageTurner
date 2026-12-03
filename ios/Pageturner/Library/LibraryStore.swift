@@ -734,28 +734,31 @@ final class LibraryStore: ObservableObject {
                              owners: [URL: [Int]] = [:], inherited: [Int] = []) async {
         var audio: [(url: URL, tickets: [Int])] = []
         // a url at a time, so the files a folder expands to keep the ticket that picked the folder
+        var deliveries: [(url: URL, tickets: [Int])] = []
         for url in urls {
             let tickets = owners[url] ?? inherited
-            for file in expanded([url]) {
-                let ext = file.pathExtension.lowercased()
-                if Book.audioExtensions.contains(ext) {
-                    audio.append((file, tickets))
-                } else if ext == "zip" || ext == "fbz", !inArchive {
-                    do { try await importArchive(file, tickets: tickets, failures: &failures) } catch {
-                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
-                    }
-                } else if let format = TextBook.format(forExtension: ext) {
-                    do { try await importTextBook(file, format: format, tickets: tickets) } catch {
-                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
-                    }
-                } else if ext == "rtf" {
-                    do { try await importRTF(file, tickets: tickets) } catch {
-                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
-                    }
-                } else {
-                    do { try await importFile(file, tickets: tickets) } catch {
-                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
-                    }
+            for file in expanded([url]) { deliveries.append((file, tickets)) }
+        }
+        // a folder picked together with a file inside it is one file, not two (`ImportFold`)
+        for (file, tickets) in ImportFold.fold(deliveries) {
+            let ext = file.pathExtension.lowercased()
+            if Book.audioExtensions.contains(ext) {
+                audio.append((file, tickets))
+            } else if ext == "zip" || ext == "fbz", !inArchive {
+                do { try await importArchive(file, tickets: tickets, failures: &failures) } catch {
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                }
+            } else if let format = TextBook.format(forExtension: ext) {
+                do { try await importTextBook(file, format: format, tickets: tickets) } catch {
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                }
+            } else if ext == "rtf" {
+                do { try await importRTF(file, tickets: tickets) } catch {
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                }
+            } else {
+                do { try await importFile(file, tickets: tickets) } catch {
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             }
         }

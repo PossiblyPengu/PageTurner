@@ -144,6 +144,33 @@ func runImportQueueChecks() {
           "\(imports) imports for \(deliveries) deliveries; \(mismatch)")
     check("and each is every call's in that batch that gave it", ownersMatch, "\(imports) imports")
 
+    section("What a picked folder expands to")
+
+    let inside = URL(fileURLWithPath: "/tmp/Inbox/a.epub")
+    let other = URL(fileURLWithPath: "/tmp/Inbox/b.epub")
+
+    // the picker hands over the folder and a file inside it, and the folder expands to that file
+    let folderFirst = ImportFold.fold([(inside, [1]), (other, [1]), (inside, [2])])
+    check("a file inside a picked folder that was picked itself is one file, owned by both calls",
+          folderFirst.map(\.url) == [inside, other] && folderFirst[0].tickets == [1, 2]
+              && folderFirst[1].tickets == [1], "\(folderFirst)")
+    check("and keeps the place it first came in, not the place it was picked",
+          ImportFold.fold([(inside, [2]), (inside, [1])]).map(\.url) == [inside])
+    check("the file picked first keeps the tickets in the order the calls came",
+          ImportFold.fold([(inside, [2]), (inside, [1])])[0].tickets == [2, 1])
+
+    // a file no call brought (a folder handed to `importFiles` directly) must not repeat on every delivery
+    let nobody = ImportFold.fold([(inside, []), (other, []), (inside, [])])
+    check("a file with no call behind it is still one entry",
+          nobody.map(\.url) == [inside, other] && nobody[0].tickets == [], "\(nobody)")
+
+    let sameAction = ImportFold.fold([(inside, [3]), (inside, [3])])
+    check("the same call's file twice is one entry with its ticket once",
+          sameAction.map(\.url) == [inside] && sameAction[0].tickets == [3], "\(sameAction)")
+
+    check("files that differ are left as they came",
+          ImportFold.fold([(other, [1]), (inside, [2])]).map(\.url) == [other, inside])
+
     section("What an import call brought")
 
     let one = UUID()
