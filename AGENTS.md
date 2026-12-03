@@ -615,7 +615,10 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   carries a ticket (`Library/ImportQueue.swift`, Linux-checked): the batch that takes a call's files answers the ticket, so a
   call whose wait a later one took over (a watched folder closing its scope, a Drive temp file being deleted) is never let
   go before its files are copied, and never left waiting for a batch that is not coming. Matching waiting calls on their URL
-  was the old way, and a re-delivered or folder-expanded file could miss it for good.
+  was the old way, and a re-delivered or folder-expanded file could miss it for good. The same ticket says which books a
+  call brought (`ImportLedger`, in the same file): a book made from a file, a zip or an audio group goes to every call whose
+  file was part of it, and `add` answers only with its own, once — the store used to keep them in one array for every call,
+  so two adds at once could hand each other's relinked book back or lose their own in the resets.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.

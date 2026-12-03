@@ -627,21 +627,19 @@ final class LibraryStore: ObservableObject {
     /// Calls waiting for the batch that took their files: one continuation a ticket, let go when that batch is done.
     private var importWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
 
-    /// Books an import gave their file back to (`register`), for `add` to count with the new ones.
-    private var reconnected: [UUID] = []
+    /// The books each import call brought, by its ticket (`ImportLedger`) — a call reports only its own.
+    private var ledger = ImportLedger()
 
     /// `importFiles` for files the reader chose (the picker, "Open in"), answering with the books that came in — new
-    /// ones, and ones kept without their file that have it again.
+    /// ones, and ones kept without their file that have it again. The books are the ones this call's files brought
+    /// (`ImportLedger`), so two adds at once answer with their own.
     func add(_ urls: [URL]) async -> [UUID] {
-        let before = Set(books.map(\.id))
-        reconnected = []
-        await importFiles(urls)
-        let back = reconnected.filter { id in books.contains { $0.id == id } }
-        reconnected = []
-        return books.filter { !before.contains($0.id) }.map(\.id) + back
+        let ticket = await importFiles(urls)
+        return ledger.take(ticket).filter { id in books.contains { $0.id == id } }
     }
 
-    func importFiles(_ urls: [URL]) async {
+    @discardableResult
+    func importFiles(_ urls: [URL]) async -> Int {
         let ticket = queue.enqueue(urls)
         importing = true
         debounce?.cancel()
@@ -652,16 +650,16 @@ final class LibraryStore: ObservableObject {
             // a later call took over the wait, and its batch takes these files too. Callers act on the return — a
             // watched folder's access is closed and its files marked seen, a downloaded temp file is deleted — so
             // this waits for that batch instead of returning before a single file is copied.
-            guard !urls.isEmpty else { return }
+            guard !urls.isEmpty else { return ticket }
             // Nothing held and no batch running: that batch has been taken and answered already, so this call goes
             // now. Otherwise its ticket is the batch's to answer, whether it is still held or already drained — the
             // ticket moved into the batch with the files, so waiting on it waits for the right end either way. This
             // used to match on the URL instead, which a folder-expanded or re-delivered file could miss for good.
-            guard queue.isHolding || activeBatches > 0 else { return }
+            guard queue.isHolding || activeBatches > 0 else { return ticket }
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
                 importWaiters[ticket] = done
             }
-            return
+            return ticket
         }
 
         let previous = running
@@ -681,7 +679,7 @@ final class LibraryStore: ObservableObject {
             }
             guard !batch.isEmpty else { return }
             var failures: [String] = []
-            await importBatch(batch.urls, failures: &failures, inArchive: false)
+            await importBatch(batch.urls, failures: &failures, inArchive: false, owners: batch.owners)
             // files delivered to Documents/Inbox (AirDrop, Mail, "Open in") are copies the app made its own of. They
             // go whether or not they imported: nothing ever tries one again (it is shared again from where it came),
             // and keeping every copy of a batch with one failure in it — a book already in the library — kept them
@@ -701,6 +699,7 @@ final class LibraryStore: ObservableObject {
         }
         running = work
         await work.value
+        return ticket
     }
 
     /// A picked folder means its contents — folders and all. Files inside it
@@ -729,38 +728,51 @@ final class LibraryStore: ObservableObject {
         return out
     }
 
-    private func importBatch(_ urls: [URL], failures: inout [String], inArchive: Bool) async {
-        var audio: [URL] = []
-        for url in expanded(urls) {
-            let ext = url.pathExtension.lowercased()
-            if Book.audioExtensions.contains(ext) {
-                audio.append(url)
-            } else if ext == "zip" || ext == "fbz", !inArchive {
-                do { try await importArchive(url, failures: &failures) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
-            } else if let format = TextBook.format(forExtension: ext) {
-                do { try await importTextBook(url, format: format) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
-            } else if ext == "rtf" {
-                do { try await importRTF(url) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
-            } else {
-                do { try await importFile(url) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+    /// `owners` says which call brought each file (`ImportQueue.Batch.owners`); a file unpacked from a zip inherits the
+    /// tickets of the archive it came out of (`inherited`), as does everything inside a folder whose picking call owns it.
+    private func importBatch(_ urls: [URL], failures: inout [String], inArchive: Bool,
+                             owners: [URL: [Int]] = [:], inherited: [Int] = []) async {
+        var audio: [(url: URL, tickets: [Int])] = []
+        // a url at a time, so the files a folder expands to keep the ticket that picked the folder
+        for url in urls {
+            let tickets = owners[url] ?? inherited
+            for file in expanded([url]) {
+                let ext = file.pathExtension.lowercased()
+                if Book.audioExtensions.contains(ext) {
+                    audio.append((file, tickets))
+                } else if ext == "zip" || ext == "fbz", !inArchive {
+                    do { try await importArchive(file, tickets: tickets, failures: &failures) } catch {
+                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                    }
+                } else if let format = TextBook.format(forExtension: ext) {
+                    do { try await importTextBook(file, format: format, tickets: tickets) } catch {
+                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                    }
+                } else if ext == "rtf" {
+                    do { try await importRTF(file, tickets: tickets) } catch {
+                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                    }
+                } else {
+                    do { try await importFile(file, tickets: tickets) } catch {
+                        failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                    }
                 }
             }
         }
         // group by what the files are, not just where they landed: an album
         // tag wins, disc folders merge, a second book's different stem splits
         var items: [AudioGrouping.Item] = []
-        for url in audio {
-            items.append(.init(url: url, album: audio.count > 1 ? await albumTag(url) : ""))
+        for part in audio {
+            items.append(.init(url: part.url, album: audio.count > 1 ? await albumTag(part.url) : ""))
         }
+        let byURL = Dictionary(audio.map { ($0.url, $0.tickets) }, uniquingKeysWith: { $0 + $1 })
         for group in AudioGrouping.groups(of: items) {
-            do { try await importAudiobook(group.map(\.url)) } catch {
+            // the book is every call's whose file is part of the group — a folder picked whole is one call's
+            var tickets: [Int] = []
+            for item in group {
+                for ticket in byURL[item.url] ?? [] where !tickets.contains(ticket) { tickets.append(ticket) }
+            }
+            do { try await importAudiobook(group.map(\.url), tickets: tickets) } catch {
                 failures.append("\(group.count) audio files: \(error.localizedDescription)")
             }
         }
@@ -778,7 +790,7 @@ final class LibraryStore: ObservableObject {
     /// A zip of books — a folder of audiobook parts, a pile of EPUBs — unpacked
     /// and imported. Folders inside it stay folders, so each audiobook
     /// directory becomes one book — and sibling "CD n" folders merge into one.
-    private func importArchive(_ source: URL, failures: inout [String]) async throws {
+    private func importArchive(_ source: URL, tickets: [Int], failures: inout [String]) async throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -804,12 +816,12 @@ final class LibraryStore: ObservableObject {
             if (try? await archive.extract(entry, to: out)) != nil { extracted.append(out) }
         }
         guard !extracted.isEmpty else { throw ImportError.nothingToImport }
-        await importBatch(extracted, failures: &failures, inArchive: true)
+        await importBatch(extracted, failures: &failures, inArchive: true, inherited: tickets)
     }
 
     /// Plain text, Markdown or HTML: rebuilt as an EPUB (chapters found, text
     /// un-wrapped) so it reads like any other book, then imported as one.
-    private func importTextBook(_ source: URL, format: TextBook.Format) async throws {
+    private func importTextBook(_ source: URL, format: TextBook.Format, tickets: [Int]) async throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -820,11 +832,11 @@ final class LibraryStore: ObservableObject {
             TextBook.convert(data, format: format, fallbackTitle: fallback)
         }.value
         guard let converted else { throw ImportError.emptyText }
-        try await save(converted)
+        try await save(converted, tickets: tickets)
     }
 
     /// RTF: read by iOS into HTML, then made an EPUB like any HTML book.
-    private func importRTF(_ source: URL) async throws {
+    private func importRTF(_ source: URL, tickets: [Int]) async throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -834,7 +846,7 @@ final class LibraryStore: ObservableObject {
             return TextBook.convert(Data(html.utf8), format: .html, fallbackTitle: fallback)
         }.value
         guard let converted else { throw ImportError.emptyText }
-        try await save(converted)
+        try await save(converted, tickets: tickets)
     }
 
     /// The text version made of a PDF, if there is one.
@@ -905,15 +917,16 @@ final class LibraryStore: ObservableObject {
         return made
     }
 
-    /// A converted book written into the Books folder and put on the shelf.
-    private func save(_ converted: TextBook.Converted) async throws {
+    /// A converted book written into the Books folder and put on the shelf. `tickets`: the import calls whose files
+    /// brought it.
+    private func save(_ converted: TextBook.Converted, tickets: [Int]) async throws {
         let id = UUID()
         let fileName = "\(id.uuidString).epub"
         try converted.epub.write(to: booksDir.appendingPathComponent(fileName), options: .atomic)
-        try await register(id: id, fileName: fileName, fallbackTitle: converted.title)
+        try await register(id: id, fileName: fileName, fallbackTitle: converted.title, tickets: tickets)
     }
 
-    private func importAudiobook(_ sources: [URL]) async throws {
+    private func importAudiobook(_ sources: [URL], tickets: [Int]) async throws {
         // full paths, not basenames: sibling "CD 1"/"CD 2" parts can share a
         // name, and only their folders keep them apart and in order
         let sorted = sources.sorted {
@@ -987,9 +1000,10 @@ final class LibraryStore: ObservableObject {
         }
         books.insert(book, at: 0)
         save()
+        ledger.record(id, for: tickets)
     }
 
-    private func importFile(_ source: URL) async throws {
+    private func importFile(_ source: URL, tickets: [Int]) async throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -1000,12 +1014,15 @@ final class LibraryStore: ObservableObject {
         try await Task.detached(priority: .userInitiated) {
             try FileManager.default.copyItem(at: source, to: destination)
         }.value
-        try await register(id: id, fileName: fileName, fallbackTitle: source.deletingPathExtension().lastPathComponent)
+        try await register(id: id, fileName: fileName, fallbackTitle: source.deletingPathExtension().lastPathComponent,
+                           tickets: tickets)
     }
 
     /// Open a copied file with Readium for its title, author and cover, and put
     /// it on the shelf. A file Readium can't open is removed again.
-    private func register(id: UUID, fileName: String, fallbackTitle: String) async throws {
+    /// `tickets`: the calls whose files brought this book, for `add` to answer each with its own (`ImportLedger`) —
+    /// none for a book the app makes for itself (a PDF's text version).
+    private func register(id: UUID, fileName: String, fallbackTitle: String, tickets: [Int] = []) async throws {
         let dest = booksDir.appendingPathComponent(fileName)
         var book = Book(
             id: id,
@@ -1041,7 +1058,7 @@ final class LibraryStore: ObservableObject {
             }
             missing.remove(kept.id)
             if kept.fileRemoved { mutate(kept.id) { $0.fileRemoved = false } }
-            reconnected.append(kept.id)
+            ledger.record(kept.id, for: tickets)
             Log.event("library", "file of “\(kept.title)” given back by an import")
             return
         }
@@ -1058,6 +1075,7 @@ final class LibraryStore: ObservableObject {
         }
         books.insert(book, at: 0)
         save()
+        ledger.record(book.id, for: tickets)
     }
 
     /// What Readium finds in a book file: its title, author, blurb, year, ISBN and series go onto `book`, and its cover
