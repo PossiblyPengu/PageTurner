@@ -860,7 +860,7 @@ final class LibraryStore: ObservableObject {
             TextBook.convert(data, format: format, fallbackTitle: fallback)
         }.value
         guard let converted else { throw ImportError.emptyText }
-        try await save(converted, tickets: tickets)
+        return try await save(converted, tickets: tickets)
     }
 
     /// RTF: read by iOS into HTML, then made an EPUB like any HTML book.
@@ -875,7 +875,7 @@ final class LibraryStore: ObservableObject {
             return TextBook.convert(Data(html.utf8), format: .html, fallbackTitle: fallback)
         }.value
         guard let converted else { throw ImportError.emptyText }
-        try await save(converted, tickets: tickets)
+        return try await save(converted, tickets: tickets)
     }
 
     /// The text version made of a PDF, if there is one.
