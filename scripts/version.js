@@ -9,6 +9,7 @@
  *   docs/sw.js           CACHE_NAME + RUNTIME_CACHE suffix
  *   docs/index.html      the Settings → Version row
  *   ios/project.yml      MARKETING_VERSION / CURRENT_PROJECT_VERSION
+ *   ios/Pageturner.xcodeproj/project.pbxproj   the same pair, for the project Run and Xcode open
  *
  * Usage:
  *   node scripts/version.js              sync the targets from package.json
@@ -66,6 +67,14 @@ export const BUILD = ${build};
       { re: /(CURRENT_PROJECT_VERSION: ")([^"]*)(")/, val: ({ build }) => build },
     ],
   },
+  {
+    // the committed Xcode project (Debug and Release both carry the pair — `g` writes every one)
+    file: "ios/Pageturner.xcodeproj/project.pbxproj",
+    rules: [
+      { re: /(MARKETING_VERSION = )([^;]*)(;)/g, val: ({ version }) => version },
+      { re: /(CURRENT_PROJECT_VERSION = )([^;]*)(;)/g, val: ({ build }) => build },
+    ],
+  },
 ];
 
 const pkgPath = "package.json";
@@ -96,14 +105,21 @@ const applyRules = (file, rules, text) => {
   const mismatches = [];
   let out = text;
   for (const { re, val } of rules) {
-    const m = out.match(re);
-    if (!m) {
+    // Use a fresh global matcher so every occurrence is checked, while ordinary
+    // rules keep their existing first-match behavior.
+    const matches = re.global
+      ? [...out.matchAll(new RegExp(re.source, re.flags))]
+      : [out.match(re)];
+    const foundMatches = matches.filter(Boolean);
+    if (!foundMatches.length) {
       mismatches.push({ file, want: String(val(source)), found: null });
       continue;
     }
     const want = String(val(source));
-    if (m[2] !== want) mismatches.push({ file, want, found: m[2] });
-    out = out.replace(re, (_, a, __, c) => a + want + c);
+    for (const match of foundMatches) {
+      if (match[2] !== want) mismatches.push({ file, want, found: match[2] });
+    }
+    out = out.replace(new RegExp(re.source, re.flags), (_, a, __, c) => a + want + c);
   }
   return { text: out, mismatches };
 };

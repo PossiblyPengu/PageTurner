@@ -59,8 +59,8 @@ probe() {
 }
 
 if [[ $SET != voices ]]; then
-# first launch: an empty library
-shot 01-empty 6
+# first launch: an empty library (ordinary local Debug launches seed one for testing)
+shot 01-empty 6 -PTDebugEmpty 1
 
 # seeded library (the first launch with -PTDebugSeed fills it; later launches reuse it)
 shot 02-library 26 -PTDebugSeed 1 -PTDebugScreen library

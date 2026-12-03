@@ -20,3 +20,16 @@ struct PlaybackProgress {
         finishedAt = nil
     }
 }
+
+/// A playhead as the player writes it — "4:07", "1:02:33". A wild number (a NaN from an item that hasn't
+/// loaded, a mark restored from a hand-edited file, a scrubber a hair below zero) reads as "0:00" instead of
+/// trapping the way `Int(_:)` on a NaN, an infinity or anything past `Int.max` does; these labels are drawn
+/// every second, on every player screen.
+enum PlaybackClock {
+    static func text(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let s = Int(min(seconds.rounded(.down), 359_999_999))
+        let h = s / 3600, m = (s % 3600) / 60, r = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
+    }
+}

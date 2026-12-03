@@ -1122,29 +1122,32 @@ private struct ReadAloudBar: View {
     let onStop: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) {
-                transportControls
-                rateButton
-                barButton("person.wave.2", label: "Voice and highlighting", action: onVoice)
-                sleepMenu
-                barButton("xmark", label: "Stop reading aloud", action: onStop)
-            }
-            HStack(spacing: 2) {
-                transportControls
-                rateButton
-                Menu {
-                    Button("Voice and Highlighting", systemImage: "person.wave.2", action: onVoice)
-                    Divider()
-                    sleepChoices
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(minWidth: 40, minHeight: 44)
-                        .contentShape(Rectangle())
+        VStack(spacing: 0) {
+            bookProgress
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    transportControls
+                    rateButton
+                    barButton("person.wave.2", label: "Voice and highlighting", action: onVoice)
+                    sleepMenu
+                    barButton("xmark", label: "Stop reading aloud", action: onStop)
                 }
-                .accessibilityLabel("More read-aloud controls")
-                .simultaneousGesture(TapGesture().onEnded { _ in onInteraction() })
-                barButton("xmark", label: "Stop reading aloud", action: onStop)
+                HStack(spacing: 2) {
+                    transportControls
+                    rateButton
+                    Menu {
+                        Button("Voice and Highlighting", systemImage: "person.wave.2", action: onVoice)
+                        Divider()
+                        sleepChoices
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .frame(minWidth: 40, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("More read-aloud controls")
+                    .simultaneousGesture(TapGesture().onEnded { _ in onInteraction() })
+                    barButton("xmark", label: "Stop reading aloud", action: onStop)
+                }
             }
         }
         .foregroundStyle(.primary)
@@ -1152,6 +1155,39 @@ private struct ReadAloudBar: View {
         .ptGlassCapsule()
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
+    }
+
+    /// The whole book, which the footer's scrubber used to show before the voice took its place: how far through
+    /// it the reading has got, and — once the voice has played enough to judge — how much of it is left.
+    private var bookProgress: some View {
+        VStack(spacing: 3) {
+            GeometryReader { proxy in
+                let filled = NarrationProgress.fraction(readAloud.progression)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.12))
+                    Capsule()
+                        .fill(Color.ptAccent)
+                        .frame(width: filled > 0 ? max(proxy.size.width * filled, 3) : 0)
+                }
+            }
+            .frame(height: 3)
+            HStack(spacing: 6) {
+                Text(NarrationProgress.percent(readAloud.progression))
+                Spacer(minLength: 8)
+                if let left = readAloud.estimatedRemaining, left >= 60 {
+                    Text(ReadingPace.label(minutesLeft: left / 60))
+                }
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        .padding(.top, 7)
+        .padding(.bottom, 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Through the book")
+        .accessibilityValue(NarrationProgress.line(progression: readAloud.progression,
+                                                    secondsLeft: readAloud.estimatedRemaining))
     }
 
     private var transportControls: some View {

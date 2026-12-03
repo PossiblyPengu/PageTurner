@@ -1,4 +1,5 @@
-# XcodeGen spec — the Xcode project is generated from this, not committed.
+# XcodeGen spec — `ios/Pageturner.xcodeproj` is generated from this (and is committed, so Run and Xcode
+# have a project; the committed one uses synchronized folders). CI regenerates it before every build.
 #   brew install xcodegen && xcodegen generate
 # CI (.github/workflows/ios.yml) does the same and builds an unsigned IPA.
 name: Pageturner
@@ -194,3 +195,9 @@ schemes:
     build:
       targets:
         Pageturner: all
+    run:
+      commandLineArguments:
+        "-PTDebugSeed": true
+        "1": true
+        "-PTDebugScreen": true
+        "library": true

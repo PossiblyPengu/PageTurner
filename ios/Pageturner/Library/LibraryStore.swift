@@ -60,6 +60,16 @@ enum StoredDate {
     }
 }
 
+/// Numbers out of a file. The catalogue is normally written by the app, but a corrupt write, a hand-edited
+/// library.json or a foreign backup can hold a NaN, an infinity, or a number past the end — and `Int(_:)` on
+/// one of those is a crash, while the player and the progress rings can do nothing with them either.
+enum StoredNumber {
+    static func read(_ raw: Double?, in range: ClosedRange<Double>) -> Double? {
+        guard let raw, raw.isFinite, range.contains(raw) else { return nil }
+        return raw
+    }
+}
+
 /// A place marked in an audiobook.
 struct AudioClip: Identifiable, Codable, Hashable {
     var id = UUID()
@@ -291,8 +301,10 @@ extension Book {
         addedAt = date(.addedAt) ?? Date()
         lastOpenedAt = date(.lastOpenedAt)
         locatorJSON = try c.decodeIfPresent(String.self, forKey: .locatorJSON)
-        audioPosition = try c.decodeIfPresent(TimeInterval.self, forKey: .audioPosition)
-        progression = try c.decodeIfPresent(Double.self, forKey: .progression)
+        audioPosition = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .audioPosition), in: 0 ... 1_000_000_000)
+        // a place a hair past the end is the end (a rounding at the last page must not read as unread)
+        progression = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .progression), in: 0 ... 1.001)
+            .map { min($0, 1) }
         bookmarks = try c.decodeIfPresent([Bookmark].self, forKey: .bookmarks) ?? []
         highlights = try c.decodeIfPresent([Highlight].self, forKey: .highlights) ?? []
         fileNames = try c.decodeIfPresent([String].self, forKey: .fileNames) ?? [fileName]
@@ -300,7 +312,7 @@ extension Book {
         bookmasterId = try c.decodeIfPresent(String.self, forKey: .bookmasterId)
         bmStatus = try c.decodeIfPresent(String.self, forKey: .bmStatus)
         bmRating = try c.decodeIfPresent(Int.self, forKey: .bmRating)
-        bmRemotePercent = try c.decodeIfPresent(Double.self, forKey: .bmRemotePercent)
+        bmRemotePercent = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .bmRemotePercent), in: 0 ... 100)
         bmUpNext = try c.decodeIfPresent(Bool.self, forKey: .bmUpNext)
         bookDescription = try c.decodeIfPresent(String.self, forKey: .bookDescription)
         year = try c.decodeIfPresent(String.self, forKey: .year)
@@ -310,8 +322,8 @@ extension Book {
         collections = try c.decodeIfPresent([String].self, forKey: .collections) ?? []
         resumeDismissedAt = date(.resumeDismissedAt)
         series = try c.decodeIfPresent(String.self, forKey: .series)
-        seriesIndex = try c.decodeIfPresent(Double.self, forKey: .seriesIndex)
-        audioRate = try c.decodeIfPresent(Double.self, forKey: .audioRate)
+        seriesIndex = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .seriesIndex), in: 0 ... 10_000)
+        audioRate = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .audioRate), in: 0.1 ... 16)
         audioClips = (try? c.decodeIfPresent([AudioClip].self, forKey: .audioClips)) ?? []
         words = (try? c.decodeIfPresent([SavedWord].self, forKey: .words)) ?? []
         drive = try? c.decodeIfPresent(GoogleDrive.Source.self, forKey: .drive)
@@ -1641,7 +1653,8 @@ final class LibraryStore: ObservableObject {
     }
 
     /// Books that are the same title by the same author in the same kind (text or audio) — a copy imported
-    /// twice. The one to keep comes first: the furthest along, then the most marked up.
+    /// twice. The one to keep comes first: a copy that can still be opened, then the furthest along, then the
+    /// most marked up (`DuplicateRule`, checked, because merging deletes the others' files).
     func duplicateGroups() -> [[Book]] {
         var groups: [String: [Book]] = [:]
         // a PDF's text version shares its title and author on purpose: it is not a second copy (merging the two
@@ -1654,11 +1667,7 @@ final class LibraryStore: ObservableObject {
         return groups.values
             .filter { $0.count > 1 }
             .map { group in
-                group.sorted {
-                    if ($0.progression ?? 0) != ($1.progression ?? 0) { return ($0.progression ?? 0) > ($1.progression ?? 0) }
-                    let a = $0.highlights.count + $0.bookmarks.count, b = $1.highlights.count + $1.bookmarks.count
-                    return a != b ? a > b : $0.addedAt < $1.addedAt
-                }
+                group.sorted { DuplicateRule.keepFirst($0, $1, fileless: hasNoFile) }
             }
             .sorted { $0[0].sortTitle.localizedStandardCompare($1[0].sortTitle) == .orderedAscending }
     }

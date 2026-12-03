@@ -19,6 +19,9 @@ enum StoryAI {
 
     enum Failure: Error, Equatable {
         case unavailable
+        case appleIntelligenceNotEnabled
+        case deviceNotEligible
+        case modelNotReady
         /// More text than the model can take in one request.
         case tooLong
         /// The model would not answer about this text.
@@ -40,6 +43,19 @@ enum StoryAI {
             } catch Failure.declined where key != nil {
                 Log.event("story", "Apple's model declined; the server is asked")
                 appleDeclined = true
+            } catch Failure.tooLong {
+                // StoryRecap retries this with smaller pieces; a server fallback would hide that signal.
+                throw Failure.tooLong
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let failure as Failure {
+                guard key != nil else { throw failure }
+                Log.event("story", "Apple's model failed; the server is asked: \(failure)")
+            } catch {
+                guard key != nil else {
+                    throw Failure.other("Apple Intelligence couldn’t complete this request. Try again later, or link BookMaster and turn on Summarize What Apple Won’t in Settings → Reading.")
+                }
+                Log.error("story", "Apple's model failed; the server is asked: \(error.localizedDescription)")
             }
         }
         guard let key else { throw Failure.unavailable }
@@ -62,6 +78,7 @@ enum StoryAI {
         if #available(iOS 26.0, *) {
             // the permissive mode, made for transforming text the reader brought (a summary), refuses least
             let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+            if let failure = availabilityFailure(model.availability) { throw failure }
             let session = LanguageModelSession(model: model, instructions: instructions)
             let options = GenerationOptions(temperature: temperature, maximumResponseTokens: length)
             do {
@@ -80,13 +97,34 @@ enum StoryAI {
                 switch error {
                 case .exceededContextWindowSize: throw Failure.tooLong
                 case .guardrailViolation, .refusal: throw Failure.declined
-                default: throw Failure.other(error.localizedDescription)
+                default:
+                    Log.error("story", "Foundation Models generation failed (availability: \(model.availability)): \(error.localizedDescription)")
+                    throw Failure.other("Apple Intelligence couldn’t complete this request. Try again later, or link BookMaster and turn on Summarize What Apple Won’t in Settings → Reading.")
                 }
             }
         }
         #endif
         throw Failure.unavailable
     }
+
+    #if canImport(FoundationModels)
+    @available(iOS 26.0, *)
+    private static func availabilityFailure(_ availability: SystemLanguageModel.Availability) -> Failure? {
+        switch availability {
+        case .available:
+            return nil
+        case .unavailable(let reason):
+            switch reason {
+            case .appleIntelligenceNotEnabled: return .appleIntelligenceNotEnabled
+            case .deviceNotEligible: return .deviceNotEligible
+            case .modelNotReady: return .modelNotReady
+            @unknown default: return .unavailable
+            }
+        @unknown default:
+            return .unavailable
+        }
+    }
+    #endif
 
     /// A refusal can come written ("I can't help with that") instead of thrown: it is one all the same, never kept.
     private static func answer(_ text: String) throws -> String {
@@ -398,7 +436,14 @@ final class StoryTeller: ObservableObject {
 
     static func describe(_ error: Error) -> String {
         switch error as? StoryAI.Failure {
-        case .unavailable: return "Apple Intelligence isn’t on. Link BookMaster and turn on Summarize What Apple Won’t (Settings → Reading) to have the server write it."
+        case .unavailable:
+            return "Apple Intelligence isn’t available here. Link BookMaster and turn on Summarize What Apple Won’t (Settings → Reading) to use the server."
+        case .appleIntelligenceNotEnabled:
+            return "Turn on Apple Intelligence in Settings, or link BookMaster and turn on Summarize What Apple Won’t (Settings → Reading)."
+        case .deviceNotEligible:
+            return "This device can’t use Apple Intelligence. Link BookMaster and turn on Summarize What Apple Won’t (Settings → Reading) to use the server."
+        case .modelNotReady:
+            return "Apple Intelligence is still getting ready. Try again later, or link BookMaster and turn on Summarize What Apple Won’t (Settings → Reading)."
         case .tooLong: return "That was more than the model can read at once."
         case .declined: return "The model wouldn’t answer about this part of the book."
         case .other(let message): return message

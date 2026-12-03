@@ -20,7 +20,7 @@ sessions, quotes and presence; suggestions and comments (including sealed notes)
 stats; shelf matching; recovery from a dead shelf pin; and the offline queue —
 BookMaster is stopped mid-run, three pushes are parked in order, BookMaster comes
 back, and they arrive in order with the newest position winning. A second block
-(no servers needed, ~200 checks) covers dates, old library files, authors and title
+(no servers needed, ~1,340 checks) covers dates, old library files, authors and title
 matching, and the logic above.
 
 ## Run it

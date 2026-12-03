@@ -66,10 +66,14 @@ Every green build on `main` publishes the nightly source (the **Publish iOS buil
 
 ### Build
 
-There is no Xcode project in the repo; it is generated from `ios/project.yml`:
+`ios/Pageturner.xcodeproj` is in the repo — open it, or build it with `xcodebuild -scheme Pageturner`.
+It uses Xcode 16's synchronized folders, so a Swift file added under `ios/Pageturner/` joins the target
+with no project file change. `ios/project.yml` is the XcodeGen spec the same project is generated from
+(CI regenerates it before every build; `brew install xcodegen && cd ios && xcodegen` if you would rather
+rebuild it from there):
 
 ```bash
-brew install xcodegen && cd ios && xcodegen   # then open Pageturner.xcodeproj
+cd ios && xcodegen   # optional: regenerates Pageturner.xcodeproj from project.yml
 ```
 
 On a Mac without signing set up, the CI workflow (`.github/workflows/ios.yml`) is the reference build.

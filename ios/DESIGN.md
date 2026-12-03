@@ -38,8 +38,9 @@ The suite is one family: BookMaster's palette and type, drawn natively. `Design/
   and settings rows are San Francisco. The web apps do the same with Fraunces (`PageHeader`, a book's page).
 - **A cover is a bound book** (`BookCoverView`): 6 pt corners, a hinge along the spine and a sheen over the paper, a hairline so a
   white page still reads, a tight shadow and a soft one. A book with no art gets a **jacket**: one of twelve book-cloth colours
-  picked from the title (the web's `BookCover` picks the same way — djb2 over the UTF-8 bytes, 64-bit, mod 12 — so a book is one
-  colour in both), a ruled frame, the title in serif and the author in small capitals, lettering sized to the cover.
+  picked from its title and author (the web's `generatedCover` picks the same way — FNV-1a over the UTF-16 code units, mod 12 —
+  so a book is one colour in both; `BookJacket` holds it and `ios/Checks` pins both sides), a ruled frame, the title in serif and
+  the author in small capitals, lettering sized to the cover.
 - **Colour comes from the book.** Book Info's backdrop, Now Playing's, and the Continue card's wash take the cover's average
   colour, or the jacket's when there is none (`BookCoverView.tint`). The player shows the jacket, not a headphones tile.
 - **Earthy hues** for tags and Settings icons: `ptDenim`, `ptPlum`, `ptSage`, `ptBrick` (the web's ramps), the terracotta for

@@ -2,9 +2,8 @@
 /node_modules
 /.dev.vars
 
-# iOS — the Xcode project and build products are generated (xcodegen / CI),
-# not committed
-/ios/Pageturner.xcodeproj/
+# iOS — build products are generated. The Xcode project itself is committed (Run, Xcode and the app's
+# build tool all need one); `xcodegen` regenerates it from ios/project.yml, which CI still does.
 /ios/build/
 /ios/.build/
 /ios/xcodebuild.log

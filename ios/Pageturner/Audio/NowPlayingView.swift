@@ -72,7 +72,7 @@ struct NowPlayingView: View {
         // keyed to the image instance so a mid-listen jacket swap re-tints
         .task(id: player.coverImage.map { ObjectIdentifier($0) }) {
             if let color = player.coverImage?.averageColor { tint = Color(color) }
-            else { tint = BookCoverView.colour(for: player.bookTitle) }
+            else { tint = BookCoverView.colour(for: player.bookTitle, author: player.bookAuthor) }
         }
         .onChange(of: voiceBoost) { _, _ in player.refreshVoiceTap() }
         .onChange(of: trimSilence) { _, _ in player.refreshVoiceTap() }
@@ -429,11 +429,7 @@ struct NowPlayingView: View {
     }
 
     private func format(_ seconds: TimeInterval) -> String {
-        let s = Int(seconds.rounded(.down))
-        let h = s / 3600, m = (s % 3600) / 60, r = s % 60
-        return h > 0
-            ? String(format: "%d:%02d:%02d", h, m, r)
-            : String(format: "%d:%02d", m, r)
+        PlaybackClock.text(seconds)
     }
 }
 
@@ -491,11 +487,7 @@ private struct ChapterListSheet: View {
     }
 
     private static func format(_ seconds: TimeInterval) -> String {
-        let s = Int(seconds.rounded(.down))
-        let h = s / 3600, m = (s % 3600) / 60, r = s % 60
-        return h > 0
-            ? String(format: "%d:%02d:%02d", h, m, r)
-            : String(format: "%d:%02d", m, r)
+        PlaybackClock.text(seconds)
     }
 }
 
@@ -546,9 +538,7 @@ private struct ClipRow: View {
     }
 
     private var time: String {
-        let s = Int(clip.time.rounded(.down))
-        let h = s / 3600, m = (s % 3600) / 60, r = s % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
+        PlaybackClock.text(clip.time)
     }
 
     var body: some View {
