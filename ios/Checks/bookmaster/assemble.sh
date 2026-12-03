@@ -27,6 +27,7 @@ cp "$SRC/Import/FB2Book.swift" "$OUT/FB2Book.swift"
 cp "$SRC/Import/PDFText.swift" "$OUT/PDFText.swift"
 cp "$SRC/Import/ZipWriter.swift" "$OUT/ZipWriter.swift"
 cp "$SRC/Library/BookText.swift" "$OUT/BookText.swift"
+cp "$SRC/Library/ImportQueue.swift" "$OUT/ImportQueue.swift"
 cp "$SRC/Library/BookJacket.swift" "$OUT/BookJacket.swift"
 cp "$SRC/Library/DuplicateRule.swift" "$OUT/DuplicateRule.swift"
 cp "$SRC/Reader/NarrationProgress.swift" "$OUT/NarrationProgress.swift"
@@ -129,7 +130,8 @@ import Foundation
 /// network IO the checks never run.
 enum MetadataLookup {
     @discardableResult
-    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore) async -> Bool { false }
+    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore,
+                           onlyIfMissing: Bool = false) async -> Bool { false }
 }
 /// The real logger writes Documents/Logs and needs a real home dir; checks
 /// only need its calls to compile.

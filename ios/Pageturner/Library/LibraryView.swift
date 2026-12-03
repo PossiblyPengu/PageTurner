@@ -728,7 +728,7 @@ struct LibraryView: View {
         // the jacket is fetched off the pick — the callback itself stays synchronous
         if !candidate.coverURLs.isEmpty,
            !FileManager.default.fileExists(atPath: library.coverURL(for: book).path) {
-            Task { await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library) }
+            Task { await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library, onlyIfMissing: true) }
         }
     }
 

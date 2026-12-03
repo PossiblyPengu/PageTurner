@@ -27,13 +27,17 @@ const known = new Map();
 // A rejected pair is remembered for a minute too, so one bad key being hammered is one BookMaster call, not thousands.
 const refused = new Map();
 
-// Best-effort quotas, per isolate. A Worker runs in many isolates, so these cannot guarantee a total — they stop a
-// runaway client (a loop, a scraped device key, one address trying keys) from running up the owner's Workers AI bill.
+// Quotas. A Worker runs in many isolates, so the memory windows below are each isolate's own: they stop a runaway
+// client (a loop, a scraped device key, one address trying keys) from running up the owner's Workers AI bill, but a
+// reader's real allowance is the limit times however many isolates the edge happens to be running. Where the deployment
+// binds `STORY_QUOTA` (a KV namespace) the same windows are counted there too, so the limit holds across isolates;
+// without it, or when a KV call fails, it is the memory windows alone, exactly as before.
 // A recap makes a call per chapter, so the minute is generous on purpose; the day cap is what really matters.
 const MINUTE = 60_000;
 const DAY = 24 * 60 * 60_000;
 const LIMITS = { readerMinute: 120, readerDay: 2_000, addressMinute: 240, addressDay: 4_000 };
 const MAX_IN_FLIGHT = 6;
+const TOO_MANY = { error: "Too many summaries just now. Try again in a minute." };
 const used = new Map();
 let inFlight = 0;
 
@@ -48,6 +52,25 @@ function overLimit(key, limit, window) {
   }
   times.push(now);
   used.set(key, times);
+  return false;
+}
+
+/// The same window counted where every isolate can see it: a fixed bucket per key — `floor(now / window)`, expiring a
+/// minute after its window ends — holding a count. Read it; at the limit the call is refused and not counted, else write
+/// one more. KV is eventually consistent and two isolates can read the same count at once, so this is a cap rather than
+/// an exact tally — enough to make a day's limit a day's worth for the account instead of a day's worth per isolate.
+/// Not bound, or a KV that fails, answers false: the memory windows stand alone, so a quota can never be an error.
+async function overSharedLimit(env, key, limit, window) {
+  const store = env.STORY_QUOTA;
+  if (!store || typeof store.get !== "function" || typeof store.put !== "function") return false;
+  const kvKey = `${key}:${Math.floor(Date.now() / window)}`;
+  try {
+    const count = Number(await store.get(kvKey)) || 0;
+    if (count >= limit) return true;
+    await store.put(kvKey, String(count + 1), { expirationTtl: Math.ceil(window / 1000) + 60 });
+  } catch {
+    return false;
+  }
   return false;
 }
 
@@ -86,13 +109,16 @@ export const onRequestPost = async ({ request, env }) => {
     return json(401, { error: "Link BookMaster to use this" });
   // counted before BookMaster is asked, so a flood is stopped here rather than at the bridge
   const address = request.headers.get("cf-connecting-ip") || "unknown";
-  if (
-    overLimit(`r:${user}:m`, LIMITS.readerMinute, MINUTE) ||
-    overLimit(`r:${user}:d`, LIMITS.readerDay, DAY) ||
-    overLimit(`a:${address}:m`, LIMITS.addressMinute, MINUTE) ||
-    overLimit(`a:${address}:d`, LIMITS.addressDay, DAY)
-  )
-    return json(429, { error: "Too many summaries just now. Try again in a minute." });
+  const windows = [
+    [`r:${user}:m`, LIMITS.readerMinute, MINUTE],
+    [`r:${user}:d`, LIMITS.readerDay, DAY],
+    [`a:${address}:m`, LIMITS.addressMinute, MINUTE],
+    [`a:${address}:d`, LIMITS.addressDay, DAY],
+  ];
+  // this isolate's windows first (the same order and short-circuit as ever), then the shared ones where they exist
+  if (windows.some(([key, limit, window]) => overLimit(key, limit, window))) return json(429, TOO_MANY);
+  if ((await Promise.all(windows.map(([key, limit, window]) => overSharedLimit(env, key, limit, window)))).includes(true))
+    return json(429, TOO_MANY);
   if (inFlight >= MAX_IN_FLIGHT) return json(429, { error: "Busy — try again in a moment." });
   try {
     if (!(await readerOk(env, user, key))) return json(401, { error: "Link BookMaster to use this" });

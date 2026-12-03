@@ -309,6 +309,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   are. The edit rides the offline queue as a diff (`kind: "edit-book"`, merged with another parked for the same row); a row that is gone
   (404) is dropped, a struggling server waits. The description and the series have no place on BookMaster's page, so they stay here. A
   jacket the reader picks is sent again (`BookMaster.coverChosen`): covers are otherwise sent once per book, and a changed one never arrived.
+  A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
+  there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
+  made before it started, let a fetched cover land on one the reader picked while it ran.
 - Linking: `BookMasterLinkSheet` (a `WKWebView` on the shared default data store, so the sign-in it ends with is also the one BookMaster's tabs use) opens
   bookmaster.pages.dev/link/pageturner?from=https://pageturner.pages.dev; BookMaster signs the user in and
   sends the browser to `pageturner.pages.dev/?bm-link=<code>`, which the sheet's navigation delegate cancels,
@@ -468,7 +471,11 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   each request it still refuses (novels have sex and violence: Maeve Fly lost dozens of chapters), or every request where
   Apple Intelligence is off, goes to the server (`Reader/StoryServer.swift` → `functions/api/story.js`, an open model on
   Cloudflare Workers AI through the `AI` binding in `wrangler.toml`, model in `DEFAULT_MODEL` or the `STORY_MODEL`
-  variable; vitest in `tests/story-function.test.js`). The server is asked only when Settings → Reading's "Summarize What
+  variable; vitest in `tests/story-function.test.js`). Its quotas — 120 and 2,000 a window/day per reader, 240 and 4,000 per
+  address (`functions/api/story.js`) — are each isolate's own unless a KV namespace is bound as `STORY_QUOTA` (the block in
+  `wrangler.toml`): then the same windows are counted where every isolate can see them, so the day's limit is the account's and
+  not a multiple of however many isolates the edge runs; unbound, or a KV that fails, it is exactly the memory windows as before.
+  The server is asked only when Settings → Reading's "Summarize What
   Apple Won’t" is on (default) and BookMaster is linked — the username (`x-pt-user`) and device key (`x-pt-key`) are the credential, checked against BookMaster (its `pageturner/quotes` route, through `PAGETURNER_SECRET`; a good pair is remembered an hour per isolate) before the model is asked; otherwise the sheets
   say what was left out and why (`StoryServerSection.note`). `StoryAI.isAvailable` is either one, and neither sheet is offered
   without it. Only text up to the reader's place goes in, to either (`ReaderModel.textSoFar`: reading-order
@@ -604,7 +611,11 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   Edit Details and the shelves over itself and comes back to them. Leaving a book goes back to the tab it was opened from
   (`AppRouter.openedFrom`). Books the reader adds (the picker, "Open in") are shown: the library's filters go off and "Added …" with
   Open says what came in (`AppRouter.justAdded`). An error says what was being done (`LibraryStore.report(_:title:)`), not "Import
-  problem" for everything.
+  problem" for everything. The import holds its files for 800 ms so a multi-part delivery lands as one, and every call
+  carries a ticket (`Library/ImportQueue.swift`, Linux-checked): the batch that takes a call's files answers the ticket, so a
+  call whose wait a later one took over (a watched folder closing its scope, a Drive temp file being deleted) is never let
+  go before its files are copied, and never left waiting for a batch that is not coming. Matching waiting calls on their URL
+  was the old way, and a re-delivered or folder-expanded file could miss it for good.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.

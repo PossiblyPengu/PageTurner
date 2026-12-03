@@ -612,9 +612,6 @@ final class LibraryStore: ObservableObject {
     /// a website or a folder of notes shouldn't become hundreds of "books".
     private static let archiveExtensions = Set(["epub", "pdf", "cbz", "fb2"]).union(Book.audioExtensions)
 
-    /// "Open in" and share-sheet deliveries arrive one URL at a time, back to
-    /// back — hold the batch for a beat so a multi-part book lands as one.
-    private var pendingURLs: [URL] = []
     /// Only the wait is ever cancelled; a batch that has started always finishes,
     /// and the next one starts after it.
     private var debounce: Task<Void, Never>?
@@ -624,8 +621,11 @@ final class LibraryStore: ObservableObject {
     /// access while the folder's own scope is held.
     private var scopedRoots: [URL] = []
 
-    /// Calls whose 800 ms wait a later call took over, each let go when the batch holding its files is done.
-    private var importWaiters: [(url: URL, done: CheckedContinuation<Void, Never>)] = []
+    /// "Open in" and share-sheet deliveries arrive one URL at a time, back to back — the files held for the next batch
+    /// so a multi-part book lands as one, and a ticket per call (`ImportQueue`).
+    private var queue = ImportQueue()
+    /// Calls waiting for the batch that took their files: one continuation a ticket, let go when that batch is done.
+    private var importWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
 
     /// Books an import gave their file back to (`register`), for `add` to count with the new ones.
     private var reconnected: [UUID] = []
@@ -642,7 +642,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func importFiles(_ urls: [URL]) async {
-        pendingURLs.append(contentsOf: urls)
+        let ticket = queue.enqueue(urls)
         importing = true
         debounce?.cancel()
         let sleeper = Task<Void, Never> { _ = try? await Task.sleep(for: .milliseconds(800)) }
@@ -652,15 +652,14 @@ final class LibraryStore: ObservableObject {
             // a later call took over the wait, and its batch takes these files too. Callers act on the return — a
             // watched folder's access is closed and its files marked seen, a downloaded temp file is deleted — so
             // this waits for that batch instead of returning before a single file is copied.
-            guard let first = urls.first else { return }
+            guard !urls.isEmpty else { return }
+            // Nothing held and no batch running: that batch has been taken and answered already, so this call goes
+            // now. Otherwise its ticket is the batch's to answer, whether it is still held or already drained — the
+            // ticket moved into the batch with the files, so waiting on it waits for the right end either way. This
+            // used to match on the URL instead, which a folder-expanded or re-delivered file could miss for good.
+            guard queue.isHolding || activeBatches > 0 else { return }
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                // The later call's batch carries these files. If nothing is pending and no batch is running, that
-                // batch has already been and gone — waiting would never end, so this call goes now.
-                if pendingURLs.isEmpty, activeBatches == 0 {
-                    done.resume()
-                } else {
-                    importWaiters.append((first, done))
-                }
+                importWaiters[ticket] = done
             }
             return
         }
@@ -669,39 +668,31 @@ final class LibraryStore: ObservableObject {
         activeBatches += 1
         let work = Task {
             await previous?.value
-            let batch = pendingURLs
-            pendingURLs = []
+            let batch = queue.drain()
             defer {
                 activeBatches -= 1
-                importing = activeBatches > 0 || !pendingURLs.isEmpty
-                // An empty batch holds nobody's files: a caller waiting for one was waiting for a batch that is not
-                // coming, so it is let go here instead of waiting for good (a watched folder never closing its scope,
-                // a Drive temp file never deleted).
-                if batch.isEmpty, !importWaiters.isEmpty {
-                    let waiting = importWaiters
-                    importWaiters = []
-                    for waiter in waiting { waiter.done.resume() }
+                importing = activeBatches > 0 || queue.isHolding
+                // The calls waiting on this batch are let go now, with nothing of it left to do. A call that put its
+                // ticket down after the drain waits for the next batch instead: its files are still held, so it is
+                // not in this one.
+                for ticket in batch.tickets {
+                    importWaiters.removeValue(forKey: ticket)?.resume()
                 }
             }
             guard !batch.isEmpty else { return }
             var failures: [String] = []
-            await importBatch(batch, failures: &failures, inArchive: false)
+            await importBatch(batch.urls, failures: &failures, inArchive: false)
             // files delivered to Documents/Inbox (AirDrop, Mail, "Open in") are copies the app made its own of. They
             // go whether or not they imported: nothing ever tries one again (it is shared again from where it came),
             // and keeping every copy of a batch with one failure in it — a book already in the library — kept them
             // all, for good
             let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
             let inbox = docs.appendingPathComponent("Inbox").resolvingSymlinksInPath().path + "/"
-            for url in batch where url.resolvingSymlinksInPath().path.hasPrefix(inbox) {
+            for url in batch.urls where url.resolvingSymlinksInPath().path.hasPrefix(inbox) {
                 try? fm.removeItem(at: url)
             }
             for root in scopedRoots { root.stopAccessingSecurityScopedResource() }
             scopedRoots = []
-            // the calls whose wait this batch took over are done too
-            let taken = Set(batch)
-            let finished = importWaiters.filter { taken.contains($0.url) }
-            importWaiters.removeAll { taken.contains($0.url) }
-            for waiter in finished { waiter.done.resume() }
             if !failures.isEmpty {
                 report(failures.joined(separator: "\n"),
                        title: failures.count == 1 ? "Couldn’t Add a File" : "Couldn’t Add \(failures.count) Files")
