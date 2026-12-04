@@ -28,6 +28,26 @@ jobs:
       - name: iOS build environment
         uses: ./.github/actions/ios-env
 
+      # ios-env runs `xcodegen`, so the project here is regenerated from ios/project.yml. A difference from the
+      # committed project means a setting was added to one and not the other (see AGENTS.md). This warns
+      # rather than fails for now: `brew install xcodegen` is unpinned, so a tool bump alone can rewrite the
+      # project. Once a run with the pinned tool shows no diff, this should become `exit 1`.
+      - name: Committed Xcode project matches project.yml
+        run: |
+          cd ios
+          if git diff --quiet -- Pageturner.xcodeproj && [ -z "$(git status --porcelain -- Pageturner.xcodeproj)" ]; then
+            echo "Xcode project matches project.yml" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::ios/Pageturner.xcodeproj differs from ios/project.yml after xcodegen — run 'cd ios && xcodegen' and commit the project"
+            {
+              echo "### Xcode project drift"
+              echo '```'
+              git diff --stat -- Pageturner.xcodeproj
+              git status --porcelain -- Pageturner.xcodeproj
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       # Liquid Glass lives in the iOS 26 SDK; dump the real signatures so the
       # UI code is written against them rather than against memory.
       - name: Probe SwiftUI SDK

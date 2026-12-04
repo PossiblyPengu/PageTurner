@@ -13,3 +13,6 @@ __pycache__/
 
 # wrangler's local state (the live check's test servers write it here)
 /.wrangler/
+
+# scratch space — one-off analysers and sample books must not be committed
+/tmp/

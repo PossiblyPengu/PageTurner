@@ -137,7 +137,7 @@ iOS parity is the largest work item — likely a multi-session effort. Ordering 
 - Import-cancel path — F1
 
 **iOS testing**
-- No XCTest exists today — add a minimal `PageturnerTests` target (catalogue encode/decode, backup zip round-trip, filename metadata parse) runnable via `xcodebuild test -destination 'platform=iOS Simulator'` in `ios.yml`
+- No XCTest exists today — add a minimal `PageturnerTests` target (catalogue encode/decode, backup zip round-trip, filename metadata parse) runnable via `xcodebuild test -destination 'platform=iOS Simulator'` in `ios.yml` — **Decision (Dec 2026): not planned.** The project deliberately has no XCTest target: pure logic is covered by `ios/Checks/bookmaster` on Linux, and screens by the simulator workflow. A UI test suite would duplicate those at much higher flake cost.
 - Manual: sideload IPA → verify read-aloud failure fix, lock-screen playback, search/bookmarks/highlights
 
 **Verification gates before each web deploy**: `npm run lint` (now incl. `scripts/`), `npm test`, `npm run smoke`, `npm run version:check`, bump `sw.js` cache names (via `npm run version:bump` flow), deploy via `wrangler`, verify `pageturner.pages.dev` loads new build.
@@ -171,3 +171,16 @@ iOS parity is the largest work item — likely a multi-session effort. Ordering 
 - `smoke.mjs` line ~160 `rangeForChunk` usage — covered by existing assertions.
 - Whether `onPage` page-turn behavior is observable in the existing smoke run — add explicit assertion regardless.
 - Actual GitHub repo name for `package.json` `repository`/`homepage` fields (can't be verified locally — ask user or use `git remote get-url origin`).
+
+## Follow-up pass (Dec 2026)
+
+A second pass over the repository, after the phases above:
+
+- **Copyrighted book removed from `tmp/`.** A full commercial novel (text, images and the EPUB) had been committed under `tmp/epubcheck/` in a commit titled `commit`. It is untracked and `/tmp/` is ignored now; the commit is still in history, and purging it needs a history rewrite that has not been done.
+- **Smoke test in CI.** `npm run smoke` (headless Chrome, real import pipeline and reader) was documented as a gate but never ran in CI; it is now its own CI job. The job has not been verified on GitHub from the machine that added it.
+- **Dependabot.** Weekly npm and GitHub Actions update PRs; Readium stays on a manual upgrade path because of the documented 3.11.0 API drift.
+- **One local gate.** `npm run verify` (lint + `version:check` + tests) and an `engines` field, so the JavaScript checks CI runs are one command locally.
+- **Backup contract.** `docs/backup-format.md` and a version-1 fixture under `tests/fixtures/` pin the layout both the web app and the iOS app read (`data.v`, `data.json`, `files/`, `covers/`), with a Vitest contract test.
+- **Simulator screenshot diffing.** `ios/screens-baseline/` plus a comparer script turn the existing simulator photographs into a regression check. It is inert until baseline PNGs are added from a `simulator-screens-*` artifact; no baselines are committed yet.
+- **XcodeGen drift.** The iOS build warns (does not fail) when the committed `Pageturner.xcodeproj` differs from what `project.yml` generates, because the installed XcodeGen version is not pinned. It is a warning until a clean run shows it is stable enough to block.
+- **Project instructions split.** The detailed iOS rules moved to `ios/AGENTS.md`; the root `AGENTS.md` is an index plus the repo-wide gates, so the instructions sit next to the code they govern.
