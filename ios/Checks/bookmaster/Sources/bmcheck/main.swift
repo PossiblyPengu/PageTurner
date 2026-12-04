@@ -55,6 +55,7 @@ func runData() async {
     heldFilesChecks()
     readingLogFileChecks()
     spotlightSignatureChecks()
+    bulkStatusChecks()
 
     section("Dates (the 31-year drift)")
     func mk() -> Book { Book(id: UUID(), title: "T", author: "A", fileName: "x.epub", fileNames: ["x.epub"], addedAt: Date()) }

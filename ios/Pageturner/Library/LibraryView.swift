@@ -37,6 +37,8 @@ struct LibraryView: View {
     @State private var showCatalogs = false
     /// Removing the ticked books is being asked — over the select bar's Remove, not the middle of the screen.
     @State private var removingSelected = false
+    /// Back to Want to Read forgets a place, so the batch asks once — over the select bar's Status.
+    @State private var confirmingWantToRead = false
     /// "Later" on the backup reminder, until the view is next built.
     @State private var backupSnoozed = false
 
@@ -593,6 +595,8 @@ struct LibraryView: View {
     private var selectionBar: some View {
         HStack(spacing: 4) {
             barButton("Shelves", "books.vertical") { router.openShelves(Array(selected)) }
+            // one book's Status ▸, for the whole selection
+            statusMenu
             // books waiting in Google Drive come down one after another, in the background
             if selected.contains(where: { library.inCloud.contains($0) }) {
                 barButton("Download", "icloud.and.arrow.down") {
@@ -640,15 +644,86 @@ struct LibraryView: View {
     }
 
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-                Text(title).font(.caption2)
-            }
-            .frame(minWidth: 84, minHeight: 44)
-            .contentShape(Rectangle())
+        Button(action: action) { barLabel(title, symbol) }
+            .buttonStyle(.plain)
+    }
+
+    /// One entry of the select bar. Its width is the bar's to share: Status is a fifth entry, and four fixed widths and
+    /// a phone do not fit — so they take an equal part of the width and a long title shrinks instead of being cut off.
+    private func barLabel(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+            Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
         }
-        .buttonStyle(.plain)
+        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    /// Where the ticked books stand, as one book's hold menu puts it: BookMaster's shelf (Want to Read, Reading) and
+    /// finished here. What every ticked book already is would change nothing, so it is not offered (`BulkStatus`).
+    @ViewBuilder private var statusMenu: some View {
+        let books = selectedBooks
+        let offer = BulkStatus.offer(for: books, linked: BookMaster.shared.isLinked)
+        if !offer.isEmpty {
+            Menu {
+                if offer.wantToRead {
+                    Button { wantToReadSelected() } label: { Label("Want to Read", systemImage: "bookmark") }
+                }
+                if offer.reading {
+                    Button { moveSelected(to: .reading) } label: { Label("Reading", systemImage: "book") }
+                }
+                if offer.finished {
+                    Button { finishedSelected() } label: { Label("Finished", systemImage: "checkmark.circle") }
+                }
+            } label: {
+                barLabel("Status", "checkmark.circle")
+            }
+            .accessibilityLabel("Change status")
+            .confirmationDialog(
+                "Back to Want to Read?", isPresented: $confirmingWantToRead, titleVisibility: .visible
+            ) {
+                Button(selected.count == 1 ? "Move It to Want to Read" : "Move Them to Want to Read", role: .destructive) {
+                    moveSelected(to: .wantToRead)
+                }
+            } message: {
+                Text(selected.count == 1 ? "Your place in this book is forgotten." : "Your places in these books are forgotten.")
+            }
+        }
+    }
+
+    /// The ticked books, as they are now.
+    private var selectedBooks: [Book] { library.books.filter { selected.contains($0.id) } }
+
+    /// The batch is done: nothing is ticked and the bar goes.
+    private func endSelecting() {
+        selected = []
+        selecting = false
+    }
+
+    /// Finished, the way one book's Mark as Finished does it: the place goes to the end and BookMaster is told. The file
+    /// stays — clearing finished books is a Settings sweep, not a side effect of ticking five of them.
+    private func finishedSelected() {
+        for book in selectedBooks where (book.progression ?? 0) < BulkStatus.finishedMargin {
+            library.markFinished(book.id)
+        }
+        endSelecting()
+    }
+
+    /// A BookMaster shelf move for each ticked book — the call one book's Status menu makes.
+    private func moveSelected(to status: BMShelfStatus) {
+        for book in selectedBooks {
+            BookMaster.shared.moveToShelf(status, bookID: book.id, library: library)
+        }
+        endSelecting()
+    }
+
+    /// Want to Read restarts a book that has a place, so the batch asks once before it does.
+    private func wantToReadSelected() {
+        if BulkStatus.asksBeforeWantToRead(selectedBooks) {
+            confirmingWantToRead = true
+        } else {
+            moveSelected(to: .wantToRead)
+        }
     }
 
     /// Look each ticked book up online and fill in what it's missing. The ones

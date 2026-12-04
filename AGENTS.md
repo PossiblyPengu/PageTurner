@@ -120,7 +120,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   A new screen on `List` or `Form` writes `PTList`/`PTForm`; a new card is `ptCard()`, not a `secondarySystemGroupedBackground`.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Reading, Library,
   BookMaster). The library filters in **one** chip row (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the
-  reader's shelves); the sort menu only sorts. A book's hold menu carries six things — open, Status ▸, Shelves, Book Info, Edit Details,
+  reader's shelves); the sort menu only sorts. Ticking books puts those actions in the select bar for the whole selection — Shelves,
+  Status ▸ (Want to Read and Reading with BookMaster linked, Finished here; the rules are `BulkStatus`, Linux-checked),
+  Find Details, Download for the books still in Google Drive, and Remove… (one dialog). A book's hold menu carries six things — open, Status ▸, Shelves, Book Info, Edit Details,
   Remove… (each cover's own dialog offers what removing can mean: a Drive book can keep itself without its download) — and Book Info
   the same, with Edit and Share in its bar. **A `.toolbar` must go inside the `NavigationStack`** (on its content): Book Info's was
   put on the stack from a modifier outside it, so its Edit and Share were never drawn and a book's details could not be edited at all.
