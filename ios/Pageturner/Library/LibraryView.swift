@@ -642,25 +642,13 @@ struct LibraryView: View {
     }
 
     /// The bar itself: centred while its entries fit, which is how it has always looked, and a sideways scroll when they
-    /// don't — `ViewThatFits` picks the plain row whenever there is room for it. A scroll misses a cut-off entry for a
-    /// bare sliver of a letter, so the row is faded under the glass at its trailing edge and a chevron says there is more
-    /// that way.
+    /// don't — `ViewThatFits` picks the plain row whenever there is room for it. Scrolling, the row fades into the glass at
+    /// its trailing edge and a chevron marks the way, and both are there only while there really is more that way
+    /// (`SelectBarScroller`).
     private var selectionBar: some View {
         ViewThatFits(in: .horizontal) {
             barEntries
-            ScrollView(.horizontal) {
-                barEntries
-            }
-            .scrollIndicators(.hidden)
-            .mask(barEdgeFade)
-            .overlay(alignment: .trailing) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 6)
-                    // a signpost, not a button: the row itself is what is swiped
-                    .allowsHitTesting(false)
-            }
+            SelectBarScroller { barEntries }
         }
         // the bar is as tall as its entries, whatever the scroll view would like the height to be
         .fixedSize(horizontal: false, vertical: true)
@@ -670,17 +658,6 @@ struct LibraryView: View {
         // the floating chat button would sit on the rightmost action while this is up
         .hidesChatButton()
         .disabled(selected.isEmpty || finding != nil)
-    }
-
-    /// What the scrolling bar's content is masked with: solid, then a short fade at the trailing edge, so the entry the
-    /// glass cuts through slides away under it instead of stopping dead in half a letter. Narrow enough that only the
-    /// row's own trailing padding sits in the fade once the bar is scrolled to its end.
-    private var barEdgeFade: some View {
-        HStack(spacing: 0) {
-            Rectangle().fill(.black)
-            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 24)
-        }
     }
 
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
@@ -861,5 +838,79 @@ struct LibraryView: View {
         .ptGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .transition(.opacity)
     }
+}
+
+// MARK: - The select bar's sideways scroll
+
+/// The bar's row scrolling sideways when its entries are wider than the glass, its trailing edge faded under the glass and
+/// a chevron at the end while there is more that way. Its own view so the frames it measures on every swipe frame re-render
+/// this row and not the library behind it, and so the fade and the signpost can go the moment the last entry is in view
+/// (`SelectBarEdge.more`).
+private struct SelectBarScroller<Content: View>: View {
+    @ViewBuilder var content: Content
+    /// Where the row sits inside the glass (`minX` turns negative as it is scrolled along) and how wide the glass is.
+    @State private var row: CGRect = .zero
+    @State private var glass: CGFloat = 0
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    /// Whether the row still runs past the glass's trailing edge — the only time a fade and a signpost are honest.
+    private var more: Bool {
+        SelectBarEdge.more(contentMinX: row.minX, contentWidth: row.width, viewport: glass)
+    }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            content
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(key: BarRowFrameKey.self, value: geo.frame(in: .named(barRowSpace)))
+                    }
+                )
+        }
+        .scrollIndicators(.hidden)
+        .coordinateSpace(name: barRowSpace)
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(key: BarGlassWidthKey.self, value: geo.size.width)
+            }
+        )
+        .onPreferenceChange(BarRowFrameKey.self) { row = $0 }
+        .onPreferenceChange(BarGlassWidthKey.self) { glass = $0 }
+        .mask(fade)
+        .overlay(alignment: .trailing) {
+            if more {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing, 6)
+                    // a signpost, not a button: the row itself is what is swiped
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// What the row is masked with: solid, then a short fade at the trailing edge while there is more that way, so the
+    /// entry the glass cuts through slides away under it instead of stopping dead in half a letter.
+    private var fade: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(.black)
+            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: more ? 24 : 0)
+        }
+    }
+}
+
+/// The row's coordinate space: its frame in here is `minX` = minus how far it has been scrolled.
+private let barRowSpace = "ptSelectBarRow"
+
+private struct BarRowFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+private struct BarGlassWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
