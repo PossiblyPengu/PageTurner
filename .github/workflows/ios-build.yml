@@ -68,7 +68,7 @@ jobs:
       - name: Upload SDK probe
         if: always()
         continue-on-error: true   # a diagnostic — an artifact-service hiccup must not skip the build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sdk-probe
           path: ios/sdk-probe.txt
@@ -106,7 +106,7 @@ jobs:
       - name: Upload Readium sources
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: readium-src
           path: readium-src.tgz
@@ -134,7 +134,7 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: xcodebuild-log
           path: ios/xcodebuild.log
@@ -176,7 +176,7 @@ jobs:
           ls -lh Pageturner.ipa
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Pageturner-ipa
           path: ios/build/Build/Products/Release-iphoneos/Pageturner.ipa
