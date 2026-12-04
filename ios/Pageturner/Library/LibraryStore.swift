@@ -1049,6 +1049,44 @@ final class LibraryStore: ObservableObject {
         {
             try? jpeg.write(to: coverURL(for: book))
         }
+        // parts of a kept book (deleted to save space, or gone from the Files app) given back: they become that book's —
+        // its place, chapters and bookmarks stay — not a second copy, as a single file's do. Sizes cannot be compared
+        // (they are what went), so the key is the title, the author, how many parts, and their kind (`ImportRelink`).
+        let shape = ImportRelink.Shape(
+            title: book.title, author: book.author, parts: fileNames.count,
+            ext: (fileNames.first.map { ($0 as NSString).pathExtension } ?? "").lowercased()
+        )
+        if let kept = books.first(where: { other in
+            guard hasNoFile(other), other.drive == nil else { return false }
+            let names = other.fileNames.isEmpty ? [other.fileName] : other.fileNames
+            let keptShape = ImportRelink.Shape(
+                title: other.title, author: other.author, parts: names.count,
+                ext: (names.first.map { ($0 as NSString).pathExtension } ?? "").lowercased()
+            )
+            return ImportRelink.isSame(shape, as: keptShape)
+        }) {
+            // the parts copied just now are the book's, so nothing is moved: its own old names went with the parts
+            mutate(kept.id) { b in
+                b.fileName = fileNames[0]
+                b.fileNames = fileNames
+                b.trackTitles = book.trackTitles
+                b.fileRemoved = false
+            }
+            missing.remove(kept.id)
+            // the cover the book has stays; the parts' own only where it had none
+            let fresh = coverURL(for: book)
+            if fm.fileExists(atPath: fresh.path) {
+                if fm.fileExists(atPath: coverURL(for: kept).path) {
+                    try? fm.removeItem(at: fresh)
+                } else {
+                    try? fm.moveItem(at: fresh, to: coverURL(for: kept))
+                    coverChanged()
+                }
+            }
+            ledger.record(kept.id, for: tickets)
+            Log.event("library", "parts of “\(kept.title)” given back by an import")
+            return kept.id
+        }
         // the same audiobook again (a re-add once the import memory has let go of it) is one book, as for a single
         // file: the same title, author and parts (`ImportDuplicate`). What was copied just now goes again.
         let brought = ImportDuplicate.Tracks(

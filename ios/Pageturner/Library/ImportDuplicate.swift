@@ -27,3 +27,32 @@ enum ImportDuplicate {
         return true
     }
 }
+
+/// Whether an audiobook being imported is a book the library already has **without its files** — kept to save space, or
+/// gone from under the app — so its parts go back to that book, as a single file's do.
+///
+/// Sizes cannot be compared here: the parts that would be measured are the ones missing. What survives them going is the
+/// title, the author, how many parts there were and their kind (their extension), and that is the key — a three-part book
+/// is not relinked by a one-part import, and an `.m4b` is not by an `.mp3`. Weak enough to be worth naming: two different
+/// audiobooks by one author, same title and same part count, would be taken for one, which is why the ebook path's rule
+/// is no stronger (title, author and extension only). Pure, so `ios/Checks` runs it.
+///
+/// Deliberately not `LibraryStore.canRelink`, which is the single-file screen's question (a Drive book, or one with more
+/// than one part, has no one file to find in Files).
+enum ImportRelink {
+    /// A book as much as can be known of it while its files are gone.
+    struct Shape: Equatable {
+        let title: String
+        let author: String
+        let parts: Int
+        /// Lowercased, without the dot.
+        let ext: String
+    }
+
+    /// Whether `kept` is the book being brought in: the same title, author, part count and kind of file, and at least one
+    /// part on each side (a book with no parts at all is nobody's).
+    static func isSame(_ brought: Shape, as kept: Shape) -> Bool {
+        guard brought.parts > 0, kept.parts > 0 else { return false }
+        return brought == kept
+    }
+}
