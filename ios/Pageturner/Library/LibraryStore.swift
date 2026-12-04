@@ -1029,6 +1029,25 @@ final class LibraryStore: ObservableObject {
         {
             try? jpeg.write(to: coverURL(for: book))
         }
+        // the same audiobook again (a re-add once the import memory has let go of it) is one book, as for a single
+        // file: the same title, author and parts (`ImportDuplicate`). What was copied just now goes again.
+        let brought = ImportDuplicate.Tracks(
+            title: book.title, author: book.author,
+            sizes: fileNames.map { Self.fileSize(booksDir.appendingPathComponent($0)) }
+        )
+        if let twin = books.first(where: { other in
+            let names = other.fileNames.isEmpty ? [other.fileName] : other.fileNames
+            let shelf = ImportDuplicate.Tracks(
+                title: other.title, author: other.author,
+                sizes: names.map { Self.fileSize(booksDir.appendingPathComponent($0)) }
+            )
+            return ImportDuplicate.isSame(brought, shelf)
+        }) {
+            for name in fileNames { try? fm.removeItem(at: booksDir.appendingPathComponent(name)) }
+            try? fm.removeItem(at: coverURL(for: book))
+            Log.event("library", "“\(twin.title)” is already an audiobook — the copy just brought in was dropped")
+            throw ImportError.duplicate(twin.title)
+        }
         books.insert(book, at: 0)
         save()
         ledger.record(id, for: tickets)

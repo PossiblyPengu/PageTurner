@@ -624,7 +624,10 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   folder and a file inside it is one url twice, folded back to one file owned by both calls. Two batches need a memory:
   `ImportMemo` (same file) holds the book each file made for two minutes, so a folder picked and a file inside it picked a
   moment later is one import answered with that book, while a file that is a book already — imported longer ago, or before
-  the app was opened — is a genuine re-add and still reaches the duplicate guard's alert.
+  the app was opened — is a genuine re-add and still reaches the duplicate guard's alert. Audiobooks get the same guard
+  (`ImportDuplicate`, beside `DuplicateRule`): a re-add is the same title and author with the same parts of the same sizes
+  in order, refused and told with the same alert — while another rip, or an edition with a different number of parts, stays
+  a book of its own. Its copied parts and cover are removed again.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.
