@@ -4,6 +4,8 @@ import SwiftUI
 struct ReadingGoalCard: View {
     @ObservedObject private var log = ReadingLog.shared
     @AppStorage("daily-goal-min") private var goal = 20
+    /// The ring opens the sittings its numbers are counted from.
+    @State private var showStats = false
 
     var body: some View {
         let stats = log.stats
@@ -11,33 +13,41 @@ struct ReadingGoalCard: View {
         let target = Double(max(goal, 1))
         let reached = today >= target
         HStack(spacing: 16) {
-            ZStack {
-                Circle().stroke(Color.ptAccent.opacity(0.18), lineWidth: 9)
-                Circle()
-                    .trim(from: 0, to: min(today / target, 1))
-                    .stroke(Color.ptAccent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .ptAnimation(.smooth(duration: 0.6), value: today)
-                Image(systemName: reached ? "checkmark" : "book.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.ptAccent)
-            }
-            .frame(width: 58, height: 58)
-            .accessibilityHidden(true)
+            Button { showStats = true } label: {
+                HStack(spacing: 16) {
+                    ZStack {
+                        Circle().stroke(Color.ptAccent.opacity(0.18), lineWidth: 9)
+                        Circle()
+                            .trim(from: 0, to: min(today / target, 1))
+                            .stroke(Color.ptAccent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .ptAnimation(.smooth(duration: 0.6), value: today)
+                        Image(systemName: reached ? "checkmark" : "book.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Color.ptAccent)
+                    }
+                    .frame(width: 58, height: 58)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(reached ? "Goal reached" : "Today")
-                    .font(.caption.weight(.semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.ptAccent)
-                Text("\(ReadingStats.duration(minutes: today)) of \(goal) min")
-                    .font(.headline)
-                if stats.currentStreak > 0 {
-                    Label("\(stats.currentStreak)-day streak", systemImage: "flame.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(reached ? "Goal reached" : "Today")
+                            .font(.caption.weight(.semibold))
+                            .textCase(.uppercase)
+                            .foregroundStyle(Color.ptAccent)
+                        Text("\(ReadingStats.duration(minutes: today)) of \(goal) min")
+                            .font(.headline)
+                        if stats.currentStreak > 0 {
+                            Label("\(stats.currentStreak)-day streak", systemImage: "flame.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")")
+            .accessibilityHint("Opens your reading stats")
             Spacer(minLength: 0)
             Menu {
                 Picker("Daily goal", selection: $goal) {
@@ -52,8 +62,7 @@ struct ReadingGoalCard: View {
         }
         .padding(14)
         .ptCard(cornerRadius: 22)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")")
+        .sheet(isPresented: $showStats) { ReadingStatsSheet() }
     }
 }
 

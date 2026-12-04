@@ -389,7 +389,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   app is in front. Unverified on a device: how long iOS keeps it alive. `pageturner://open` (`BMDeepLink`) still opens the chat or a web
   page. BookMaster no longer has an ntfy or Bark channel (its tables are left, unused).
 - Siri/Shortcuts (`Intents/`) and Spotlight (`Library/SpotlightIndexer.swift`) hand requests to the shell
-  through `IntentRouter`, which holds them until the first screen exists.
+  through `IntentRouter`, which holds them until the first screen exists. What the index is keyed on is
+  `SpotlightSignature` (Linux-checked): a book's details **and its cover file**, so a jacket picked here reaches
+  Spotlight instead of waiting for its title to be edited.
 - Read-aloud voices (`Reader/` and `Neural/`): `SpeechVoices.swift` is Foundation-only (list, group, search, "best
   voice for a language", the speed scale) and checked on Linux. `SpeechText.swift` (Linux-checked) is what every
   sentence passes through before a voice: printed-line hyphens, ligatures, footnote markers, `etc.`/`e.g.`,

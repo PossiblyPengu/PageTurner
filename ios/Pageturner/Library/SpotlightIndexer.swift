@@ -46,7 +46,9 @@ final class SpotlightIndexer {
     func sync() {
         guard let library else { return }
         let books = library.books
-        let signature = books.map { "\($0.id.uuidString)|\($0.title)|\($0.author)|\($0.bookDescription ?? "")" }
+        // the jacket is in the key too: a cover the reader picked reaches Spotlight when it changes, not when a
+        // title next is edited (`SpotlightSignature`)
+        let signature = SpotlightSignature.of(books) { library.coverURL(for: $0) }
         guard signature != lastSignature else { return }
         lastSignature = signature
 
