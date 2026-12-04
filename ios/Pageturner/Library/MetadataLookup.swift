@@ -496,14 +496,23 @@ enum MetadataLookup {
     /// Download a candidate's cover into the covers folder for `book`. `urls`
     /// is the fallback chain: the first that answers with a real image wins.
     /// True only when an image was fetched and written — callers say so.
+    ///
+    /// `onlyIfMissing` is the lookup's part (fill a gap, do not choose): the cover is asked for again inside the
+    /// write, so one the reader picked while the image was downloading is not written over. The reader's own
+    /// choices pass false and replace whatever is there.
     @discardableResult
-    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore) async -> Bool {
+    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore,
+                           onlyIfMissing: Bool = false) async -> Bool {
         guard let image = await CoverFetch.firstImage(in: urls),
               let jpeg = image.jpegData(compressionQuality: 0.85)
         else { return false }
         return await MainActor.run {
+            let url = library.coverURL(for: book)
+            // asked here, in the same step as the write: the download took seconds, so an answer from before it is
+            // stale — and a cover the reader picked meanwhile has landed since
+            guard CoverWrite.mayWrite(to: url.path, onlyIfMissing: onlyIfMissing) else { return false }
             do {
-                try jpeg.write(to: library.coverURL(for: book))
+                try jpeg.write(to: url)
                 library.coverChanged()
                 return true
             } catch {
@@ -574,7 +583,7 @@ enum MetadataLookup {
             changed = true
         }
         if !FileManager.default.fileExists(atPath: library.coverURL(for: book).path), !match.coverURLs.isEmpty,
-           await applyCover(from: match.coverURLs, to: book, library: library) {
+           await applyCover(from: match.coverURLs, to: book, library: library, onlyIfMissing: true) {
             changed = true
         }
         return changed

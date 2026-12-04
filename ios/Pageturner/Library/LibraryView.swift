@@ -37,6 +37,8 @@ struct LibraryView: View {
     @State private var showCatalogs = false
     /// Removing the ticked books is being asked — over the select bar's Remove, not the middle of the screen.
     @State private var removingSelected = false
+    /// Back to Want to Read forgets a place, so the batch asks once — over the select bar's Status.
+    @State private var confirmingWantToRead = false
     /// "Later" on the backup reminder, until the view is next built.
     @State private var backupSnoozed = false
 
@@ -178,10 +180,12 @@ struct LibraryView: View {
                 .overlay { if let finding { findingCard(finding) } }
             ))
             #if DEBUG
-            // CI simulator run: start in select mode with two books ticked, or show the
-            // lookup sheet over a fixed set of matches (Debug/DebugScenario.swift)
+            // CI simulator run: start in select mode with two books ticked (`select`, or `select-end` with the bar already
+            // scrolled to its trailing edge), or show the lookup sheet over a fixed set of matches
+            // (Debug/DebugScenario.swift)
             .task {
-                if UserDefaults.standard.string(forKey: "PTDebugLibraryMode") == "select" {
+                let mode = UserDefaults.standard.string(forKey: "PTDebugLibraryMode")
+                if mode == "select" || mode == "select-end" {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                     selecting = true
                     selected = Set(library.books.prefix(2).map(\.id))
@@ -590,9 +594,14 @@ struct LibraryView: View {
 
     // MARK: Select mode
 
-    private var selectionBar: some View {
+    /// The bar's entries: Shelves, Status ▸, Download (for the books still in Google Drive), Find Details and
+    /// Remove…, every one of them 84 pt wide as the bar has always made them, so Status joining them cannot squeeze
+    /// or re-cut the four that were there.
+    private var barEntries: some View {
         HStack(spacing: 4) {
             barButton("Shelves", "books.vertical") { router.openShelves(Array(selected)) }
+            // one book's Status ▸, for the whole selection
+            statusMenu
             // books waiting in Google Drive come down one after another, in the background
             if selected.contains(where: { library.inCloud.contains($0) }) {
                 barButton("Download", "icloud.and.arrow.down") {
@@ -632,7 +641,21 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+    }
+
+    /// The bar itself: centred while its entries fit, which is how it has always looked, and a sideways scroll when they
+    /// don't — `ViewThatFits` picks the plain row whenever there is room for it. Scrolling, the row fades into the glass at
+    /// its trailing edge and a chevron marks the way, and both are there only while there really is more that way
+    /// (`SelectBarScroller`).
+    private var selectionBar: some View {
+        ViewThatFits(in: .horizontal) {
+            barEntries
+            SelectBarScroller { barEntries }
+        }
+        // the bar is as tall as its entries, whatever the scroll view would like the height to be
+        .fixedSize(horizontal: false, vertical: true)
         .ptGlassCapsule()
+        .padding(.horizontal, 8)
         .padding(.bottom, 6)
         // the floating chat button would sit on the rightmost action while this is up
         .hidesChatButton()
@@ -640,15 +663,86 @@ struct LibraryView: View {
     }
 
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-                Text(title).font(.caption2)
-            }
-            .frame(minWidth: 84, minHeight: 44)
-            .contentShape(Rectangle())
+        Button(action: action) { barLabel(title, symbol) }
+            .buttonStyle(.plain)
+    }
+
+    /// One entry of the select bar, 84 pt wide as it has always been. Status is a new entry, not a reason to re-cut the
+    /// others: a bar too wide for the phone scrolls instead.
+    private func barLabel(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+            Text(title).font(.caption2)
         }
-        .buttonStyle(.plain)
+        .frame(minWidth: 84, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    /// Where the ticked books stand, as one book's hold menu puts it: BookMaster's shelf (Want to Read, Reading) and
+    /// finished here. What every ticked book already is would change nothing, so it is not offered (`BulkStatus`).
+    @ViewBuilder private var statusMenu: some View {
+        let books = selectedBooks
+        let offer = BulkStatus.offer(for: books, linked: BookMaster.shared.isLinked)
+        if !offer.isEmpty {
+            Menu {
+                if offer.wantToRead {
+                    Button { wantToReadSelected() } label: { Label("Want to Read", systemImage: "bookmark") }
+                }
+                if offer.reading {
+                    Button { moveSelected(to: .reading) } label: { Label("Reading", systemImage: "book") }
+                }
+                if offer.finished {
+                    Button { finishedSelected() } label: { Label("Finished", systemImage: "checkmark.circle") }
+                }
+            } label: {
+                barLabel("Status", "checkmark.circle")
+            }
+            .accessibilityLabel("Change status")
+            .confirmationDialog(
+                "Back to Want to Read?", isPresented: $confirmingWantToRead, titleVisibility: .visible
+            ) {
+                Button(selected.count == 1 ? "Move It to Want to Read" : "Move Them to Want to Read", role: .destructive) {
+                    moveSelected(to: .wantToRead)
+                }
+            } message: {
+                Text(selected.count == 1 ? "Your place in this book is forgotten." : "Your places in these books are forgotten.")
+            }
+        }
+    }
+
+    /// The ticked books, as they are now.
+    private var selectedBooks: [Book] { library.books.filter { selected.contains($0.id) } }
+
+    /// The batch is done: nothing is ticked and the bar goes.
+    private func endSelecting() {
+        selected = []
+        selecting = false
+    }
+
+    /// Finished, the way one book's Mark as Finished does it: the place goes to the end and BookMaster is told. The file
+    /// stays — clearing finished books is a Settings sweep, not a side effect of ticking five of them.
+    private func finishedSelected() {
+        for book in selectedBooks where (book.progression ?? 0) < BulkStatus.finishedMargin {
+            library.markFinished(book.id)
+        }
+        endSelecting()
+    }
+
+    /// A BookMaster shelf move for each ticked book — the call one book's Status menu makes.
+    private func moveSelected(to status: BMShelfStatus) {
+        for book in selectedBooks {
+            BookMaster.shared.moveToShelf(status, bookID: book.id, library: library)
+        }
+        endSelecting()
+    }
+
+    /// Want to Read restarts a book that has a place, so the batch asks once before it does.
+    private func wantToReadSelected() {
+        if BulkStatus.asksBeforeWantToRead(selectedBooks) {
+            confirmingWantToRead = true
+        } else {
+            moveSelected(to: .wantToRead)
+        }
     }
 
     /// Look each ticked book up online and fill in what it's missing. The ones
@@ -728,7 +822,7 @@ struct LibraryView: View {
         // the jacket is fetched off the pick — the callback itself stays synchronous
         if !candidate.coverURLs.isEmpty,
            !FileManager.default.fileExists(atPath: library.coverURL(for: book).path) {
-            Task { await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library) }
+            Task { await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library, onlyIfMissing: true) }
         }
     }
 
@@ -746,5 +840,105 @@ struct LibraryView: View {
         .ptGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .transition(.opacity)
     }
+}
+
+
+// MARK: - The select bar's sideways scroll
+
+/// The bar's row scrolling sideways when its entries are wider than the glass, its trailing edge faded under the glass and
+/// a chevron at the end while there is more that way. Its own view so the frames it measures on every swipe frame re-render
+/// this row and not the library behind it, and so the fade and the signpost can go the moment the last entry is in view
+/// (`SelectBarEdge.more`).
+private struct SelectBarScroller<Content: View>: View {
+    @ViewBuilder var content: Content
+    /// Where the row sits inside the glass (`minX` turns negative as it is scrolled along) and how wide the glass is.
+    @State private var row: CGRect = .zero
+    @State private var glass: CGFloat = 0
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    /// Whether the row still runs past the glass's trailing edge — the only time a fade and a signpost are honest.
+    private var more: Bool {
+        SelectBarEdge.more(contentMinX: row.minX, contentWidth: row.width, viewport: glass)
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                content
+                    .id(barRowID)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(key: BarRowFrameKey.self, value: geo.frame(in: .named(barRowSpace)))
+                        }
+                    )
+            }
+            .scrollIndicators(.hidden)
+            .coordinateSpace(name: barRowSpace)
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(key: BarGlassWidthKey.self, value: geo.size.width)
+                }
+            )
+            .onPreferenceChange(BarRowFrameKey.self) { row = $0 }
+            .onPreferenceChange(BarGlassWidthKey.self) { glass = $0 }
+            .mask(fade)
+            .overlay(alignment: .trailing) {
+                if more {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.trailing, 6)
+                        // a signpost, not a button: the row itself is what is swiped
+                        .allowsHitTesting(false)
+                }
+            }
+            .onAppear {
+                // the simulator run's photograph of the bar at its trailing edge (`-PTDebugLibraryMode select-end`):
+                // there is nothing more that way, so neither the fade nor the chevron may be there
+                guard startsAtEnd else { return }
+                Task { @MainActor in
+                    // once the row has been laid out, so there is somewhere to scroll to
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    proxy.scrollTo(barRowID, anchor: .trailing)
+                }
+            }
+        }
+    }
+
+    /// Debug only: the row starts at its trailing edge, for the photograph of a bar with nothing more to show.
+    private var startsAtEnd: Bool {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "PTDebugLibraryMode") == "select-end"
+        #else
+        return false
+        #endif
+    }
+
+    /// What the row is masked with: solid, then a short fade at the trailing edge while there is more that way, so the
+    /// entry the glass cuts through slides away under it instead of stopping dead in half a letter.
+    private var fade: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(.black)
+            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: more ? 24 : 0)
+        }
+    }
+}
+
+/// The row's coordinate space: its frame in here is `minX` = minus how far it has been scrolled.
+private let barRowSpace = "ptSelectBarRow"
+
+/// The row's id, so the debug photograph of the bar at its trailing edge has something to scroll to.
+private let barRowID = "ptSelectBarRowContent"
+
+private struct BarRowFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+private struct BarGlassWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 

@@ -89,6 +89,32 @@ jobs:
           bash ios/scripts/simulator-shots.sh "${{ steps.sim.outputs.udid }}" \
             "$PWD/ios/build-sim/Build/Products/Debug-iphonesimulator/Pageturner.app" "$PWD/shots" "${{ matrix.set }}"
 
+      # Pinned screenshots (ios/screens-baseline/): a screen that changed fails the run instead of
+      # waiting for someone to notice it in the artifact. Skipped until at least one baseline PNG is
+      # committed, so this step cannot break a build before there is something to compare against.
+      # Only the `screens` half: the halves photograph different sets, and the baselines come from
+      # the `simulator-screens-screens` artifact, so the voices half would report them all missing.
+      - name: Compare screenshots with the pinned baselines
+        if: matrix.set == 'screens' && hashFiles('ios/screens-baseline/*.png') != ''
+        run: |
+          # the runner's bash runs with -e: turn it off around the pipeline so the
+          # comparison's own status is captured and the summary is written even on failure
+          set +e
+          node ios/scripts/compare-shots.mjs shots ios/screens-baseline \
+            --threshold 0.005 --diff-dir shots/diff 2>&1 | tee compare-shots.log
+          status=${PIPESTATUS[0]}
+          set -e
+          { echo '### Screenshot comparison'; echo; echo '```'; cat compare-shots.log; echo '```'; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Upload screenshot diffs
+        if: failure() && hashFiles('shots/diff/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diffs-${{ matrix.set }}
+          path: shots/diff
+          if-no-files-found: ignore
       - name: Upload screenshots
         if: always()
         continue-on-error: true

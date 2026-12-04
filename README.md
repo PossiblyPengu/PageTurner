@@ -120,7 +120,13 @@ Open the deployed site in **Safari** → Share → **Add to Home Screen**.
 
 ## Native iOS app
 
-See **The iOS app** above. The web app stays deployed until the IPA has been tried on a device.
+See **The iOS app** above.
+
+The native app is the product now. The web app in `docs/` is still deployed and
+supported with bug fixes, but it is in maintenance: new features land in the iOS
+app. The Cloudflare Pages Functions under `functions/` — the BookMaster bridge
+and `/api/story` — are not legacy; they serve the iOS app and stay deployed with
+it.
 
 ## Usage
 
@@ -136,11 +142,22 @@ npx serve docs
 npm install          # install dev dependencies
 npm test             # run unit tests (vitest)
 npm run lint         # run ESLint
+npm run verify       # lint + version check + tests (the JavaScript gates CI runs)
 npm run smoke        # end-to-end headless-Chrome smoke test (imports a real EPUB into IndexedDB and opens the reader)
 npm run vendor       # rebuild docs/vendor/ from node_modules
 npm run icons        # regenerate PWA/touch icons + iOS launch images from icon.svg
 npm run version      # rewrite the version into every file that carries it
 ```
+
+CI runs `npm run lint`, `npm run version:check` and `npm test`, plus
+`npm run smoke` (headless Chrome: imports a real EPUB and opens the reader) and
+the Linux Swift checks (`ios/Checks/bookmaster/run.sh data`). `npm run verify`
+runs the JavaScript gates in one command; the Swift checks need a Swift 6
+toolchain and are not part of it.
+
+Dependabot proposes weekly npm and GitHub Actions updates. Readium upgrades stay
+manual: the 3.x API has changed between releases, and every call is checked
+against the toolkit source (see `ios/AGENTS.md`).
 
 ### Releasing
 
@@ -160,7 +177,6 @@ npm run version:bump     # build only — ships the same version to installed ap
 node scripts/version.js 2.5.0   # new version, build bumped with it
 npm run version:check    # CI fails if any of them drifted apart
 ```
-
 Bumping the build is what makes a deploy reach an already-installed PWA: the
 service worker keys its caches on that number, so a new build replaces the
 cached app shell instead of serving last week's copy.

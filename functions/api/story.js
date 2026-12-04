@@ -27,13 +27,15 @@ const known = new Map();
 // A rejected pair is remembered for a minute too, so one bad key being hammered is one BookMaster call, not thousands.
 const refused = new Map();
 
-// Best-effort quotas, per isolate. A Worker runs in many isolates, so these cannot guarantee a total — they stop a
-// runaway client (a loop, a scraped device key, one address trying keys) from running up the owner's Workers AI bill.
+// Best-effort local quotas per isolate, backed by shared KV windows when STORY_QUOTA is bound. Memory alone cannot
+// guarantee a total across a Worker’s isolates; the shared counts prevent runaway usage across them, while a missing or
+// failed KV leaves the local safeguards in place.
 // A recap makes a call per chapter, so the minute is generous on purpose; the day cap is what really matters.
 const MINUTE = 60_000;
 const DAY = 24 * 60 * 60_000;
 const LIMITS = { readerMinute: 120, readerDay: 2_000, addressMinute: 240, addressDay: 4_000 };
 const MAX_IN_FLIGHT = 6;
+const TOO_MANY = { error: "Too many summaries just now. Try again in a minute." };
 const used = new Map();
 let inFlight = 0;
 
@@ -51,6 +53,21 @@ function overLimit(key, limit, window) {
   return false;
 }
 
+/// Count the same fixed time bucket in the shared KV when available. KV is eventually consistent, so this is a cap,
+/// not an exact tally; if unbound or unavailable, the local memory limit remains the fallback.
+async function overSharedLimit(env, key, limit, window) {
+  const store = env.STORY_QUOTA;
+  if (!store || typeof store.get !== "function" || typeof store.put !== "function") return false;
+  const kvKey = `${key}:${Math.floor(Date.now() / window)}`;
+  try {
+    const count = Number(await store.get(kvKey)) || 0;
+    if (count >= limit) return true;
+    await store.put(kvKey, String(count + 1), { expirationTtl: Math.ceil(window / 1000) + 60 });
+  } catch {
+    return false;
+  }
+  return false;
+}
 // BookMaster answers any of its reader routes with 404 "Unknown reader" unless the key
 // is the one it minted for that username. A good pair is remembered for an hour.
 async function readerOk(env, user, key) {
@@ -86,13 +103,16 @@ export const onRequestPost = async ({ request, env }) => {
     return json(401, { error: "Link BookMaster to use this" });
   // counted before BookMaster is asked, so a flood is stopped here rather than at the bridge
   const address = request.headers.get("cf-connecting-ip") || "unknown";
-  if (
-    overLimit(`r:${user}:m`, LIMITS.readerMinute, MINUTE) ||
-    overLimit(`r:${user}:d`, LIMITS.readerDay, DAY) ||
-    overLimit(`a:${address}:m`, LIMITS.addressMinute, MINUTE) ||
-    overLimit(`a:${address}:d`, LIMITS.addressDay, DAY)
-  )
-    return json(429, { error: "Too many summaries just now. Try again in a minute." });
+  const windows = [
+    [`r:${user}:m`, LIMITS.readerMinute, MINUTE],
+    [`r:${user}:d`, LIMITS.readerDay, DAY],
+    [`a:${address}:m`, LIMITS.addressMinute, MINUTE],
+    [`a:${address}:d`, LIMITS.addressDay, DAY],
+  ];
+  // Preserve the per-isolate guard and enforce the same buckets across isolates when KV is configured.
+  if (windows.some(([windowKey, limit, span]) => overLimit(windowKey, limit, span))) return json(429, TOO_MANY);
+  if ((await Promise.all(windows.map(([windowKey, limit, span]) => overSharedLimit(env, windowKey, limit, span)))).includes(true))
+    return json(429, TOO_MANY);
   if (inFlight >= MAX_IN_FLIGHT) return json(429, { error: "Busy — try again in a moment." });
   try {
     if (!(await readerOk(env, user, key))) return json(401, { error: "Link BookMaster to use this" });

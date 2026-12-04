@@ -134,4 +134,86 @@ describe("/api/story", () => {
     const request = new Request("https://x/api/story", { method: "POST", headers: { "x-pt-key": KEY }, body: "{}" });
     expect((await onRequestPost({ request, env: {} })).status).toBe(503);
   });
+
+  // The windows above are the isolate's own, so a Worker's real allowance is the limit times its isolates. Where the
+  // deployment binds `STORY_QUOTA` the same windows are counted in KV too. `vi.resetModules()` and a fresh import is a
+  // second isolate: no memory windows, the same KV.
+  const fakeKV = () => {
+    const values = new Map();
+    return {
+      values,
+      get: vi.fn(async (key) => values.get(key) ?? null),
+      put: vi.fn(async (key, value) => { values.set(key, value); }),
+    };
+  };
+  const post = (module, env, { user = "shared", ip } = {}) => {
+    const run = vi.fn(async () => ({ response: "A summary." }));
+    const request = new Request("https://pageturner.pages.dev/api/story", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-pt-key": KEY,
+        "x-pt-user": user,
+        ...(ip ? { "cf-connecting-ip": ip } : {}),
+      },
+      body: JSON.stringify({ system: "", prompt: "x" }),
+    });
+    return { run, response: module.onRequestPost({ request, env: { ...env, AI: { run } } }) };
+  };
+
+  it("holds a reader's limit across isolates when STORY_QUOTA is bound", async () => {
+    vi.resetModules();
+    const shared = fakeKV();
+    const env = { ...ENV, STORY_QUOTA: shared };
+    const reader = { user: "shared-across", ip: "198.51.100.11" };
+    const first = await import("../functions/api/story.js");
+    let allowed = 0;
+    for (let i = 0; i < 130; i++) {
+      const { status } = await read(post(first, env, reader).response);
+      if (status !== 200) {
+        expect(status).toBe(429);
+        break;
+      }
+      allowed += 1;
+    }
+    expect(allowed).toBe(120);
+
+    // a second isolate: its own empty memory, the count the first one left in KV
+    vi.resetModules();
+    const second = await import("../functions/api/story.js");
+    const { run, response } = post(second, env, reader);
+    expect((await read(response)).status).toBe(429);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("without the binding each isolate has its own allowance, as before", async () => {
+    vi.resetModules();
+    const env = { ...ENV };
+    const reader = { user: "per-isolate", ip: "198.51.100.12" };
+    const first = await import("../functions/api/story.js");
+    let allowed = 0;
+    for (let i = 0; i < 130; i++) {
+      const { status } = await read(post(first, env, reader).response);
+      if (status !== 200) break;
+      allowed += 1;
+    }
+    expect(allowed).toBe(120);
+    // nothing shared to carry it: the next isolate starts again
+    vi.resetModules();
+    const second = await import("../functions/api/story.js");
+    expect((await read(post(second, env, reader).response)).status).toBe(200);
+  });
+
+  it("a KV that throws leaves the request working", async () => {
+    vi.resetModules();
+    const broken = {
+      get: vi.fn(async () => { throw new Error("kv down"); }),
+      put: vi.fn(async () => { throw new Error("kv down"); }),
+    };
+    const module = await import("../functions/api/story.js");
+    const { run, response } = post(module, { ...ENV, STORY_QUOTA: broken }, { user: "kv-fails", ip: "198.51.100.13" });
+    expect(await read(response)).toEqual({ status: 200, body: { text: "A summary." } });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(broken.get).toHaveBeenCalled();
+  });
 });

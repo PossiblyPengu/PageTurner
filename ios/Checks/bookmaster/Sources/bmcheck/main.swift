@@ -49,6 +49,14 @@ func waitForBookMaster(up: Bool, seconds: Int = 60) -> Bool {
 func runData() async {
     jacketChecks()
     storedValueChecks()
+    audioDuplicateChecks()
+    importReportChecks()
+    fileIdentityChecks()
+    heldFilesChecks()
+    readingLogFileChecks()
+    spotlightSignatureChecks()
+    bulkStatusChecks()
+    selectBarEdgeChecks()
 
     section("Dates (the 31-year drift)")
     func mk() -> Book { Book(id: UUID(), title: "T", author: "A", fileName: "x.epub", fileNames: ["x.epub"], addedAt: Date()) }
@@ -150,7 +158,10 @@ func runData() async {
     runWordStudyChecks()
     runCompanionChecks()
     await runStoryRecapChecks()
+    runRecapFileChecks()
+    runImportQueueChecks()
     runBookEndingChecks()
+    runCoverWriteChecks()
     runBMWebNavChecks()
     runCatalogueEditChecks()
     runShelfChecks()

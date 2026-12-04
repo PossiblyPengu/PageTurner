@@ -438,7 +438,12 @@ final class LibraryStore: ObservableObject {
     private let catalogueURL: URL
     private let writer = CatalogueWriter()
 
-    init() {
+    /// Whether this process has cleared what an earlier run left set aside for an Undo (`HeldFiles`).
+    private static var sweptHeldFiles = false
+
+    /// `launching`: the app's own store. A store built for a background task passes `false`, so it can never clear the
+    /// folder an Undo on screen is still holding its files in.
+    init(launching: Bool = true) {
         let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         booksDir = docs.appendingPathComponent("Books", isDirectory: true)
@@ -446,8 +451,11 @@ final class LibraryStore: ObservableObject {
         catalogueURL = support.appendingPathComponent("library.json")
         try? fm.createDirectory(at: booksDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: coversDir, withIntermediateDirectories: true)
-        // files set aside for an Undo that was never used (the app ended while it was offered) go now
-        try? fm.removeItem(at: Self.heldFolder)
+        // files set aside for an Undo that was never used (the app ended while it was offered) go now — at the app's own
+        // launch, and once per process, never from a second store a background task builds beside the live one
+        if HeldFiles.sweep(Self.heldFolder, launching: launching, firstInProcess: !Self.sweptHeldFiles) {
+            Self.sweptHeldFiles = true
+        }
         if let data = try? Data(contentsOf: catalogueURL) {
             // element-wise: one bad record must not empty the library (and the
             // next save then overwrite the catalogue with nothing)
@@ -612,9 +620,7 @@ final class LibraryStore: ObservableObject {
     /// a website or a folder of notes shouldn't become hundreds of "books".
     private static let archiveExtensions = Set(["epub", "pdf", "cbz", "fb2"]).union(Book.audioExtensions)
 
-    /// "Open in" and share-sheet deliveries arrive one URL at a time, back to
-    /// back — hold the batch for a beat so a multi-part book lands as one.
-    private var pendingURLs: [URL] = []
+
     /// Only the wait is ever cancelled; a batch that has started always finishes,
     /// and the next one starts after it.
     private var debounce: Task<Void, Never>?
@@ -624,25 +630,30 @@ final class LibraryStore: ObservableObject {
     /// access while the folder's own scope is held.
     private var scopedRoots: [URL] = []
 
-    /// Calls whose 800 ms wait a later call took over, each let go when the batch holding its files is done.
-    private var importWaiters: [(url: URL, done: CheckedContinuation<Void, Never>)] = []
+    /// "Open in" and share-sheet deliveries arrive one URL at a time, back to back — the files held for the next batch
+    /// so a multi-part book lands as one, and a ticket per call (`ImportQueue`).
+    private var queue = ImportQueue()
+    /// Calls waiting for the batch that took their files: one continuation a ticket, let go when that batch is done.
+    private var importWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
 
-    /// Books an import gave their file back to (`register`), for `add` to count with the new ones.
-    private var reconnected: [UUID] = []
+    /// The books each import call brought, by its ticket (`ImportLedger`) — a call reports only its own.
+    private var ledger = ImportLedger()
+
+    /// The books the last batches just made, by file (`ImportMemo`) — a folder and then a file inside it, a moment
+    /// apart, are one import.
+    private var memo = ImportMemo()
 
     /// `importFiles` for files the reader chose (the picker, "Open in"), answering with the books that came in — new
-    /// ones, and ones kept without their file that have it again.
+    /// ones, and ones kept without their file that have it again. The books are the ones this call's files brought
+    /// (`ImportLedger`), so two adds at once answer with their own.
     func add(_ urls: [URL]) async -> [UUID] {
-        let before = Set(books.map(\.id))
-        reconnected = []
-        await importFiles(urls)
-        let back = reconnected.filter { id in books.contains { $0.id == id } }
-        reconnected = []
-        return books.filter { !before.contains($0.id) }.map(\.id) + back
+        let ticket = await importFiles(urls)
+        return ledger.take(ticket).filter { id in books.contains { $0.id == id } }
     }
 
-    func importFiles(_ urls: [URL]) async {
-        pendingURLs.append(contentsOf: urls)
+    @discardableResult
+    func importFiles(_ urls: [URL]) async -> Int {
+        let ticket = queue.enqueue(urls)
         importing = true
         debounce?.cancel()
         let sleeper = Task<Void, Never> { _ = try? await Task.sleep(for: .milliseconds(800)) }
@@ -652,64 +663,62 @@ final class LibraryStore: ObservableObject {
             // a later call took over the wait, and its batch takes these files too. Callers act on the return — a
             // watched folder's access is closed and its files marked seen, a downloaded temp file is deleted — so
             // this waits for that batch instead of returning before a single file is copied.
-            guard let first = urls.first else { return }
+            guard !urls.isEmpty else { return ticket }
+            // Nothing held and no batch running: that batch has been taken and answered already, so this call goes
+            // now. Otherwise its ticket is the batch's to answer, whether it is still held or already drained — the
+            // ticket moved into the batch with the files, so waiting on it waits for the right end either way. This
+            // used to match on the URL instead, which a folder-expanded or re-delivered file could miss for good.
+            guard queue.isHolding || activeBatches > 0 else { return ticket }
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                // The later call's batch carries these files. If nothing is pending and no batch is running, that
-                // batch has already been and gone — waiting would never end, so this call goes now.
-                if pendingURLs.isEmpty, activeBatches == 0 {
-                    done.resume()
-                } else {
-                    importWaiters.append((first, done))
-                }
+                importWaiters[ticket] = done
             }
-            return
+            return ticket
         }
 
         let previous = running
         activeBatches += 1
         let work = Task {
             await previous?.value
-            let batch = pendingURLs
-            pendingURLs = []
+            let batch = queue.drain()
             defer {
                 activeBatches -= 1
-                importing = activeBatches > 0 || !pendingURLs.isEmpty
-                // An empty batch holds nobody's files: a caller waiting for one was waiting for a batch that is not
-                // coming, so it is let go here instead of waiting for good (a watched folder never closing its scope,
-                // a Drive temp file never deleted).
-                if batch.isEmpty, !importWaiters.isEmpty {
-                    let waiting = importWaiters
-                    importWaiters = []
-                    for waiter in waiting { waiter.done.resume() }
+                importing = activeBatches > 0 || queue.isHolding
+                // The calls waiting on this batch are let go now, with nothing of it left to do. A call that put its
+                // ticket down after the drain waits for the next batch instead: its files are still held, so it is
+                // not in this one.
+                for ticket in batch.tickets {
+                    importWaiters.removeValue(forKey: ticket)?.resume()
                 }
             }
             guard !batch.isEmpty else { return }
             var failures: [String] = []
-            await importBatch(batch, failures: &failures, inArchive: false)
+            var duplicates: [String] = []
+            await importBatch(batch.urls, failures: &failures, duplicates: &duplicates, inArchive: false,
+                              owners: batch.owners)
             // files delivered to Documents/Inbox (AirDrop, Mail, "Open in") are copies the app made its own of. They
             // go whether or not they imported: nothing ever tries one again (it is shared again from where it came),
             // and keeping every copy of a batch with one failure in it — a book already in the library — kept them
             // all, for good
             let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
             let inbox = docs.appendingPathComponent("Inbox").resolvingSymlinksInPath().path + "/"
-            for url in batch where url.resolvingSymlinksInPath().path.hasPrefix(inbox) {
+            for url in batch.urls where url.resolvingSymlinksInPath().path.hasPrefix(inbox) {
                 try? fm.removeItem(at: url)
             }
             for root in scopedRoots { root.stopAccessingSecurityScopedResource() }
             scopedRoots = []
-            // the calls whose wait this batch took over are done too
-            let taken = Set(batch)
-            let finished = importWaiters.filter { taken.contains($0.url) }
-            importWaiters.removeAll { taken.contains($0.url) }
-            for waiter in finished { waiter.done.resume() }
-            if !failures.isEmpty {
-                report(failures.joined(separator: "\n"),
-                       title: failures.count == 1 ? "Couldn’t Add a File" : "Couldn’t Add \(failures.count) Files")
+            // a book already on the shelf is said as what it is, not as a failure (`ImportReport`)
+            let summary = ImportReport(duplicates: duplicates, failures: failures)
+            if !summary.isEmpty {
+                report(summary.message, title: summary.title)
+                for duplicate in duplicates {
+                    Log.event("import", "“\(duplicate)” was already on the shelf — its copy was dropped")
+                }
                 for failure in failures { Log.error("import", failure) }
             }
         }
         running = work
         await work.value
+        return ticket
     }
 
     /// A picked folder means its contents — folders and all. Files inside it
@@ -738,38 +747,98 @@ final class LibraryStore: ObservableObject {
         return out
     }
 
-    private func importBatch(_ urls: [URL], failures: inout [String], inArchive: Bool) async {
-        var audio: [URL] = []
-        for url in expanded(urls) {
-            let ext = url.pathExtension.lowercased()
+    /// `owners` says which call brought each file (`ImportQueue.Batch.owners`); a file unpacked from a zip inherits the
+    /// tickets of the archive it came out of (`inherited`), as does everything inside a folder whose picking call owns it.
+    private func importBatch(_ urls: [URL], failures: inout [String], duplicates: inout [String], inArchive: Bool,
+                             owners: [URL: [Int]] = [:], inherited: [Int] = []) async {
+        var audio: [(url: URL, tickets: [Int])] = []
+        // a url at a time, so the files a folder expands to keep the ticket that picked the folder
+        var deliveries: [(url: URL, tickets: [Int])] = []
+        for url in urls {
+            let tickets = owners[url] ?? inherited
+            for file in expanded([url]) { deliveries.append((file, tickets)) }
+        }
+        // a folder picked together with a file inside it is one file, not two (`ImportFold`)
+        let folded = ImportFold.fold(deliveries)
+        let ticketsFor = Dictionary(folded.map { ($0.url, $0.tickets) }, uniquingKeysWith: { $0 + $1 })
+        // and a file that came in with a folder a moment ago is a book already: imported again it lands on the duplicate
+        // guard, and the reader is told a book that is on the shelf failed (`ImportMemo`)
+        // and the files are claimed as the import starts, not when it lands: a file picked again while its own copy is
+        // still being written belongs to the batch copying it (`ImportMemo`), so two batches at once import it once
+        let division = memo.divide(folded.map(\.url), at: Date())
+        for already in division.known { ledger.record(already.book, for: ticketsFor[already.url] ?? []) }
+        for file in division.fresh {
+            let tickets = ticketsFor[file] ?? []
+            let ext = file.pathExtension.lowercased()
             if Book.audioExtensions.contains(ext) {
-                audio.append(url)
+                audio.append((file, tickets))
             } else if ext == "zip" || ext == "fbz", !inArchive {
-                do { try await importArchive(url, failures: &failures) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                // a zip is not a book and has no book to remember: its claim goes as soon as it is handed on
+                memo.release(file)
+                do {
+                    try await importArchive(file, tickets: tickets, failures: &failures, duplicates: &duplicates)
+                } catch ImportError.duplicate(let title) {
+                    duplicates.append(title)
+                } catch {
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else if let format = TextBook.format(forExtension: ext) {
-                do { try await importTextBook(url, format: format) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                do {
+                    let made = try await importTextBook(file, format: format, tickets: tickets)
+                    memo.remember(file, made: made, at: Date())
+                } catch ImportError.duplicate(let title) {
+                    memo.release(file)
+                    duplicates.append(title)
+                } catch {
+                    memo.release(file)
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else if ext == "rtf" {
-                do { try await importRTF(url) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                do {
+                    let made = try await importRTF(file, tickets: tickets)
+                    memo.remember(file, made: made, at: Date())
+                } catch ImportError.duplicate(let title) {
+                    memo.release(file)
+                    duplicates.append(title)
+                } catch {
+                    memo.release(file)
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else {
-                do { try await importFile(url) } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                do {
+                    let made = try await importFile(file, tickets: tickets)
+                    memo.remember(file, made: made, at: Date())
+                } catch ImportError.duplicate(let title) {
+                    memo.release(file)
+                    duplicates.append(title)
+                } catch {
+                    memo.release(file)
+                    failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             }
         }
         // group by what the files are, not just where they landed: an album
         // tag wins, disc folders merge, a second book's different stem splits
         var items: [AudioGrouping.Item] = []
-        for url in audio {
-            items.append(.init(url: url, album: audio.count > 1 ? await albumTag(url) : ""))
+        for part in audio {
+            items.append(.init(url: part.url, album: audio.count > 1 ? await albumTag(part.url) : ""))
         }
+        let byURL = Dictionary(audio.map { ($0.url, $0.tickets) }, uniquingKeysWith: { $0 + $1 })
         for group in AudioGrouping.groups(of: items) {
-            do { try await importAudiobook(group.map(\.url)) } catch {
+            // the book is every call's whose file is part of the group — a folder picked whole is one call's
+            var tickets: [Int] = []
+            for item in group {
+                for ticket in byURL[item.url] ?? [] where !tickets.contains(ticket) { tickets.append(ticket) }
+            }
+            do {
+                let made = try await importAudiobook(group.map(\.url), tickets: tickets)
+                // the parts of a book just made: picked again alone, they are answered with it
+                for part in group { memo.remember(part.url, made: made, at: Date()) }
+            } catch ImportError.duplicate(let title) {
+                for part in group { memo.release(part.url) }
+                duplicates.append(title)
+            } catch {
+                for part in group { memo.release(part.url) }
                 failures.append("\(group.count) audio files: \(error.localizedDescription)")
             }
         }
@@ -787,7 +856,8 @@ final class LibraryStore: ObservableObject {
     /// A zip of books — a folder of audiobook parts, a pile of EPUBs — unpacked
     /// and imported. Folders inside it stay folders, so each audiobook
     /// directory becomes one book — and sibling "CD n" folders merge into one.
-    private func importArchive(_ source: URL, failures: inout [String]) async throws {
+    private func importArchive(_ source: URL, tickets: [Int], failures: inout [String],
+                               duplicates: inout [String]) async throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -813,12 +883,14 @@ final class LibraryStore: ObservableObject {
             if (try? await archive.extract(entry, to: out)) != nil { extracted.append(out) }
         }
         guard !extracted.isEmpty else { throw ImportError.nothingToImport }
-        await importBatch(extracted, failures: &failures, inArchive: true)
+        await importBatch(extracted, failures: &failures, duplicates: &duplicates, inArchive: true,
+                          inherited: tickets)
     }
 
     /// Plain text, Markdown or HTML: rebuilt as an EPUB (chapters found, text
     /// un-wrapped) so it reads like any other book, then imported as one.
-    private func importTextBook(_ source: URL, format: TextBook.Format) async throws {
+    @discardableResult
+    private func importTextBook(_ source: URL, format: TextBook.Format, tickets: [Int]) async throws -> UUID {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -829,11 +901,12 @@ final class LibraryStore: ObservableObject {
             TextBook.convert(data, format: format, fallbackTitle: fallback)
         }.value
         guard let converted else { throw ImportError.emptyText }
-        try await save(converted)
+        return try await save(converted, tickets: tickets)
     }
 
     /// RTF: read by iOS into HTML, then made an EPUB like any HTML book.
-    private func importRTF(_ source: URL) async throws {
+    @discardableResult
+    private func importRTF(_ source: URL, tickets: [Int]) async throws -> UUID {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -843,7 +916,7 @@ final class LibraryStore: ObservableObject {
             return TextBook.convert(Data(html.utf8), format: .html, fallbackTitle: fallback)
         }.value
         guard let converted else { throw ImportError.emptyText }
-        try await save(converted)
+        return try await save(converted, tickets: tickets)
     }
 
     /// The text version made of a PDF, if there is one.
@@ -914,19 +987,29 @@ final class LibraryStore: ObservableObject {
         return made
     }
 
-    /// A converted book written into the Books folder and put on the shelf.
-    private func save(_ converted: TextBook.Converted) async throws {
+    /// A converted book written into the Books folder and put on the shelf. `tickets`: the import calls whose files
+    /// brought it.
+    @discardableResult
+    private func save(_ converted: TextBook.Converted, tickets: [Int]) async throws -> UUID {
         let id = UUID()
         let fileName = "\(id.uuidString).epub"
         try converted.epub.write(to: booksDir.appendingPathComponent(fileName), options: .atomic)
-        try await register(id: id, fileName: fileName, fallbackTitle: converted.title)
+        return try await register(id: id, fileName: fileName, fallbackTitle: converted.title, tickets: tickets)
     }
 
-    private func importAudiobook(_ sources: [URL]) async throws {
+    @discardableResult
+    private func importAudiobook(_ sources: [URL], tickets: [Int]) async throws -> UUID {
         // full paths, not basenames: sibling "CD 1"/"CD 2" parts can share a
         // name, and only their folders keep them apart and in order
         let sorted = sources.sorted {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
+        }
+        // a book already on the shelf is refused here — before a part is copied, which for an audiobook is hundreds of
+        // megabytes copied to be deleted again (`shelfTwin`, `FileIdentity`)
+        if let twin = await shelfTwin(of: sorted) {
+            ledger.record(twin.id, for: tickets)
+            Log.event("library", "“\(twin.title)” is already an audiobook — nothing was copied")
+            throw ImportError.duplicate(twin.title)
         }
         let id = UUID()
         var fileNames: [String] = []
@@ -994,27 +1077,137 @@ final class LibraryStore: ObservableObject {
         {
             try? jpeg.write(to: coverURL(for: book))
         }
+        // parts of a kept book (deleted to save space, or gone from the Files app) given back: they become that book's —
+        // its place, chapters and bookmarks stay — not a second copy, as a single file's do. Sizes cannot be compared
+        // (they are what went), so the key is the title, the author, how many parts, and their kind (`ImportRelink`).
+        let shape = ImportRelink.Shape(
+            title: book.title, author: book.author, parts: fileNames.count,
+            ext: (fileNames.first.map { ($0 as NSString).pathExtension } ?? "").lowercased()
+        )
+        if let kept = books.first(where: { other in
+            guard hasNoFile(other), other.drive == nil else { return false }
+            let names = other.fileNames.isEmpty ? [other.fileName] : other.fileNames
+            let keptShape = ImportRelink.Shape(
+                title: other.title, author: other.author, parts: names.count,
+                ext: (names.first.map { ($0 as NSString).pathExtension } ?? "").lowercased()
+            )
+            return ImportRelink.isSame(shape, as: keptShape)
+        }) {
+            // the parts copied just now are the book's, so nothing is moved: its own old names went with the parts
+            mutate(kept.id) { b in
+                b.fileName = fileNames[0]
+                b.fileNames = fileNames
+                b.trackTitles = book.trackTitles
+                b.fileRemoved = false
+            }
+            missing.remove(kept.id)
+            // the cover the book has stays; the parts' own only where it had none
+            let fresh = coverURL(for: book)
+            if fm.fileExists(atPath: fresh.path) {
+                if fm.fileExists(atPath: coverURL(for: kept).path) {
+                    try? fm.removeItem(at: fresh)
+                } else {
+                    try? fm.moveItem(at: fresh, to: coverURL(for: kept))
+                    coverChanged()
+                }
+            }
+            ledger.record(kept.id, for: tickets)
+            Log.event("library", "parts of “\(kept.title)” given back by an import")
+            return kept.id
+        }
+        // the same audiobook again (a re-add once the import memory has let go of it) is one book, as for a single
+        // file: the same title, author and parts (`ImportDuplicate`). What was copied just now goes again.
+        let brought = ImportDuplicate.Tracks(
+            title: book.title, author: book.author,
+            sizes: fileNames.map { Self.fileSize(booksDir.appendingPathComponent($0)) }
+        )
+        if let twin = books.first(where: { other in
+            let names = other.fileNames.isEmpty ? [other.fileName] : other.fileNames
+            let shelf = ImportDuplicate.Tracks(
+                title: other.title, author: other.author,
+                sizes: names.map { Self.fileSize(booksDir.appendingPathComponent($0)) }
+            )
+            return ImportDuplicate.isSame(brought, shelf)
+        }) {
+            for name in fileNames { try? fm.removeItem(at: booksDir.appendingPathComponent(name)) }
+            try? fm.removeItem(at: coverURL(for: book))
+            // the call that picked it is answered with the book on the shelf, as a quick re-pick is (`ImportMemo`)
+            ledger.record(twin.id, for: tickets)
+            Log.event("library", "“\(twin.title)” is already an audiobook — the copy just brought in was dropped")
+            throw ImportError.duplicate(twin.title)
+        }
         books.insert(book, at: 0)
         save()
+        ledger.record(id, for: tickets)
+        return id
     }
 
-    private func importFile(_ source: URL) async throws {
+    @discardableResult
+    private func importFile(_ source: URL, tickets: [Int]) async throws -> UUID {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
         let id = UUID()
         let ext = source.pathExtension.lowercased()
+        // a book already on the shelf is refused before its file is copied (`shelfTwin`, `FileIdentity`)
+        if let twin = await shelfTwin(of: [source]) {
+            ledger.record(twin.id, for: tickets)
+            Log.event("library", "“\(twin.title)” is already here — nothing was copied")
+            throw ImportError.duplicate(twin.title)
+        }
         let fileName = ext.isEmpty ? id.uuidString : "\(id.uuidString).\(ext)"
         let destination = booksDir.appendingPathComponent(fileName)
         try await Task.detached(priority: .userInitiated) {
             try FileManager.default.copyItem(at: source, to: destination)
         }.value
-        try await register(id: id, fileName: fileName, fallbackTitle: source.deletingPathExtension().lastPathComponent)
+        return try await register(id: id, fileName: fileName,
+                                  fallbackTitle: source.deletingPathExtension().lastPathComponent, tickets: tickets)
+    }
+
+    /// A book on the shelf whose file (or parts) are the very bytes picked — the same size, and the same first and last
+    /// kilobytes of every part (`FileIdentity`) — or nil. Asked before anything is copied, so a re-add costs a few hundred
+    /// kilobytes of reading instead of however large the book is.
+    private func shelfTwin(of sources: [URL]) async -> Book? {
+        let picked = sources.map { Self.fileSize($0) }
+        guard !picked.isEmpty, picked.allSatisfy({ $0 != nil }) else { return nil }
+        // only books of the same shape are worth the read: same number of parts, each of the same size
+        let candidates = books.filter { other in
+            let names = other.fileNames.isEmpty ? [other.fileName] : other.fileNames
+            guard names.count == picked.count else { return false }
+            return names.map { Self.fileSize(booksDir.appendingPathComponent($0)) } == picked
+        }
+        guard !candidates.isEmpty else { return nil }
+        let mine = await fingerprints(of: sources, scoped: true)
+        guard mine.allSatisfy({ $0 != nil }) else { return nil }
+        for candidate in candidates {
+            let names = candidate.fileNames.isEmpty ? [candidate.fileName] : candidate.fileNames
+            let theirs = await fingerprints(of: names.map { booksDir.appendingPathComponent($0) }, scoped: false)
+            let same = zip(mine, theirs).allSatisfy { pair -> Bool in
+                guard let mine = pair.0, let other = pair.1 else { return false }
+                return FileIdentity.isSame(mine, other)
+            }
+            if same { return candidate }
+        }
+        return nil
+    }
+
+    /// Fingerprints read off the main actor: two reads of 64 KB a side, never the whole file.
+    private func fingerprints(of urls: [URL], scoped: Bool) async -> [FileIdentity.Fingerprint?] {
+        await Task.detached(priority: .userInitiated) {
+            urls.map { url in
+                let open = scoped && url.startAccessingSecurityScopedResource()
+                defer { if open { url.stopAccessingSecurityScopedResource() } }
+                return FileIdentity.fingerprint(of: url)
+            }
+        }.value
     }
 
     /// Open a copied file with Readium for its title, author and cover, and put
     /// it on the shelf. A file Readium can't open is removed again.
-    private func register(id: UUID, fileName: String, fallbackTitle: String) async throws {
+    /// `tickets`: the calls whose files brought this book, for `add` to answer each with its own (`ImportLedger`) —
+    /// none for a book the app makes for itself (a PDF's text version).
+    @discardableResult
+    private func register(id: UUID, fileName: String, fallbackTitle: String, tickets: [Int] = []) async throws -> UUID {
         let dest = booksDir.appendingPathComponent(fileName)
         var book = Book(
             id: id,
@@ -1050,23 +1243,27 @@ final class LibraryStore: ObservableObject {
             }
             missing.remove(kept.id)
             if kept.fileRemoved { mutate(kept.id) { $0.fileRemoved = false } }
-            reconnected.append(kept.id)
+            ledger.record(kept.id, for: tickets)
             Log.event("library", "file of “\(kept.title)” given back by an import")
-            return
+            return kept.id
         }
         // the same file twice ("Open in" twice, the watched folder plus a manual import) is one book
         if let size = Self.fileSize(dest),
-           books.contains(where: {
+           let twin = books.first(where: {
                $0.fileNames.count <= 1 && $0.title == book.title && $0.author == book.author
                    && Self.fileSize(fileURL(for: $0)) == size
            })
         {
             try? fm.removeItem(at: dest)
             try? fm.removeItem(at: coverURL(for: book))
-            throw ImportError.duplicate(book.title)
+            // the call that picked it is answered with the book on the shelf, as a quick re-pick is (`ImportMemo`)
+            ledger.record(twin.id, for: tickets)
+            throw ImportError.duplicate(twin.title)
         }
         books.insert(book, at: 0)
         save()
+        ledger.record(book.id, for: tickets)
+        return book.id
     }
 
     /// What Readium finds in a book file: its title, author, blurb, year, ISBN and series go onto `book`, and its cover

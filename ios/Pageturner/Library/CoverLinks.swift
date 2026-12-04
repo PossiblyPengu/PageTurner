@@ -62,3 +62,15 @@ enum CoverLinks {
         return d + (check == 10 ? "X" : String(check))
     }
 }
+
+/// Whether a jacket found online may be written where a cover may already be.
+///
+/// A lookup fills a gap; it does not choose. The question is asked at the moment of writing, not when the fetch
+/// started: downloading an image takes seconds, and a cover the reader picked meanwhile is theirs — the old check,
+/// made before the download, let the fetched one land on top of it.
+enum CoverWrite {
+    static func mayWrite(to path: String, onlyIfMissing: Bool,
+                         exists: (String) -> Bool = FileManager.default.fileExists(atPath:)) -> Bool {
+        onlyIfMissing ? !exists(path) : true
+    }
+}

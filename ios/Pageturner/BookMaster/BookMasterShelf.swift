@@ -261,7 +261,7 @@ extension BookMaster {
         if !covers.isEmpty {
             Task {
                 for (book, urls) in covers where !Task.isCancelled {
-                    await MetadataLookup.applyCover(from: urls, to: book, library: library)
+                    await MetadataLookup.applyCover(from: urls, to: book, library: library, onlyIfMissing: true)
                     if !FileManager.default.fileExists(atPath: library.coverURL(for: book).path) {
                         Self.noteCoverMiss(book.id)
                     }

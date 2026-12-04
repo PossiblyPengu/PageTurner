@@ -1,10 +1,16 @@
 #!/bin/sh
-# Copy the app's real BookMaster sources into the check's target, with the few
-# changes Linux needs. Run again after changing anything under ios/Pageturner/BookMaster.
+# Copy the app's real UIKit-free sources into the check's target, with the few
+# changes Linux needs. Run again after changing any source it lists.
+#
+# Every file copied here is generated, never committed: it is written into
+# `Sources/bmcheck/generated/`, which git ignores, so no copy in the repository
+# can go stale behind the app source it came from. The checks written by hand
+# live in `Sources/bmcheck/` beside it.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC="$HERE/../../Pageturner"
-OUT="$HERE/Sources/bmcheck"
+OUT="$HERE/Sources/bmcheck/generated"
+mkdir -p "$OUT"
 cp "$SRC/BookMaster/BookMasterModels.swift" "$OUT/BookMasterModels.swift"
 cp "$SRC/BookMaster/BookMasterShelf.swift" "$OUT/BookMasterShelf.swift"
 cp "$SRC/BookMaster/BookMasterLinkURL.swift" "$OUT/BookMasterLinkURL.swift"
@@ -21,8 +27,13 @@ cp "$SRC/Import/FB2Book.swift" "$OUT/FB2Book.swift"
 cp "$SRC/Import/PDFText.swift" "$OUT/PDFText.swift"
 cp "$SRC/Import/ZipWriter.swift" "$OUT/ZipWriter.swift"
 cp "$SRC/Library/BookText.swift" "$OUT/BookText.swift"
+cp "$SRC/Library/ImportQueue.swift" "$OUT/ImportQueue.swift"
 cp "$SRC/Library/BookJacket.swift" "$OUT/BookJacket.swift"
 cp "$SRC/Library/DuplicateRule.swift" "$OUT/DuplicateRule.swift"
+cp "$SRC/Library/ImportDuplicate.swift" "$OUT/ImportDuplicate.swift"
+cp "$SRC/Library/ImportReport.swift" "$OUT/ImportReport.swift"
+cp "$SRC/Library/FileIdentity.swift" "$OUT/FileIdentity.swift"
+cp "$SRC/Library/HeldFiles.swift" "$OUT/HeldFiles.swift"
 cp "$SRC/Reader/NarrationProgress.swift" "$OUT/NarrationProgress.swift"
 cp "$SRC/Library/BackupFiles.swift" "$OUT/BackupFiles.swift"
 cp "$SRC/Library/ResumeOffer.swift" "$OUT/ResumeOffer.swift"
@@ -47,6 +58,7 @@ cp "$SRC/Neural/NeuralPace.swift" "$OUT/NeuralPace.swift"
 cp "$SRC/Reader/ReadingPace.swift" "$OUT/ReadingPace.swift"
 cp "$SRC/Reader/HandsFreePace.swift" "$OUT/HandsFreePace.swift"
 cp "$SRC/Reader/StoryRecap.swift" "$OUT/StoryRecap.swift"
+cp "$SRC/Reader/RecapFile.swift" "$OUT/RecapFile.swift"
 cp "$SRC/Reader/BookEnding.swift" "$OUT/BookEnding.swift"
 cp "$SRC/Reader/PageCurl.swift" "$OUT/PageCurl.swift"
 cp "$SRC/Neural/PlayheadClock.swift" "$OUT/PlayheadClock.swift"
@@ -55,6 +67,10 @@ cp "$SRC/Neural/NeuralVoiceCatalog.swift" "$OUT/NeuralVoiceCatalog.swift"
 cp "$SRC/Neural/NeuralVoiceFormat.swift" "$OUT/NeuralVoiceFormat.swift"
 cp "$SRC/Library/HighlightExport.swift" "$OUT/HighlightExport.swift"
 cp "$SRC/Library/ReadingStats.swift" "$OUT/ReadingStats.swift"
+cp "$SRC/Library/ReadingLogFile.swift" "$OUT/ReadingLogFile.swift"
+cp "$SRC/Library/SpotlightSignature.swift" "$OUT/SpotlightSignature.swift"
+cp "$SRC/Library/BulkStatus.swift" "$OUT/BulkStatus.swift"
+cp "$SRC/Library/SelectBarEdge.swift" "$OUT/SelectBarEdge.swift"
 cp "$SRC/Notifications/NotificationPlan.swift" "$OUT/NotificationPlan.swift"
 cp "$SRC/Notifications/BMInbox.swift" "$OUT/BMInbox.swift"
 cp "$SRC/Settings/AppPrefs.swift" "$OUT/AppPrefs.swift"
@@ -122,7 +138,8 @@ import Foundation
 /// network IO the checks never run.
 enum MetadataLookup {
     @discardableResult
-    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore) async -> Bool { false }
+    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore,
+                           onlyIfMissing: Bool = false) async -> Bool { false }
 }
 /// The real logger writes Documents/Logs and needs a real home dir; checks
 /// only need its calls to compile.

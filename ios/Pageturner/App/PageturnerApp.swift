@@ -71,6 +71,13 @@ struct PageturnerApp: App {
                         else { return }
                         Task { try? await BookMaster.shared.redeem(code: code) }
                     } else {
+                        // only a file is a book. Anything else a scheme hands the app — a web link, another app's
+                        // address — used to go to the importer and come back as "Couldn't Add a File" for a book
+                        // nobody ever picked.
+                        guard url.isFileURL else {
+                            Log.event("open", "left a \(url.scheme ?? "scheme-less") address alone: only files are added")
+                            return
+                        }
                         Task {
                             let added = await library.add([url])
                             if !added.isEmpty { IntentRouter.shared.request = .added(added) }

@@ -10,6 +10,8 @@ import UIKit
 ///     -PTDebugEmpty 1           leave the first-launch library empty (CI's initial screenshot)
 ///     -PTDebugSeed 1            fill an empty library with sample books, a listen and some history
 ///     -PTDebugScreen library    which screen to put up (see `run`)
+///     -PTDebugLibraryMode select|select-end   with `library`: tick two books; `select-end` also leaves the select bar
+///                               scrolled to its trailing edge (the photograph of it with nothing more to show)
 ///     -PTDebugReaderSheet …     with `reader`: contents | settings | search | voices | readaloud | readaloudaway |
 ///                               finishbook (read to the end and turn past the last page)
 ///     -PTDebugReaderScroll 1    with `reader`: lay the book out as one scrolling page

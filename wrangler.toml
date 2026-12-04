@@ -6,3 +6,11 @@ pages_build_output_dir = "docs"
 # Workers AI for /api/story (functions/api/story.js)
 [ai]
 binding = "AI"
+
+# Optional: the per-reader and per-address quotas for /api/story, counted where every isolate can see them
+# (functions/api/story.js reads `env.STORY_QUOTA`). Without it each isolate keeps its own windows, so the real
+# allowance grows with how many isolates the edge runs. Make one with `wrangler kv namespace create STORY_QUOTA`
+# and uncomment this with the id it answers:
+# [[kv_namespaces]]
+# binding = "STORY_QUOTA"
+# id = "<namespace id>"

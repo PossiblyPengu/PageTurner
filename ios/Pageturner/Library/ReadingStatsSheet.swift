@@ -1,0 +1,160 @@
+import SwiftUI
+
+/// The sittings this phone keeps, in one place: today, the week, the streak and the books behind them. The Reading
+/// tab's goal card opens it; nothing here goes anywhere unless the reader shares it.
+struct ReadingStatsSheet: View {
+    @ObservedObject private var log = ReadingLog.shared
+    @Environment(\.dismiss) private var dismiss
+
+    private var stats: ReadingStats { log.stats }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    figures
+                    chart
+                    books
+                }
+                .padding(18)
+                .ptReadableWidth()
+            }
+            .ptSoftScrollEdges()
+            .ptPage()
+            .navigationTitle("Reading Stats")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: shareText) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share your reading stats")
+                    .disabled(stats.sessionCount == 0)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    // MARK: The numbers
+
+    private var figures: some View {
+        VStack(spacing: 0) {
+            figure("Today", ReadingStats.duration(minutes: stats.minutesToday))
+            Divider().opacity(0.5)
+            figure("This week", ReadingStats.duration(minutes: stats.minutesLast7Days))
+            Divider().opacity(0.5)
+            figure("All time", "\(ReadingStats.duration(minutes: stats.minutesTotal)) · \(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings")")
+            Divider().opacity(0.5)
+            figure("Streak", streakLine)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
+        .ptCard(cornerRadius: 18)
+    }
+
+    private var streakLine: String {
+        guard stats.currentStreak > 0 else { return "None yet" }
+        return stats.longestStreak > stats.currentStreak
+            ? "\(stats.currentStreak) days · best \(stats.longestStreak)"
+            : "\(stats.currentStreak) days"
+    }
+
+    private func figure(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).font(.subheadline).foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+        }
+        .padding(.vertical, 11)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: The fortnight
+
+    private var chart: some View {
+        let days = stats.daily
+        let peak = max(days.map(\.minutes).max() ?? 0, 1)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Last \(days.count) days")
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(Color.ptAccent)
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(days) { day in
+                    VStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(day.minutes > 0 ? Color.ptAccent : Color.ptAccent.opacity(0.14))
+                            .frame(height: max(4, 64 * day.minutes / peak))
+                        Text(day.date.formatted(.dateTime.weekday(.narrow)))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide))), \(ReadingStats.duration(minutes: day.minutes))")
+                }
+            }
+            .frame(height: 84, alignment: .bottom)
+        }
+        .padding(14)
+        .ptCard(cornerRadius: 18)
+    }
+
+    // MARK: By book
+
+    @ViewBuilder private var books: some View {
+        if !stats.perBook.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("By book").font(.ptSerif(.title3))
+                ForEach(stats.perBook.prefix(10)) { book in
+                    HStack(spacing: 10) {
+                        Image(systemName: book.audio ? "headphones" : "book.closed.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Color.ptAccent)
+                            .frame(width: 22)
+                        Text(book.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(ReadingStats.duration(minutes: book.minutes))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if stats.perBook.count > 10 {
+                    Text("and \(stats.perBook.count - 10) more")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+            .ptCard(cornerRadius: 18)
+        }
+    }
+
+    // MARK: Sharing
+
+    /// What the share sheet carries: the same numbers, as words.
+    private var shareText: String {
+        var lines = [
+            "Reading",
+            "Today \(ReadingStats.duration(minutes: stats.minutesToday))",
+            "Last 7 days \(ReadingStats.duration(minutes: stats.minutesLast7Days))",
+            "All time \(ReadingStats.duration(minutes: stats.minutesTotal)) in \(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings")",
+        ]
+        if stats.currentStreak > 0 {
+            lines.append("Streak \(stats.currentStreak) days, best \(stats.longestStreak)")
+        }
+        if !stats.perBook.isEmpty {
+            lines.append("")
+            lines.append("By book")
+            lines.append(contentsOf: stats.perBook.prefix(10).map {
+                "\($0.title) — \(ReadingStats.duration(minutes: $0.minutes))"
+            })
+        }
+        return lines.joined(separator: "\n")
+    }
+}

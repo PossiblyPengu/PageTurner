@@ -215,11 +215,12 @@ final class AutoBackup {
     }
 
     /// What the system's processing task runs. The app may have been woken without a window, so this reads the
-    /// library from disk itself (the copy is only read).
+    /// library from disk itself — `launching: false`, because this store sits in the same process as the app's own when the
+    /// app is alive in the background, and must not clear the folder an Undo there is still holding (`HeldFiles`).
     private func runInBackground() async -> Bool {
         defer { scheduleBackground() }
         guard isReady, AutoBackupPlan.isDue(last: defaults.double(forKey: lastKey), now: Date(), interval: interval) else { return true }
-        return await run(library: LibraryStore())
+        return await run(library: LibraryStore(launching: false))
     }
 
     // MARK: Sizes

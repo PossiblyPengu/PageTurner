@@ -1,5 +1,8 @@
 .build/
 .work/
+# Everything assemble.sh copies of the app's sources, made again on every run.
+Sources/bmcheck/generated/
+# Legacy output paths from the earlier assembly layout.
 Sources/bmcheck/BookMaster*.swift
 Sources/bmcheck/BookModel.swift
 Sources/bmcheck/LibraryStub.swift
