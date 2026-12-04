@@ -592,55 +592,76 @@ struct LibraryView: View {
 
     // MARK: Select mode
 
-    private var selectionBar: some View {
-        // Every entry keeps the 84 pt width the bar has always given them, so Status joining them cannot squeeze or
-        // re-cut the four that were there; on a phone that makes the bar wider than the screen and it scrolls.
-        ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-                barButton("Shelves", "books.vertical") { router.openShelves(Array(selected)) }
-                // one book's Status ▸, for the whole selection
-                statusMenu
-                // books waiting in Google Drive come down one after another, in the background
-                if selected.contains(where: { library.inCloud.contains($0) }) {
-                    barButton("Download", "icloud.and.arrow.down") {
-                        for book in library.books where selected.contains(book.id) && library.inCloud.contains(book.id) {
-                            DriveDownloads.shared.start(book, library: library)
-                        }
-                        selecting = false
-                        selected = []
+    /// The bar's entries: Shelves, Status ▸, Download (for the books still in Google Drive), Find Details and
+    /// Remove…, every one of them 84 pt wide as the bar has always made them, so Status joining them cannot squeeze
+    /// or re-cut the four that were there.
+    private var barEntries: some View {
+        HStack(spacing: 4) {
+            barButton("Shelves", "books.vertical") { router.openShelves(Array(selected)) }
+            // one book's Status ▸, for the whole selection
+            statusMenu
+            // books waiting in Google Drive come down one after another, in the background
+            if selected.contains(where: { library.inCloud.contains($0) }) {
+                barButton("Download", "icloud.and.arrow.down") {
+                    for book in library.books where selected.contains(book.id) && library.inCloud.contains(book.id) {
+                        DriveDownloads.shared.start(book, library: library)
                     }
+                    selecting = false
+                    selected = []
                 }
-                barButton("Find Details", "sparkle.magnifyingglass") { findDetails() }
-                barButton("Remove", "trash") { removingSelected = true }
-                    .confirmationDialog(
-                        selected.count == 1 ? "Remove 1 book?" : "Remove \(selected.count) books?",
-                        isPresented: $removingSelected, titleVisibility: .visible
-                    ) {
-                        // the files alone, the books kept — for those whose files are on this iPhone
-                        let withFiles = library.books.filter {
-                            selected.contains($0.id) && BookRemoval.canRemoveFile($0, inCloud: library.inCloud, missing: library.missing)
-                        }
-                        if !withFiles.isEmpty {
-                            Button(withFiles.count == 1 ? "Remove the File, Keep the Book" : "Remove \(withFiles.count) Files, Keep the Books") {
-                                router.removeFiles(withFiles, library: library)
-                                selected = []
-                                selecting = false
-                            }
-                        }
-                        Button(selected.count == 1 ? "Remove from Library" : "Remove \(selected.count) Books", role: .destructive) {
-                            router.remove(library.books.filter { selected.contains($0.id) }, library: library)
+            }
+            barButton("Find Details", "sparkle.magnifyingglass") { findDetails() }
+            barButton("Remove", "trash") { removingSelected = true }
+                .confirmationDialog(
+                    selected.count == 1 ? "Remove 1 book?" : "Remove \(selected.count) books?",
+                    isPresented: $removingSelected, titleVisibility: .visible
+                ) {
+                    // the files alone, the books kept — for those whose files are on this iPhone
+                    let withFiles = library.books.filter {
+                        selected.contains($0.id) && BookRemoval.canRemoveFile($0, inCloud: library.inCloud, missing: library.missing)
+                    }
+                    if !withFiles.isEmpty {
+                        Button(withFiles.count == 1 ? "Remove the File, Keep the Book" : "Remove \(withFiles.count) Files, Keep the Books") {
+                            router.removeFiles(withFiles, library: library)
                             selected = []
                             selecting = false
                         }
-                    } message: {
-                        Text(BookRemoval.message(library.books.filter { selected.contains($0.id) },
-                                                 inCloud: library.inCloud, missing: library.missing))
                     }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+                    Button(selected.count == 1 ? "Remove from Library" : "Remove \(selected.count) Books", role: .destructive) {
+                        router.remove(library.books.filter { selected.contains($0.id) }, library: library)
+                        selected = []
+                        selecting = false
+                    }
+                } message: {
+                    Text(BookRemoval.message(library.books.filter { selected.contains($0.id) },
+                                             inCloud: library.inCloud, missing: library.missing))
+                }
         }
-        .scrollIndicators(.hidden)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+    }
+
+    /// The bar itself: centred while its entries fit, which is how it has always looked, and a sideways scroll when they
+    /// don't — `ViewThatFits` picks the plain row whenever there is room for it. A scroll misses a cut-off entry for a
+    /// bare sliver of a letter, so the row is faded under the glass at its trailing edge and a chevron says there is more
+    /// that way.
+    private var selectionBar: some View {
+        ViewThatFits(in: .horizontal) {
+            barEntries
+            ScrollView(.horizontal) {
+                barEntries
+            }
+            .scrollIndicators(.hidden)
+            .mask(barEdgeFade)
+            .overlay(alignment: .trailing) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing, 6)
+                    // a signpost, not a button: the row itself is what is swiped
+                    .allowsHitTesting(false)
+            }
+        }
         // the bar is as tall as its entries, whatever the scroll view would like the height to be
         .fixedSize(horizontal: false, vertical: true)
         .ptGlassCapsule()
@@ -649,6 +670,17 @@ struct LibraryView: View {
         // the floating chat button would sit on the rightmost action while this is up
         .hidesChatButton()
         .disabled(selected.isEmpty || finding != nil)
+    }
+
+    /// What the scrolling bar's content is masked with: solid, then a short fade at the trailing edge, so the entry the
+    /// glass cuts through slides away under it instead of stopping dead in half a letter. Narrow enough that only the
+    /// row's own trailing padding sits in the fade once the bar is scrolled to its end.
+    private var barEdgeFade: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(.black)
+            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 24)
+        }
     }
 
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
