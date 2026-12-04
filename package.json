@@ -47,7 +47,7 @@
     "music-metadata-browser": "^2.5.11",
     "node-unrar-js": "^2.0.2",
     "onnxruntime-web": "^1.18.0",
-    "pdfjs-dist": "^6.3.289"
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
