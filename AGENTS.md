@@ -633,7 +633,12 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   screen's question. A duplicate is not a failure: `ImportReport` (same
   group of files) gives it its own alert, "Already in Your Library", with what really failed leading when a batch did both,
   and the guard records the book that is there for the call's ticket so `add` answers with it — a genuine re-add tells the
-  reader without reading as an error.
+  reader without reading as an error. That decision is made **before anything is copied** (`FileIdentity`, same file set):
+  the size and the first and last 64 KB of every part, which is what a checksum would say for a book picked again, at two
+  short reads a side instead of copying hundreds of megabytes to delete them — for one file and for an audiobook's parts
+  alike. The import memory claims a file when its import **starts** (`ImportMemo.divide`), not when it lands, so two
+  batches running at once cannot both import it; the claim is released when the import fails or the file is a book
+  already, and forgotten by itself if the app closed mid-import.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.

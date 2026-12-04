@@ -175,11 +175,14 @@ func runImportQueueChecks() {
 
     let start = Date(timeIntervalSince1970: 1_700_000_000)
     let book = UUID()
-    var memo = ImportMemo(window: 120)
+    var memo = ImportMemo(window: 120, claimWindow: 900)
+    let firstAsk = memo.divide([a, b], at: start)
     check("nothing is known to start with",
-          memo.divide([a, b], at: start).fresh == [a, b] && memo.recall(a, at: start) == nil)
+          firstAsk.fresh == [a, b] && firstAsk.known.isEmpty && firstAsk.busy.isEmpty)
+    check("a file being imported is nobody's answer yet", memo.recall(a, at: start) == nil)
 
     memo.remember(a, made: book, at: start)
+    memo.release(b)
     check("a file a batch just brought is answered with its book",
           memo.recall(a, at: start.addingTimeInterval(30)) == book)
     let afterIt = memo.divide([a, b], at: start.addingTimeInterval(31))
@@ -193,12 +196,13 @@ func runImportQueueChecks() {
           memo.divide([a], at: start.addingTimeInterval(121)).fresh == [a])
 
     // the case it is for: a folder picked, and a file inside it picked a moment later
-    var folderMemo = ImportMemo(window: 120)
+    var folderMemo = ImportMemo(window: 120, claimWindow: 900)
     let inFolder = ImportFold.fold([(inside, [1]), (other, [1])])
     check("the folder's files are all imported",
           folderMemo.divide(inFolder.map(\.url), at: start).fresh == [inside, other])
     let madeInside = UUID()
     folderMemo.remember(inside, made: madeInside, at: start.addingTimeInterval(2))
+    folderMemo.release(other)
     let again = folderMemo.divide([inside], at: start.addingTimeInterval(3))
     check("the file picked a moment later is that book, not a second import",
           again.fresh.isEmpty && again.known.map(\.book) == [madeInside], "\(again)")
@@ -208,6 +212,31 @@ func runImportQueueChecks() {
     memo.remember(a, made: latest, at: start.addingTimeInterval(140))
     check("the latest book for a file is the one answered",
           memo.recall(a, at: start.addingTimeInterval(141)) == latest)
+
+    // the claim is taken when the import starts, not when it lands: that is what keeps two batches apart
+    var claims = ImportMemo(window: 120, claimWindow: 900)
+    let claimed = claims.divide([a], at: start)
+    let whileCopying = claims.divide([a], at: start.addingTimeInterval(20))
+    check("a file being imported belongs to the batch importing it",
+          claimed.fresh == [a] && whileCopying.fresh.isEmpty && whileCopying.busy == [a]
+              && whileCopying.known.isEmpty, "\(whileCopying)")
+    let stillCopying = claims.divide([a], at: start.addingTimeInterval(600))
+    check("however long its copy takes", stillCopying.busy == [a] && stillCopying.fresh.isEmpty)
+    let forgotten = claims.divide([a], at: start.addingTimeInterval(901))
+    check("a claim that never landed is forgotten", forgotten.fresh == [a] && forgotten.busy.isEmpty)
+
+    var failed = ImportMemo()
+    _ = failed.divide([a], at: start)
+    failed.release(a)
+    check("a file whose import failed can be picked again at once",
+          failed.divide([a], at: start.addingTimeInterval(1)).fresh == [a])
+
+    var landed = ImportMemo()
+    _ = landed.divide([a], at: start)
+    landed.remember(a, made: book, at: start.addingTimeInterval(5))
+    check("a book that landed answers its file",
+          landed.divide([a], at: start.addingTimeInterval(90)).known.map(\.book) == [book])
+    check("until its window is over", landed.divide([a], at: start.addingTimeInterval(200)).fresh == [a])
 
     section("What an import call brought")
 

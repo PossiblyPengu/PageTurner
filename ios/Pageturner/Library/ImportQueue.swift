@@ -93,14 +93,32 @@ enum ImportFold {
 struct ImportMemo {
     private struct Entry: Equatable {
         let at: Date
-        let book: UUID
+        /// The book the file made — nil while the batch that claimed it is still importing it.
+        var book: UUID?
+    }
+
+    /// What a batch found when it asked about its files.
+    struct Division {
+        /// To import now: claimed for this batch, so no other batch will take them.
+        var fresh: [URL] = []
+        /// A batch a moment ago made these books from these files.
+        var known: [(url: URL, book: UUID)] = []
+        /// Another batch is importing these right now. Nothing to do, and no book to answer with yet.
+        var busy: [URL] = []
     }
 
     /// How long a book is remembered as just brought in — a moment's double pick, not a second visit to the library.
     let window: TimeInterval
+    /// How long a claim on a file lasts. Longer than `window`, because an audiobook's parts take minutes to copy, and
+    /// long enough that a cheap duplicate check is not started twice for one file; a claim that never lands (the app was
+    /// closed mid-import) is forgotten by itself.
+    let claimWindow: TimeInterval
     private var entries: [URL: Entry] = [:]
 
-    init(window: TimeInterval = 120) { self.window = window }
+    init(window: TimeInterval = 120, claimWindow: TimeInterval = 900) {
+        self.window = window
+        self.claimWindow = claimWindow
+    }
 
     /// The book this file made a moment ago, if a batch made one within the window.
     mutating func recall(_ url: URL, at now: Date) -> UUID? {
@@ -114,22 +132,38 @@ struct ImportMemo {
         entries[url] = Entry(at: now, book: book)
     }
 
-    /// The files of `urls` no batch has just made a book from (`fresh`, in the order given), and the ones that were
-    /// (`known`, with that book) — the batch imports the first and answers the rest with what is already there. Nothing
-    /// is remembered here: the caller remembers each fresh file's book once it has one.
-    mutating func divide(_ urls: [URL], at now: Date) -> (fresh: [URL], known: [(url: URL, book: UUID)]) {
-        prune(at: now)
-        var fresh: [URL] = []
-        var known: [(url: URL, book: UUID)] = []
-        for url in urls {
-            if let book = entries[url]?.book { known.append((url, book)) } else { fresh.append(url) }
-        }
-        return (fresh, known)
+    /// Let a claimed file go — its import failed, or it was refused as a book already — so a later pick is tried again.
+    mutating func release(_ url: URL) {
+        entries[url] = nil
     }
 
-    /// Entries older than the window go — a recount of what is left is all it costs, and there are never many.
+    /// Split a batch's files and **claim** the ones to import: the claim is taken when the import starts, not when it
+    /// lands, so a file picked twice while its own copy is still being written is imported once. `known` files are
+    /// answered with the book they made; `busy` ones belong to another batch that has not finished yet.
+    mutating func divide(_ urls: [URL], at now: Date) -> Division {
+        prune(at: now)
+        var division = Division()
+        for url in urls {
+            if let entry = entries[url] {
+                if let book = entry.book {
+                    division.known.append((url, book))
+                } else {
+                    division.busy.append(url)
+                }
+            } else {
+                entries[url] = Entry(at: now, book: nil)
+                division.fresh.append(url)
+            }
+        }
+        return division
+    }
+
+    /// Entries older than what they are worth go — a recount of what is left is all it costs, and there are never many.
     private mutating func prune(at now: Date) {
-        entries = entries.filter { now.timeIntervalSince($0.value.at) < window }
+        entries = entries.filter {
+            let life = $0.value.book == nil ? claimWindow : window
+            return now.timeIntervalSince($0.value.at) < life
+        }
     }
 }
 

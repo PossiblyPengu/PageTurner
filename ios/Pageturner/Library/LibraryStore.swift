@@ -754,14 +754,18 @@ final class LibraryStore: ObservableObject {
         let ticketsFor = Dictionary(folded.map { ($0.url, $0.tickets) }, uniquingKeysWith: { $0 + $1 })
         // and a file that came in with a folder a moment ago is a book already: imported again it lands on the duplicate
         // guard, and the reader is told a book that is on the shelf failed (`ImportMemo`)
-        let (fresh, known) = memo.divide(folded.map(\.url), at: Date())
-        for already in known { ledger.record(already.book, for: ticketsFor[already.url] ?? []) }
-        for file in fresh {
+        // and the files are claimed as the import starts, not when it lands: a file picked again while its own copy is
+        // still being written belongs to the batch copying it (`ImportMemo`), so two batches at once import it once
+        let division = memo.divide(folded.map(\.url), at: Date())
+        for already in division.known { ledger.record(already.book, for: ticketsFor[already.url] ?? []) }
+        for file in division.fresh {
             let tickets = ticketsFor[file] ?? []
             let ext = file.pathExtension.lowercased()
             if Book.audioExtensions.contains(ext) {
                 audio.append((file, tickets))
             } else if ext == "zip" || ext == "fbz", !inArchive {
+                // a zip is not a book and has no book to remember: its claim goes as soon as it is handed on
+                memo.release(file)
                 do {
                     try await importArchive(file, tickets: tickets, failures: &failures, duplicates: &duplicates)
                 } catch ImportError.duplicate(let title) {
@@ -774,8 +778,10 @@ final class LibraryStore: ObservableObject {
                     let made = try await importTextBook(file, format: format, tickets: tickets)
                     memo.remember(file, made: made, at: Date())
                 } catch ImportError.duplicate(let title) {
+                    memo.release(file)
                     duplicates.append(title)
                 } catch {
+                    memo.release(file)
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else if ext == "rtf" {
@@ -783,8 +789,10 @@ final class LibraryStore: ObservableObject {
                     let made = try await importRTF(file, tickets: tickets)
                     memo.remember(file, made: made, at: Date())
                 } catch ImportError.duplicate(let title) {
+                    memo.release(file)
                     duplicates.append(title)
                 } catch {
+                    memo.release(file)
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else {
@@ -792,8 +800,10 @@ final class LibraryStore: ObservableObject {
                     let made = try await importFile(file, tickets: tickets)
                     memo.remember(file, made: made, at: Date())
                 } catch ImportError.duplicate(let title) {
+                    memo.release(file)
                     duplicates.append(title)
                 } catch {
+                    memo.release(file)
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             }
@@ -816,8 +826,10 @@ final class LibraryStore: ObservableObject {
                 // the parts of a book just made: picked again alone, they are answered with it
                 for part in group { memo.remember(part.url, made: made, at: Date()) }
             } catch ImportError.duplicate(let title) {
+                for part in group { memo.release(part.url) }
                 duplicates.append(title)
             } catch {
+                for part in group { memo.release(part.url) }
                 failures.append("\(group.count) audio files: \(error.localizedDescription)")
             }
         }
@@ -983,6 +995,13 @@ final class LibraryStore: ObservableObject {
         let sorted = sources.sorted {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
         }
+        // a book already on the shelf is refused here — before a part is copied, which for an audiobook is hundreds of
+        // megabytes copied to be deleted again (`shelfTwin`, `FileIdentity`)
+        if let twin = await shelfTwin(of: sorted) {
+            ledger.record(twin.id, for: tickets)
+            Log.event("library", "“\(twin.title)” is already an audiobook — nothing was copied")
+            throw ImportError.duplicate(twin.title)
+        }
         let id = UUID()
         var fileNames: [String] = []
         do {
@@ -1121,6 +1140,12 @@ final class LibraryStore: ObservableObject {
 
         let id = UUID()
         let ext = source.pathExtension.lowercased()
+        // a book already on the shelf is refused before its file is copied (`shelfTwin`, `FileIdentity`)
+        if let twin = await shelfTwin(of: [source]) {
+            ledger.record(twin.id, for: tickets)
+            Log.event("library", "“\(twin.title)” is already here — nothing was copied")
+            throw ImportError.duplicate(twin.title)
+        }
         let fileName = ext.isEmpty ? id.uuidString : "\(id.uuidString).\(ext)"
         let destination = booksDir.appendingPathComponent(fileName)
         try await Task.detached(priority: .userInitiated) {
@@ -1128,6 +1153,44 @@ final class LibraryStore: ObservableObject {
         }.value
         return try await register(id: id, fileName: fileName,
                                   fallbackTitle: source.deletingPathExtension().lastPathComponent, tickets: tickets)
+    }
+
+    /// A book on the shelf whose file (or parts) are the very bytes picked — the same size, and the same first and last
+    /// kilobytes of every part (`FileIdentity`) — or nil. Asked before anything is copied, so a re-add costs a few hundred
+    /// kilobytes of reading instead of however large the book is.
+    private func shelfTwin(of sources: [URL]) async -> Book? {
+        let picked = sources.map { Self.fileSize($0) }
+        guard !picked.isEmpty, picked.allSatisfy({ $0 != nil }) else { return nil }
+        // only books of the same shape are worth the read: same number of parts, each of the same size
+        let candidates = books.filter { other in
+            let names = other.fileNames.isEmpty ? [other.fileName] : other.fileNames
+            guard names.count == picked.count else { return false }
+            return names.map { Self.fileSize(booksDir.appendingPathComponent($0)) } == picked
+        }
+        guard !candidates.isEmpty else { return nil }
+        let mine = await fingerprints(of: sources, scoped: true)
+        guard mine.allSatisfy({ $0 != nil }) else { return nil }
+        for candidate in candidates {
+            let names = candidate.fileNames.isEmpty ? [candidate.fileName] : candidate.fileNames
+            let theirs = await fingerprints(of: names.map { booksDir.appendingPathComponent($0) }, scoped: false)
+            let same = zip(mine, theirs).allSatisfy { pair -> Bool in
+                guard let mine = pair.0, let other = pair.1 else { return false }
+                return FileIdentity.isSame(mine, other)
+            }
+            if same { return candidate }
+        }
+        return nil
+    }
+
+    /// Fingerprints read off the main actor: two reads of 64 KB a side, never the whole file.
+    private func fingerprints(of urls: [URL], scoped: Bool) async -> [FileIdentity.Fingerprint?] {
+        await Task.detached(priority: .userInitiated) {
+            urls.map { url in
+                let open = scoped && url.startAccessingSecurityScopedResource()
+                defer { if open { url.stopAccessingSecurityScopedResource() } }
+                return FileIdentity.fingerprint(of: url)
+            }
+        }.value
     }
 
     /// Open a copied file with Readium for its title, author and cover, and put
