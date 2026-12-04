@@ -20,12 +20,27 @@ final class ReadingLog: ObservableObject {
     private init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        url = support.appendingPathComponent("reading-log.json")
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        if let data = try? Data(contentsOf: url), let list = try? decoder.decode([ReadingSession].self, from: data) {
-            sessions = list
+        url = support.appendingPathComponent(ReadingLogFile.name)
+        guard let data = try? Data(contentsOf: url) else { return }
+        // a record at a time: one sitting that cannot be read is left out, not the log. Read whole, it took every sitting
+        // with it, and the next sitting recorded wrote that emptiness over the file (`ReadingLogFile`)
+        guard let contents = ReadingLogFile.read(data) else {
+            keep(data, "the sittings could not be read")
+            return
         }
+        sessions = contents.sessions
+        if contents.skipped > 0 {
+            keep(data, "\(contents.skipped) of \(contents.sessions.count + contents.skipped) sittings could not be read")
+        }
+    }
+
+    /// Keep the file as it was, before anything is written over what could not be read: the sittings are still in there.
+    private func keep(_ data: Data, _ why: String) {
+        guard let copy = ReadingLogFile.keepCopy(of: data, beside: url) else {
+            Log.error("reading-log", "\(why), and the copy of the file could not be written")
+            return
+        }
+        Log.error("reading-log", "\(why); the file as it was is kept as \(copy.lastPathComponent)")
     }
 
     var stats: ReadingStats { ReadingStats.compute(sessions) }
@@ -75,10 +90,12 @@ final class ReadingLog: ObservableObject {
     private func save() {
         let cutoff = Date().addingTimeInterval(-Double(Self.keepDays) * 86_400)
         sessions.removeAll { $0.end < cutoff }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
+        guard let data = ReadingLogFile.encode(sessions) else {
+            Log.error("reading-log", "save failed: a sitting could not be encoded")
+            return
+        }
         do {
-            try encoder.encode(sessions).write(to: url, options: .atomic)
+            try data.write(to: url, options: .atomic)
         } catch {
             Log.error("reading-log", "save failed: \(error.localizedDescription)")
         }
