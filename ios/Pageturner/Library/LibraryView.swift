@@ -593,50 +593,58 @@ struct LibraryView: View {
     // MARK: Select mode
 
     private var selectionBar: some View {
-        HStack(spacing: 4) {
-            barButton("Shelves", "books.vertical") { router.openShelves(Array(selected)) }
-            // one book's Status ▸, for the whole selection
-            statusMenu
-            // books waiting in Google Drive come down one after another, in the background
-            if selected.contains(where: { library.inCloud.contains($0) }) {
-                barButton("Download", "icloud.and.arrow.down") {
-                    for book in library.books where selected.contains(book.id) && library.inCloud.contains(book.id) {
-                        DriveDownloads.shared.start(book, library: library)
+        // Every entry keeps the 84 pt width the bar has always given them, so Status joining them cannot squeeze or
+        // re-cut the four that were there; on a phone that makes the bar wider than the screen and it scrolls.
+        ScrollView(.horizontal) {
+            HStack(spacing: 4) {
+                barButton("Shelves", "books.vertical") { router.openShelves(Array(selected)) }
+                // one book's Status ▸, for the whole selection
+                statusMenu
+                // books waiting in Google Drive come down one after another, in the background
+                if selected.contains(where: { library.inCloud.contains($0) }) {
+                    barButton("Download", "icloud.and.arrow.down") {
+                        for book in library.books where selected.contains(book.id) && library.inCloud.contains(book.id) {
+                            DriveDownloads.shared.start(book, library: library)
+                        }
+                        selecting = false
+                        selected = []
                     }
-                    selecting = false
-                    selected = []
                 }
-            }
-            barButton("Find Details", "sparkle.magnifyingglass") { findDetails() }
-            barButton("Remove", "trash") { removingSelected = true }
-                .confirmationDialog(
-                    selected.count == 1 ? "Remove 1 book?" : "Remove \(selected.count) books?",
-                    isPresented: $removingSelected, titleVisibility: .visible
-                ) {
-                    // the files alone, the books kept — for those whose files are on this iPhone
-                    let withFiles = library.books.filter {
-                        selected.contains($0.id) && BookRemoval.canRemoveFile($0, inCloud: library.inCloud, missing: library.missing)
-                    }
-                    if !withFiles.isEmpty {
-                        Button(withFiles.count == 1 ? "Remove the File, Keep the Book" : "Remove \(withFiles.count) Files, Keep the Books") {
-                            router.removeFiles(withFiles, library: library)
+                barButton("Find Details", "sparkle.magnifyingglass") { findDetails() }
+                barButton("Remove", "trash") { removingSelected = true }
+                    .confirmationDialog(
+                        selected.count == 1 ? "Remove 1 book?" : "Remove \(selected.count) books?",
+                        isPresented: $removingSelected, titleVisibility: .visible
+                    ) {
+                        // the files alone, the books kept — for those whose files are on this iPhone
+                        let withFiles = library.books.filter {
+                            selected.contains($0.id) && BookRemoval.canRemoveFile($0, inCloud: library.inCloud, missing: library.missing)
+                        }
+                        if !withFiles.isEmpty {
+                            Button(withFiles.count == 1 ? "Remove the File, Keep the Book" : "Remove \(withFiles.count) Files, Keep the Books") {
+                                router.removeFiles(withFiles, library: library)
+                                selected = []
+                                selecting = false
+                            }
+                        }
+                        Button(selected.count == 1 ? "Remove from Library" : "Remove \(selected.count) Books", role: .destructive) {
+                            router.remove(library.books.filter { selected.contains($0.id) }, library: library)
                             selected = []
                             selecting = false
                         }
+                    } message: {
+                        Text(BookRemoval.message(library.books.filter { selected.contains($0.id) },
+                                                 inCloud: library.inCloud, missing: library.missing))
                     }
-                    Button(selected.count == 1 ? "Remove from Library" : "Remove \(selected.count) Books", role: .destructive) {
-                        router.remove(library.books.filter { selected.contains($0.id) }, library: library)
-                        selected = []
-                        selecting = false
-                    }
-                } message: {
-                    Text(BookRemoval.message(library.books.filter { selected.contains($0.id) },
-                                             inCloud: library.inCloud, missing: library.missing))
-                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .scrollIndicators(.hidden)
+        // the bar is as tall as its entries, whatever the scroll view would like the height to be
+        .fixedSize(horizontal: false, vertical: true)
         .ptGlassCapsule()
+        .padding(.horizontal, 8)
         .padding(.bottom, 6)
         // the floating chat button would sit on the rightmost action while this is up
         .hidesChatButton()
@@ -648,14 +656,14 @@ struct LibraryView: View {
             .buttonStyle(.plain)
     }
 
-    /// One entry of the select bar. Its width is the bar's to share: Status is a fifth entry, and four fixed widths and
-    /// a phone do not fit — so they take an equal part of the width and a long title shrinks instead of being cut off.
+    /// One entry of the select bar, 84 pt wide as it has always been. Status is a new entry, not a reason to re-cut the
+    /// others: a bar too wide for the phone scrolls instead.
     private func barLabel(_ title: String, _ symbol: String) -> some View {
         VStack(spacing: 2) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-            Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
+            Text(title).font(.caption2)
         }
-        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 44)
+        .frame(minWidth: 84, minHeight: 44)
         .contentShape(Rectangle())
     }
 
