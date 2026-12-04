@@ -438,7 +438,12 @@ final class LibraryStore: ObservableObject {
     private let catalogueURL: URL
     private let writer = CatalogueWriter()
 
-    init() {
+    /// Whether this process has cleared what an earlier run left set aside for an Undo (`HeldFiles`).
+    private static var sweptHeldFiles = false
+
+    /// `launching`: the app's own store. A store built for a background task passes `false`, so it can never clear the
+    /// folder an Undo on screen is still holding its files in.
+    init(launching: Bool = true) {
         let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         booksDir = docs.appendingPathComponent("Books", isDirectory: true)
@@ -446,8 +451,11 @@ final class LibraryStore: ObservableObject {
         catalogueURL = support.appendingPathComponent("library.json")
         try? fm.createDirectory(at: booksDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: coversDir, withIntermediateDirectories: true)
-        // files set aside for an Undo that was never used (the app ended while it was offered) go now
-        try? fm.removeItem(at: Self.heldFolder)
+        // files set aside for an Undo that was never used (the app ended while it was offered) go now — at the app's own
+        // launch, and once per process, never from a second store a background task builds beside the live one
+        if HeldFiles.sweep(Self.heldFolder, launching: launching, firstInProcess: !Self.sweptHeldFiles) {
+            Self.sweptHeldFiles = true
+        }
         if let data = try? Data(contentsOf: catalogueURL) {
             // element-wise: one bad record must not empty the library (and the
             // next save then overwrite the catalogue with nothing)

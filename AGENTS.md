@@ -602,7 +602,8 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   or any book whose file has gone (`LibraryStore.hasNoFile`), opens Book Info with "Find the File…" (`relink`: copied back under the
   book's own name, place and notes as they were; one-file books) and Remove. The settings sweep and "Clear files without asking" keep
   the books too (a book whose file was its only copy used to leave the library with it). Both kinds of removal are undoable for 8 s:
-  the files and covers are moved to `Application Support/Removed/` (emptied at launch), and `RemovalUndoHost` — over the whole shell, at
+  the files and covers are moved to `Application Support/Removed/` (emptied by the app's own launch, once per process — a
+  second store in the same process, the scheduled backup's, never clears it: `HeldFiles`), and `RemovalUndoHost` — over the whole shell, at
   the top — offers Undo, which puts the books back where they stood (`undoRemoval`); when the note goes, `finishRemoval` deletes.
 - Hand-offs between presentations: iOS refuses, without a word, a sheet or alert asked for while another is going away, so nothing
   waits a guessed pause any more. `AppRouter.whenFree(settling:)` (the finish sheet, notices into the chat or a web app, the Home
