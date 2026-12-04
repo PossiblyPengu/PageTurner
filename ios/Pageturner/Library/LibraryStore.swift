@@ -683,7 +683,9 @@ final class LibraryStore: ObservableObject {
             }
             guard !batch.isEmpty else { return }
             var failures: [String] = []
-            await importBatch(batch.urls, failures: &failures, inArchive: false, owners: batch.owners)
+            var duplicates: [String] = []
+            await importBatch(batch.urls, failures: &failures, duplicates: &duplicates, inArchive: false,
+                              owners: batch.owners)
             // files delivered to Documents/Inbox (AirDrop, Mail, "Open in") are copies the app made its own of. They
             // go whether or not they imported: nothing ever tries one again (it is shared again from where it came),
             // and keeping every copy of a batch with one failure in it — a book already in the library — kept them
@@ -695,9 +697,13 @@ final class LibraryStore: ObservableObject {
             }
             for root in scopedRoots { root.stopAccessingSecurityScopedResource() }
             scopedRoots = []
-            if !failures.isEmpty {
-                report(failures.joined(separator: "\n"),
-                       title: failures.count == 1 ? "Couldn’t Add a File" : "Couldn’t Add \(failures.count) Files")
+            // a book already on the shelf is said as what it is, not as a failure (`ImportReport`)
+            let summary = ImportReport(duplicates: duplicates, failures: failures)
+            if !summary.isEmpty {
+                report(summary.message, title: summary.title)
+                for duplicate in duplicates {
+                    Log.event("import", "“\(duplicate)” was already on the shelf — its copy was dropped")
+                }
                 for failure in failures { Log.error("import", failure) }
             }
         }
@@ -734,7 +740,7 @@ final class LibraryStore: ObservableObject {
 
     /// `owners` says which call brought each file (`ImportQueue.Batch.owners`); a file unpacked from a zip inherits the
     /// tickets of the archive it came out of (`inherited`), as does everything inside a folder whose picking call owns it.
-    private func importBatch(_ urls: [URL], failures: inout [String], inArchive: Bool,
+    private func importBatch(_ urls: [URL], failures: inout [String], duplicates: inout [String], inArchive: Bool,
                              owners: [URL: [Int]] = [:], inherited: [Int] = []) async {
         var audio: [(url: URL, tickets: [Int])] = []
         // a url at a time, so the files a folder expands to keep the ticket that picked the folder
@@ -756,13 +762,19 @@ final class LibraryStore: ObservableObject {
             if Book.audioExtensions.contains(ext) {
                 audio.append((file, tickets))
             } else if ext == "zip" || ext == "fbz", !inArchive {
-                do { try await importArchive(file, tickets: tickets, failures: &failures) } catch {
+                do {
+                    try await importArchive(file, tickets: tickets, failures: &failures, duplicates: &duplicates)
+                } catch ImportError.duplicate(let title) {
+                    duplicates.append(title)
+                } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
             } else if let format = TextBook.format(forExtension: ext) {
                 do {
                     let made = try await importTextBook(file, format: format, tickets: tickets)
                     memo.remember(file, made: made, at: Date())
+                } catch ImportError.duplicate(let title) {
+                    duplicates.append(title)
                 } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
@@ -770,6 +782,8 @@ final class LibraryStore: ObservableObject {
                 do {
                     let made = try await importRTF(file, tickets: tickets)
                     memo.remember(file, made: made, at: Date())
+                } catch ImportError.duplicate(let title) {
+                    duplicates.append(title)
                 } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
@@ -777,6 +791,8 @@ final class LibraryStore: ObservableObject {
                 do {
                     let made = try await importFile(file, tickets: tickets)
                     memo.remember(file, made: made, at: Date())
+                } catch ImportError.duplicate(let title) {
+                    duplicates.append(title)
                 } catch {
                     failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
                 }
@@ -799,6 +815,8 @@ final class LibraryStore: ObservableObject {
                 let made = try await importAudiobook(group.map(\.url), tickets: tickets)
                 // the parts of a book just made: picked again alone, they are answered with it
                 for part in group { memo.remember(part.url, made: made, at: Date()) }
+            } catch ImportError.duplicate(let title) {
+                duplicates.append(title)
             } catch {
                 failures.append("\(group.count) audio files: \(error.localizedDescription)")
             }
@@ -817,7 +835,8 @@ final class LibraryStore: ObservableObject {
     /// A zip of books — a folder of audiobook parts, a pile of EPUBs — unpacked
     /// and imported. Folders inside it stay folders, so each audiobook
     /// directory becomes one book — and sibling "CD n" folders merge into one.
-    private func importArchive(_ source: URL, tickets: [Int], failures: inout [String]) async throws {
+    private func importArchive(_ source: URL, tickets: [Int], failures: inout [String],
+                               duplicates: inout [String]) async throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
@@ -843,7 +862,8 @@ final class LibraryStore: ObservableObject {
             if (try? await archive.extract(entry, to: out)) != nil { extracted.append(out) }
         }
         guard !extracted.isEmpty else { throw ImportError.nothingToImport }
-        await importBatch(extracted, failures: &failures, inArchive: true, inherited: tickets)
+        await importBatch(extracted, failures: &failures, duplicates: &duplicates, inArchive: true,
+                          inherited: tickets)
     }
 
     /// Plain text, Markdown or HTML: rebuilt as an EPUB (chapters found, text
@@ -1045,6 +1065,8 @@ final class LibraryStore: ObservableObject {
         }) {
             for name in fileNames { try? fm.removeItem(at: booksDir.appendingPathComponent(name)) }
             try? fm.removeItem(at: coverURL(for: book))
+            // the call that picked it is answered with the book on the shelf, as a quick re-pick is (`ImportMemo`)
+            ledger.record(twin.id, for: tickets)
             Log.event("library", "“\(twin.title)” is already an audiobook — the copy just brought in was dropped")
             throw ImportError.duplicate(twin.title)
         }
@@ -1117,14 +1139,16 @@ final class LibraryStore: ObservableObject {
         }
         // the same file twice ("Open in" twice, the watched folder plus a manual import) is one book
         if let size = Self.fileSize(dest),
-           books.contains(where: {
+           let twin = books.first(where: {
                $0.fileNames.count <= 1 && $0.title == book.title && $0.author == book.author
                    && Self.fileSize(fileURL(for: $0)) == size
            })
         {
             try? fm.removeItem(at: dest)
             try? fm.removeItem(at: coverURL(for: book))
-            throw ImportError.duplicate(book.title)
+            // the call that picked it is answered with the book on the shelf, as a quick re-pick is (`ImportMemo`)
+            ledger.record(twin.id, for: tickets)
+            throw ImportError.duplicate(twin.title)
         }
         books.insert(book, at: 0)
         save()

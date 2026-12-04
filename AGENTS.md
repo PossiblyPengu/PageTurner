@@ -627,7 +627,10 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   the app was opened — is a genuine re-add and still reaches the duplicate guard's alert. Audiobooks get the same guard
   (`ImportDuplicate`, beside `DuplicateRule`): a re-add is the same title and author with the same parts of the same sizes
   in order, refused and told with the same alert — while another rip, or an edition with a different number of parts, stays
-  a book of its own. Its copied parts and cover are removed again.
+  a book of its own. Its copied parts and cover are removed again. A duplicate is not a failure: `ImportReport` (same
+  group of files) gives it its own alert, "Already in Your Library", with what really failed leading when a batch did both,
+  and the guard records the book that is there for the call's ticket so `add` answers with it — a genuine re-add tells the
+  reader without reading as an error.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.
