@@ -42,9 +42,9 @@ struct ReadingStatsSheet: View {
 
     private var figures: some View {
         VStack(spacing: 0) {
-            figure("Today", ReadingStats.duration(minutes: stats.minutesToday))
+            figure("Today", daily)
             Divider().opacity(0.5)
-            figure("This week", ReadingStats.duration(minutes: stats.minutesLast7Days))
+            figure("This week", weekly)
             Divider().opacity(0.5)
             figure("All time", "\(ReadingStats.duration(minutes: stats.minutesTotal)) · \(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings")")
             Divider().opacity(0.5)
@@ -57,10 +57,28 @@ struct ReadingStatsSheet: View {
 
     private var streakLine: String {
         guard stats.currentStreak > 0 else { return "None yet" }
+        let now = Self.streak(stats.currentStreak)
         return stats.longestStreak > stats.currentStreak
-            ? "\(stats.currentStreak) days · best \(stats.longestStreak)"
-            : "\(stats.currentStreak) days"
+            ? "\(now) · best \(Self.streak(stats.longestStreak))"
+            : now
     }
+
+    /// "2 h 10 min", or "2 h 10 min of 3 h" once a week's goal is set.
+    private var weekly: String {
+        let read = ReadingStats.duration(minutes: stats.minutesLast7Days)
+        let goal = AppPrefs.weeklyGoalMinutes
+        return goal > 0 ? "\(read) of \(ReadingStats.duration(minutes: Double(goal)))" : read
+    }
+
+    /// "42m", or "42m of 20m" once a daily goal is set — the same goal the Reading tab's ring counts.
+    private var daily: String {
+        let read = ReadingStats.duration(minutes: stats.minutesToday)
+        let goal = AppPrefs.dailyGoalMinutes
+        return goal > 0 ? "\(read) of \(ReadingStats.duration(minutes: Double(goal)))" : read
+    }
+
+    /// "1 day", "3 days" — a streak of one is no "1 days".
+    private static func streak(_ days: Int) -> String { "\(days) \(days == 1 ? "day" : "days")" }
 
     private func figure(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
@@ -141,12 +159,12 @@ struct ReadingStatsSheet: View {
     private var shareText: String {
         var lines = [
             "Reading",
-            "Today \(ReadingStats.duration(minutes: stats.minutesToday))",
-            "Last 7 days \(ReadingStats.duration(minutes: stats.minutesLast7Days))",
+            "Today \(daily)",
+            "Last 7 days \(weekly)",
             "All time \(ReadingStats.duration(minutes: stats.minutesTotal)) in \(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings")",
         ]
         if stats.currentStreak > 0 {
-            lines.append("Streak \(stats.currentStreak) days, best \(stats.longestStreak)")
+            lines.append("Streak \(Self.streak(stats.currentStreak)), best \(Self.streak(stats.longestStreak))")
         }
         if !stats.perBook.isEmpty {
             lines.append("")

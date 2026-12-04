@@ -54,6 +54,17 @@ func runBookSortChecks() {
     check("recent sort ranks by when each was last opened",
           BookSort.sorted(pile, order: .recent).map(\.title) == ["Slow", "Deep", "Fresh"])
 
+    // a batch import or a restored backup writes books in the same millisecond: without a tie-break the sort
+    // kept whatever order it was given, so the grid could come back in another order on the next launch
+    let landed = [sortBook("Zebra", addedAt: Date(timeIntervalSince1970: 5)),
+                  sortBook("Apple", addedAt: Date(timeIntervalSince1970: 5))]
+    check("added sort falls back to the title on one instant",
+          BookSort.sorted(landed, order: .added).map(\.title) == ["Apple", "Zebra"])
+    let opened = [sortBook("Zebra", lastOpenedAt: Date(timeIntervalSince1970: 5)),
+                  sortBook("Apple", lastOpenedAt: Date(timeIntervalSince1970: 5))]
+    check("recent sort falls back to the title on one instant",
+          BookSort.sorted(opened, order: .recent).map(\.title) == ["Apple", "Zebra"])
+
     let five = sortBook("Five Stars", bmRating: 5)
     let one = sortBook("One Star", bmRating: 1)
     let unrated = sortBook("Unrated")

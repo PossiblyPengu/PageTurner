@@ -7,12 +7,15 @@ import NaturalLanguage
 /// is added by `StoryRecap.titledNames`), and for a language it has no names for it finds none — then the row is
 /// simply not shown.
 enum StoryPeople {
-    /// The most text looked through, and the most from one chapter: a long book's names are all in its first few
-    /// thousand lines, and the tagger takes a second or two for every few hundred thousand letters.
+    /// The most text looked through, and the most from one chapter: a long book's names recur, and the tagger takes a
+    /// second or two for every few hundred thousand letters. Every chapter gets an even share of it, so a character
+    /// named only early in a long book is still found — the latest chapters alone used to take the whole budget.
     private static let totalLimit = 500_000
     private static let chapterLimit = 30_000
 
-    static func find(in chapters: [StoryChapter], limit: Int = 10) async -> [StoryRecap.Person] {
+    /// `limit` is the most chips the row lists — 0 (the default) for everyone found: ten of them left the rest of a
+    /// book's cast out of the row, as did every character named only once.
+    static func find(in chapters: [StoryChapter], limit: Int = 0) async -> [StoryRecap.Person] {
         let texts = chapters.map(\.text)
         return await Task.detached(priority: .utility) {
             let people = StoryRecap.people(in: names(in: texts), limit: limit)
@@ -23,17 +26,12 @@ enum StoryPeople {
         }.value
     }
 
-    /// The personal names found in each chapter's text, the latest chapters first to be looked at when there is more
-    /// than the limit.
+    /// The personal names found in each chapter's text — an even share of the budget each, so every chapter read is
+    /// looked through, however many there are.
     private static func names(in texts: [String]) -> [[String]] {
-        var left = totalLimit
-        var out = [[String]](repeating: [], count: texts.count)
-        for i in texts.indices.reversed() where left > 0 {
-            let text = String(texts[i].prefix(min(chapterLimit, left)))
-            left -= text.count
-            out[i] = tagged(text)
-        }
-        return out
+        guard !texts.isEmpty else { return [] }
+        let share = min(chapterLimit, max(totalLimit / texts.count, 1))
+        return texts.map { $0.isEmpty ? [] : tagged(String($0.prefix(share))) }
     }
 
     private static func tagged(_ text: String) -> [String] {

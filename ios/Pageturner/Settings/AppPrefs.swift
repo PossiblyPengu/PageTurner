@@ -38,6 +38,12 @@ enum AppPrefs {
         set { defaults.set(newValue, forKey: "daily-goal-min") }
     }
 
+    /// Minutes of reading a week it counts towards — 0 for no weekly goal.
+    static var weeklyGoalMinutes: Int {
+        get { defaults.object(forKey: "weekly-goal-min") as? Int ?? 0 }
+        set { defaults.set(newValue, forKey: "weekly-goal-min") }
+    }
+
     /// Whether a notification that arrives while Pageturner is open is told as a banner (default on).
     static var bannersOn: Bool { enabled("bm-banners") }
 

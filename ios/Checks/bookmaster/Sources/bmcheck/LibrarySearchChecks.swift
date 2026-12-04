@@ -1,0 +1,44 @@
+import Foundation
+
+/// The library's search inside its books (`LibrarySearch`): the snippet around a match, and the results kept.
+func librarySearchChecks() {
+    section("Library search: passages")
+
+    check("a passage short enough is shown whole",
+          LibrarySearch.before("one two") == "one two" && LibrarySearch.after("one two") == "one two")
+    check("nothing before or after a match is nothing, not a mark",
+          LibrarySearch.before("") == "" && LibrarySearch.after("") == ""
+              && LibrarySearch.before("   \n ") == "" && LibrarySearch.after("\n") == "")
+    check("the words before a match keep their end, the first one gone and a mark in its place",
+          LibrarySearch.before("one two three four", limit: 10) == "…four",
+          LibrarySearch.before("one two three four", limit: 10))
+    check("…and a window with no space in it keeps what it has",
+          LibrarySearch.before("onewordtwo", limit: 4) == "…dtwo", LibrarySearch.before("onewordtwo", limit: 4))
+    check("the words after a match keep their start, cut at a word and marked",
+          LibrarySearch.after("one two three four", limit: 10) == "one two…",
+          LibrarySearch.after("one two three four", limit: 10))
+    check("…and a window with no space in it runs straight on",
+          LibrarySearch.after("onewordtwo", limit: 5) == "onewo…", LibrarySearch.after("onewordtwo", limit: 5))
+    check("a paragraph's line breaks are one line in a snippet",
+          LibrarySearch.before("one\n\n  two\tthree") == "one two three"
+              && LibrarySearch.after("one\n\n  two\tthree") == "one two three")
+    // a window of nothing, or less: the whole text rather than a crash on a negative one
+    check("a window of nothing is the whole text",
+          LibrarySearch.before("one two", limit: 0) == "one two" && LibrarySearch.after("one two", limit: 0) == "one two"
+              && LibrarySearch.before("one two", limit: -4) == "one two")
+
+    let a = UUID(), b = UUID()
+    func hit(_ id: UUID, _ n: Int) -> LibrarySearch.Hit {
+        LibrarySearch.Hit(bookID: id, title: "Book", locatorJSON: "\(n)", progression: 0)
+    }
+    check("at most three a book, in the order they came",
+          LibrarySearch.keeping([hit(a, 1), hit(a, 2), hit(a, 3), hit(a, 4), hit(b, 5), hit(b, 6)])
+              .map(\.locatorJSON) == ["1", "2", "3", "5", "6"])
+    check("a cap of a book's own, and of none",
+          LibrarySearch.keeping([hit(a, 1), hit(a, 2)], perBook: 1).map(\.locatorJSON) == ["1"]
+              && LibrarySearch.keeping([hit(a, 1), hit(b, 2)], perBook: 0).isEmpty)
+    check("the list is cut at the total",
+          LibrarySearch.keeping([hit(a, 1), hit(b, 2), hit(a, 3)], total: 2).map(\.locatorJSON) == ["1", "2"]
+              && LibrarySearch.keeping([hit(a, 1)], total: 0).isEmpty)
+    check("nothing found, nothing kept", LibrarySearch.keeping([]).isEmpty)
+}

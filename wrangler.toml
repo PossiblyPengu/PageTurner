@@ -9,8 +9,12 @@ binding = "AI"
 
 # Optional: the per-reader and per-address quotas for /api/story, counted where every isolate can see them
 # (functions/api/story.js reads `env.STORY_QUOTA`). Without it each isolate keeps its own windows, so the real
-# allowance grows with how many isolates the edge runs. Make one with `wrangler kv namespace create STORY_QUOTA`
-# and uncomment this with the id it answers:
+# allowance grows with how many isolates the edge runs — with it the count is shared, which is what the limits
+# were chosen for. It is a namespace of your own Cloudflare account, so it cannot come from the repository:
+#
+#   npx wrangler kv namespace create STORY_QUOTA
+#
+# then uncomment these three lines with the id it answers and deploy again:
 # [[kv_namespaces]]
 # binding = "STORY_QUOTA"
-# id = "<namespace id>"
+# id = "<namespace id it answers>"

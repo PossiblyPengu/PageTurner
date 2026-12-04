@@ -4,6 +4,8 @@ import SwiftUI
 struct ReadingGoalCard: View {
     @ObservedObject private var log = ReadingLog.shared
     @AppStorage("daily-goal-min") private var goal = 20
+    /// A week's goal is optional: 0 for none.
+    @AppStorage("weekly-goal-min") private var weeklyGoal = 0
     /// The ring opens the sittings its numbers are counted from.
     @State private var showStats = false
 
@@ -41,24 +43,40 @@ struct ReadingGoalCard: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
+                        if weeklyGoal > 0 {
+                            Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")")
+            .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")\(weeklyGoal > 0 ? ", \(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week" : "")")
             .accessibilityHint("Opens your reading stats")
             Spacer(minLength: 0)
             Menu {
-                Picker("Daily goal", selection: $goal) {
-                    ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                Section("Daily goal") {
+                    Picker("Daily goal", selection: $goal) {
+                        ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                    }
+                }
+                // a week's goal is the reader's to set: off unless they ask for one
+                Section("Weekly goal") {
+                    Picker("Weekly goal", selection: $weeklyGoal) {
+                        Text("Off").tag(0)
+                        ForEach([60, 120, 180, 300, 420, 600], id: \.self) { Text("\($0 / 60) hours").tag($0) }
+                    }
                 }
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Daily goal, \(goal) minutes")
+            .accessibilityLabel(weeklyGoal > 0
+                                ? "Goals, \(goal) minutes a day and \(weeklyGoal / 60) hours a week"
+                                : "Daily goal, \(goal) minutes")
         }
         .padding(14)
         .ptCard(cornerRadius: 22)

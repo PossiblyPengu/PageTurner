@@ -12,7 +12,7 @@ Exhaustive audit of the PWA (docs/), native iOS app (ios/), scripts, tests, CI, 
 | 3 | Web features (F1–F8) | ✅ Done |
 | 4 | iOS-0 fixes (I1–I3) | ✅ Done |
 | 5 | iOS parity (iOS-1…iOS-6) | ✅ Done — search/sort/detail/edit, bookmarks, in-book search, sleep timer, AVPlayer audiobooks w/ lock screen, text highlights, online metadata lookup, portable zip backup (web↔iOS) |
-| 6 | Final pass | ⏳ Pending (last iOS build in flight; then verify + deploy) |
+| 6 | Final pass | ✅ Done — the iOS search/sort/detail passes, library-wide passage search, reading goals, simulator screenshots and the baselines pull request all landed; the dependency advisories and the history purge are the two items left (below) |
 
 ## Summary
 
@@ -184,3 +184,21 @@ A second pass over the repository, after the phases above:
 - **Simulator screenshot diffing.** `ios/screens-baseline/` plus a comparer script turn the existing simulator photographs into a regression check. It is inert until baseline PNGs are added from a `simulator-screens-*` artifact; no baselines are committed yet.
 - **XcodeGen drift.** The iOS build warns (does not fail) when the committed `Pageturner.xcodeproj` differs from what `project.yml` generates, because the installed XcodeGen version is not pinned. It is a warning until a clean run shows it is stable enough to block.
 - **Project instructions split.** The detailed iOS rules moved to `ios/AGENTS.md`; the root `AGENTS.md` is an index plus the repo-wide gates, so the instructions sit next to the code they govern.
+
+- **Search inside the books.** The library's search field finds passages as well as titles (`Library/LibrarySearch.swift`,
+  Linux-checked; `LibraryTextSearch` asks Readium's `Publication.search` book by book, most recently opened first). Nothing is
+  indexed: a query walks every book, and only the last four queries are remembered in memory. A per-book text index written
+  at import is the next step if that walk feels slow on a large library.
+- **Reading goals.** A daily goal and, when set, a week's (`weekly-goal-min`) — "2 h 10 min of 3 h this week" under the
+  Reading tab's ring and in the stats sheet.
+- **Simulator baselines.** The workflow's *Pin the screens* dispatch photographs every screen, copies them into
+  `ios/screens-baseline/` and opens a pull request whose PNG diff is the review. Nothing is pinned yet, so the comparison
+  step is still skipped until that run.
+- **Dependency advisories — the one item left.** `npm audit --omit=dev` reports 3 (1 moderate, 2 high), all from
+  `music-metadata-browser@2.5.11` → `music-metadata@7.14.0` → `file-type@16.5.4`. The wrapper is only a build input:
+  `docs/js/importer.js` imports `docs/vendor/music-metadata.mjs`, which `scripts/build-vendor.js` builds from it. Bundling from
+  `music-metadata@11` instead (a three-line entry that default-exports `parseBlob`) and dropping the wrapper fixes all three,
+  but it needs `npm install` to move `package-lock.json` and `node scripts/build-vendor.js` to rewrite the vendored file —
+  neither can run in the environment this file is edited from, so it is left for a machine with npm.
+- **The copyrighted book.** Its working copy under `tmp/epubcheck/` is deleted (and `tmp/` is ignored). The commit that
+  added it is still in history, so purging it needs a rewrite (`git filter-repo`), which has not been done.

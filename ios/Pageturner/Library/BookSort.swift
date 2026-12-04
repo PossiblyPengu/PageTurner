@@ -40,9 +40,20 @@ enum BookSort {
         let list = books
         switch order {
         case .recent:
-            return list.sorted { ($0.lastOpenedAt ?? $0.addedAt) > ($1.lastOpenedAt ?? $1.addedAt) }
+            // the title breaks a tie, as everywhere else: two books opened in the same second (a batch import's, a
+            // restored backup's, whose dates are kept to the millisecond) kept whatever order the sort happened to give
+            return list.sorted { a, b in
+                let ta = a.lastOpenedAt ?? a.addedAt, tb = b.lastOpenedAt ?? b.addedAt
+                return ta != tb
+                    ? ta > tb
+                    : a.sortTitle.localizedStandardCompare(b.sortTitle) == .orderedAscending
+            }
         case .added:
-            return list.sorted { $0.addedAt > $1.addedAt }
+            return list.sorted { a, b in
+                a.addedAt != b.addedAt
+                    ? a.addedAt > b.addedAt
+                    : a.sortTitle.localizedStandardCompare(b.sortTitle) == .orderedAscending
+            }
         case .title:
             return list.sorted {
                 $0.sortTitle.localizedStandardCompare($1.sortTitle) == .orderedAscending

@@ -38,7 +38,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   news, `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys — AltStore refuses a mismatch).
   `ios.yml` rolls it onto the `ios-latest` release each green build (`ios/scripts/publish-release.sh`);
   `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes both as
-  `pageturner.pages.dev/altstore[-nightly].json`; source screenshots live in `docs/ios/`.
+  `pageturner.pages.dev/altstore[-nightly].json`; screens are pinned from a simulator run (`ios/screens-baseline/README.md`).
 - `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`ios/scripts/simulator-shots.sh`) and photographed; the
   `simulator-screens` artifact holds PNGs, the app's log and any crash report. The launch arguments
@@ -523,8 +523,10 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   `budget` letters), answers for places and things too, and shows, from the book's own text and not the model's, where they were met
   (`Mentions.trail`: "First met in … · last seen in … · named 47 times"), even when the model can't answer. "People So Far" is a
   chip row of the people named in what has been read, each opening Who's This? over the sheet: names are found by NaturalLanguage's
-  name tagger (`StoryPeople`, up to 500,000 letters, 30,000 a chapter, the latest first), cleaned and ranked by `StoryRecap.people`
-  (a title and a possessive off; "Ned" and "Ned Stark" one person unless two names share the shorter; one named once is not listed).
+  name tagger (`StoryPeople`, up to 500,000 letters, 30,000 a chapter, every chapter an even share), cleaned and ranked by
+  `StoryRecap.people` (a title and a possessive off; "Ned" and "Ned Stark" one person unless two names share the shorter).
+  Everyone found is listed, a character named once too: ten chips left the rest of a book's cast out, and a name said once was
+  dropped (a character met on one page is still a character), so only a passing false positive can add a stray chip.
   The tagger missed "Captain Ahab" in the simulator's made-up prose, so a name that follows a title (`StoryRecap.titledNames`: Mr, Mrs,
   Dr, Captain, Lord…, capitalized only) and that the tagger did not give for that chapter is added, counted wherever it is named.
   A language the tagger has no names for shows no row. The simulator run finds the people in made-up prose
@@ -662,3 +664,16 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   as quotes" (off by default) from posting one twice.
 - Not built, on purpose: a Home Screen widget (app extension + App Group, which free-Apple-ID signing
   doesn't reliably provide) and CarPlay (entitlement).
+
+- **Searching inside the books** (`Library/LibrarySearch.swift`, pure and Linux-checked; `LibraryTextSearch` asks Readium): the
+  library's search field finds passages as well as titles. Every book with text is opened in turn — most recently opened
+  first (`BookSort .recent`), searched with Readium's own `Publication.search` (the call the Contents sheet makes) and let
+  go, so a half-remembered line is found without knowing the book. The newest query alone writes (a keystroke cancels the
+  one before, after a 450 ms settle); each book gives at most `LibrarySearch.perBook` results and the list `total`, its
+  snippet cut at a word either side of the match (`before`/`after`, a paragraph flattened to one line), and a tap opens the
+  book there through `OpenAt.request(locatorJSON, for:)` — closing the reader first when it is that book already. Nothing is
+  indexed or kept between launches: opening every book costs a few seconds on a large library, and the list fills as it goes
+  ("Found in 3 of 12 books so far"). Audio-only books are skipped (no text to find).
+- **Reading goals** (`Settings/AppPrefs.swift`, `Library/ReadingExtras.swift`, `ReadingStatsSheet`): a daily goal
+  (`daily-goal-min`, the Reading tab's ring) and, when the reader sets one, a week's (`weekly-goal-min`, 0 for off) — "2 h 10
+  min of 3 h this week" under the ring and in the stats sheet, which also says it when shared. The goal menu offers both.

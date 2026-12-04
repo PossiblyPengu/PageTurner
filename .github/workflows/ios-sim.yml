@@ -4,6 +4,14 @@ name: iOS Simulator
 # launched once per screen with sample books, photographed. The screenshots are
 # the only way to look at the UI without a Mac — read them from the artifact.
 on:
+  # Run workflow with "Pin the screens" ticked photographs every screen and opens a pull request that
+  # copies the shots into ios/screens-baseline — the diff in the pull request is the review.
+  workflow_dispatch:
+    inputs:
+      baselines:
+        description: "Pin the screens photographed as the baselines (opens a pull request)."
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -24,6 +32,10 @@ jobs:
     name: screens (${{ matrix.set }})
     runs-on: macos-15
     timeout-minutes: 60
+    # the baselines pull request (its own step below); photographing needs nothing but read
+    permissions:
+      contents: write
+      pull-requests: write
     # two machines at once: the voices half (a voice download, read-aloud on the page) is the slow part
     strategy:
       fail-fast: false
@@ -88,6 +100,30 @@ jobs:
           mkdir -p shots
           bash ios/scripts/simulator-shots.sh "${{ steps.sim.outputs.udid }}" \
             "$PWD/ios/build-sim/Build/Products/Debug-iphonesimulator/Pageturner.app" "$PWD/shots" "${{ matrix.set }}"
+
+      # A baseline is a screen someone looked at and decided is right, so this run never commits to main
+      # itself: it copies the shots in and opens a pull request, where the PNG diff is the review. Only on
+      # the screens half — the halves photograph different sets, and the baselines come from that one.
+      - name: Pin the baselines (a pull request)
+        if: matrix.set == 'screens' && inputs.baselines
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp shots/*.png ios/screens-baseline/
+          if git diff --quiet -- ios/screens-baseline; then
+            echo "The screens already match the pinned baselines." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          BRANCH="baselines/${{ github.run_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git add ios/screens-baseline
+          git commit -m "Pin the simulator screens from run ${{ github.run_number }}"
+          git push origin "$BRANCH"
+          gh pr create --base "${{ github.ref_name }}" --head "$BRANCH" \
+            --title "Pin the simulator screens" \
+            --body "The screens photographed by run ${{ github.run_number }} (${{ github.sha }}), pinned as the baselines the simulator workflow compares against (\`ios/screens-baseline/README.md\`). Look at the PNG diff: what changed on purpose stays, anything else is a regression to fix before merging."
 
       # Pinned screenshots (ios/screens-baseline/): a screen that changed fails the run instead of
       # waiting for someone to notice it in the artifact. Skipped until at least one baseline PNG is

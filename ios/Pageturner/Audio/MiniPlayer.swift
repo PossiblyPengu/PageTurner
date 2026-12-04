@@ -9,10 +9,11 @@ struct MiniPlayer: View {
     @AppStorage("audio-skip-back") private var skipBack = 15.0
     @AppStorage("audio-skip-fwd") private var skipFwd = 30.0
 
-    /// The chapter being played, when the book has chapters; otherwise the author.
+    /// The chapter being played, when the book has chapters; otherwise the author. The same line the narration
+    /// strip uses (`NowPlayingBar.subtitle`), so a one-chapter audiobook says its chapter where it names one, and the
+    /// author is trimmed here rather than shown as spaces.
     private var subtitle: String? {
-        if player.chapters.count > 1, let chapter = player.currentChapter { return chapter.title }
-        return player.bookAuthor.isEmpty ? nil : player.bookAuthor
+        NowPlayingBar.subtitle(chapter: player.currentChapter?.title, author: player.bookAuthor)
     }
 
     /// Below this width — the bottom accessory's inline placement, beside the tab icons — four controls and
@@ -74,14 +75,14 @@ struct MiniPlayer: View {
             .accessibilityHint("Opens the player")
 
             if !compact {
-            Button { player.skip(by: -skipBack) } label: {
-                Image(systemName: "gobackward.\(Int(skipBack))")
-                    .font(.title3)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Skip back \(Int(skipBack)) seconds")
+                Button { player.skip(by: -skipBack) } label: {
+                    Image(systemName: "gobackward.\(Int(skipBack))")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Skip back \(Int(skipBack)) seconds")
             }
 
             Button { player.togglePlay() } label: {
@@ -102,14 +103,14 @@ struct MiniPlayer: View {
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
             if !compact {
-            Button { player.skip(by: skipFwd) } label: {
-                Image(systemName: "goforward.\(Int(skipFwd))")
-                    .font(.title3)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Skip forward \(Int(skipFwd)) seconds")
+                Button { player.skip(by: skipFwd) } label: {
+                    Image(systemName: "goforward.\(Int(skipFwd))")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Skip forward \(Int(skipFwd)) seconds")
             }
         }
         .padding(.horizontal, 16)

@@ -129,12 +129,13 @@ enum StoryRecap {
     private static let notNames: Set<String> = ["chapter", "book", "part", "volume", "section", "contents", "page", "god"]
     private static let particles: Set<String> = ["de", "la", "le", "van", "von", "der", "den", "di", "da", "del", "du", "of", "bin", "ibn", "al", "el"]
 
-    /// The people most named in `tagged` — the names a tagger found in each chapter's text, one list per chapter —
+    /// The people named in `tagged` — the names a tagger found in each chapter's text, one list per chapter —
     /// most first. A name is cleaned (a possessive and a title taken off: "Captain Ahab's" is "Ahab"), and one that
     /// is part of exactly one longer name ("Ned" in "Ned Stark") is the same person; a surname that two names share
-    /// ("Stark") is left alone. A name said once is not a person worth a chip (`minimum`). The name shown is the form
-    /// the book uses most. Pure: finding the names is the phone's NaturalLanguage's work.
-    static func people(in tagged: [[String]], limit: Int = 10, minimum: Int = 2) -> [Person] {
+    /// ("Stark") is left alone. Everyone found is a person, one named once too (`minimum`) — a character met on one
+    /// page is still a character, and ten of them left the rest of a book's cast out of the row (`limit`, 0 for all).
+    /// The name shown is the form the book uses most. Pure: finding the names is the phone's NaturalLanguage's work.
+    static func people(in tagged: [[String]], limit: Int = 0, minimum: Int = 1) -> [Person] {
         var stats: [String: (count: Int, chapters: Set<Int>)] = [:]
         for (chapter, names) in tagged.enumerated() {
             for raw in names {
@@ -176,7 +177,7 @@ enum StoryRecap {
             out.append(Person(name: shown, mentions: count, chapters: chapters.count))
         }
         out.sort { $0.mentions != $1.mentions ? $0.mentions > $1.mentions : $0.name < $1.name }
-        return Array(out.prefix(limit))
+        return limit > 0 ? Array(out.prefix(limit)) : out
     }
 
     /// The names that follow a title in `text` — "Captain Ahab", "Mrs. Bennet" — each with how often it is named in

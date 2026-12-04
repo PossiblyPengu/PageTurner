@@ -39,6 +39,11 @@ const CHROME = process.env.CHROME_PATH ||
     ? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
     : "/usr/bin/google-chrome");
 
+// Chrome's sandbox asks the kernel for unprivileged user namespaces, which Ubuntu 23.10 and later (CI's runner) refuse
+// under AppArmor: the zygote is killed at launch with "No usable sandbox!" and no page ever opens. The browser here only
+// ever loads this repository's own pages, so on Linux it goes without one.
+const SANDBOX = process.platform === "linux" ? ["--no-sandbox"] : [];
+
 // Runs in the page. Build a minimal EPUB, run the import pipeline.
 const testFn = async (withPiper) => {
   const results = [];
@@ -1085,7 +1090,7 @@ const main = async () => {
     executablePath: CHROME,
     headless: "shell",
     // clips play without a real tap in the audio-engine checks
-    args: ["--disable-gpu", "--no-first-run", "--autoplay-policy=no-user-gesture-required"],
+    args: [...SANDBOX, "--disable-gpu", "--no-first-run", "--autoplay-policy=no-user-gesture-required"],
   });
   try {
     const page = await browser.newPage();

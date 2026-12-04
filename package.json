@@ -17,6 +17,7 @@
     "lint": "eslint docs/js/ docs/sw.js functions/ tests/ scripts/ ios/scripts/*.mjs",
     "lint:fix": "eslint docs/js/ docs/sw.js functions/ tests/ scripts/ ios/scripts/*.mjs --fix",
     "icons": "node scripts/generate-icons.js",
+    "icons:ios": "node scripts/generate-ios-icon.js",
     "vendor": "node scripts/build-vendor.js",
     "smoke": "node scripts/smoke.mjs",
     "version": "node scripts/version.js",

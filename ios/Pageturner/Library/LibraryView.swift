@@ -169,7 +169,7 @@ struct LibraryView: View {
                 .navigationTitle(selecting ? "\(selected.count) Selected" : "Library")
                 // the folded-in Search tab: browsing filters step aside for it
                 .scrollDismissesKeyboard(.interactively)
-                .searchable(text: $query, prompt: "Books and audiobooks")
+                .searchable(text: $query, prompt: "Books and words in them")
                 .toolbar { toolbar }
                 // selecting takes over the bottom edge — the floating tab bar would bleed
                 // through the glass capsule under it
@@ -276,6 +276,15 @@ struct LibraryView: View {
                 guard !addedNote.isEmpty, (try? await Task.sleep(nanoseconds: 6_000_000_000)) != nil else { return }
                 withAnimation(.smooth) { addedNote = [] }
             }
+            // the words in the books, looked for a moment after the typing settles — a newer query stops the older
+            .task(id: query) {
+                guard searching else {
+                    LibraryTextSearch.shared.reset()
+                    return
+                }
+                guard (try? await Task.sleep(nanoseconds: 450_000_000)) != nil else { return }
+                LibraryTextSearch.shared.search(query, in: library)
+            }
     }
 
     // MARK: Content
@@ -298,47 +307,25 @@ struct LibraryView: View {
                 }
                 if !searching, !selecting { shelfChips }
 
-                if books.isEmpty {
-                    if searching {
-                        ContentUnavailableView.search(text: query)
-                            .padding(.top, 40)
+                if !books.isEmpty {
+                    if activeShelfKey == Self.seriesKey, authorFilter == nil, !searching {
+                        ForEach(SeriesShelf.groups(books)) { series in seriesSection(series) }
+                    } else if order == .series, !searching {
+                        // a series together, under its name
+                        ForEach(seriesSections(books), id: \.title) { section in
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(section.title).font(.ptSerif(.title3))
+                                BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView)
+                            }
+                        }
                     } else {
-                        let filtered = activeShelfKey != Self.allKey || authorFilter != nil
-                        ContentUnavailableView {
-                            Label(activeShelfKey == "~audio" ? "No Audiobooks" : "No Books",
-                                  systemImage: activeShelfKey == "~audio" ? "headphones" : "book.closed")
-                        } description: {
-                            if let authorFilter {
-                                Text("Nothing by \(authorFilter) in your library.")
-                            } else if filtered {
-                                Text("Nothing on this shelf.")
-                            } else {
-                                Text("Nothing matches yet.")
-                            }
-                        } actions: {
-                            if filtered {
-                                Button("Show All Books") { showAll() }
-                            } else {
-                                Button { router.showImporter = true } label: {
-                                    Label("Add Books", systemImage: "plus")
-                                }
-                            }
-                        }
-                        .padding(.top, 40)
+                        BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView)
                     }
-                } else if activeShelfKey == Self.seriesKey, authorFilter == nil, !searching {
-                    ForEach(SeriesShelf.groups(books)) { series in seriesSection(series) }
-                } else if order == .series, !searching {
-                    // a series together, under its name
-                    ForEach(seriesSections(books), id: \.title) { section in
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(section.title).font(.ptSerif(.title3))
-                            BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView)
-                        }
-                    }
-                } else {
-                    BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView)
+                } else if !searching {
+                    emptyShelf
                 }
+                // the words in the books themselves, under the shelf's own matches
+                if searching { passages }
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 24)
@@ -352,6 +339,124 @@ struct LibraryView: View {
                 _ = await BookMaster.shared.pullShelf(into: library)
             }
         }
+    }
+
+    /// Nothing on this shelf — or nothing at all — with the way out of it.
+    private var emptyShelf: some View {
+        let filtered = activeShelfKey != Self.allKey || authorFilter != nil
+        return ContentUnavailableView {
+            Label(activeShelfKey == "~audio" ? "No Audiobooks" : "No Books",
+                  systemImage: activeShelfKey == "~audio" ? "headphones" : "book.closed")
+        } description: {
+            if let authorFilter {
+                Text("Nothing by \(authorFilter) in your library.")
+            } else if filtered {
+                Text("Nothing on this shelf.")
+            } else {
+                Text("Nothing matches yet.")
+            }
+        } actions: {
+            if filtered {
+                Button("Show All Books") { showAll() }
+            } else {
+                Button { router.showImporter = true } label: {
+                    Label("Add Books", systemImage: "plus")
+                }
+            }
+        }
+        .padding(.top, 40)
+    }
+
+    // MARK: The words inside the books
+
+    /// What the search found in the books themselves, beside the books whose titles match: a passage, opened at its
+    /// place. While the books are being looked through the list grows, and says how far it has got.
+    @ViewBuilder
+    private var passages: some View {
+        let finder = LibraryTextSearch.shared
+        // the list answers the query as it is now: a keystroke not looked for yet shows nothing stale under it
+        let settled = finder.answered == query.trimmingCharacters(in: .whitespaces)
+        if !settled || (finder.searching && finder.hits.isEmpty) {
+            VStack(spacing: 10) {
+                ProgressView()
+                Text(finder.looking > 0 && settled
+                     ? "Looking through \(finder.looked) of \(finder.looking) books…"
+                     : "Looking through your books…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 30)
+        } else if finder.hits.isEmpty {
+            // only once the looking is over: a query still being looked through has found nothing *yet*
+            ContentUnavailableView.search(text: finder.answered)
+                .padding(.top, 30)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("In Your Books").font(.ptSerif(.title3))
+                    Spacer(minLength: 8)
+                    if finder.searching { ProgressView().controlSize(.small) }
+                }
+                ForEach(finder.hits) { hit in
+                    Button { open(hit) } label: { passageRow(hit) }
+                        .buttonStyle(.plain)
+                }
+                if finder.searching {
+                    Text("Found in \(finder.looked) of \(finder.looking) books so far.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// One passage: the book it is in, the words found and the sentence around them, and where the place is.
+    private func passageRow(_ hit: LibrarySearch.Hit) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(hit.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(Int((min(max(hit.progression, 0), 1) * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Text(passage(hit))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+            if let chapter = hit.chapter {
+                Text(chapter).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ptCard(cornerRadius: 14)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the book there")
+    }
+
+    /// The passage with the words found in it lit.
+    private func passage(_ hit: LibrarySearch.Hit) -> AttributedString {
+        var text = AttributedString(hit.before)
+        var match = AttributedString(hit.match)
+        match.foregroundColor = .ptAccent
+        match.inlinePresentationIntent = .stronglyEmphasized
+        text += match
+        text += AttributedString(hit.after)
+        return text
+    }
+
+    /// Open the hit's book at the passage, as a highlight in the hub does — the reader starts where it was found.
+    private func open(_ hit: LibrarySearch.Hit) {
+        guard let book = library.books.first(where: { $0.id == hit.bookID }) else { return }
+        OpenAt.request(hit.locatorJSON, for: book.id)
+        query = ""
+        // a book already open is closed first, so the reader that opens reads the request
+        if router.reading?.id == book.id { router.reading = nil }
+        router.open(book, library: library)
     }
 
     /// What a shelf chip's number counts.

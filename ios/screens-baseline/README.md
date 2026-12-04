@@ -21,13 +21,16 @@ before there is something to compare against. It runs only in the `screens` half
 
 ## Seeding (and refreshing) baselines
 
-1. Run the **iOS Simulator** workflow on the commit whose look you want to pin (push to `main`,
-   or *Run workflow* once it exists on the default branch).
-2. Download the `simulator-screens-screens` artifact and unzip it.
-3. Copy the shots you want to pin into this directory, keeping their names:
-   `cp 02-library.png 11-reader.png 09-settings.png ios/screens-baseline/`
-4. Commit them with the code change that made them correct. Refresh them the same way after an
-   intentional design change — the diff in the pull request is the review.
+1. Run the **iOS Simulator** workflow from the Actions tab with *Pin the screens* ticked. The run
+   photographs every screen, copies the shots into this directory and opens a pull request
+   (`baselines/<run number>`) with them.
+2. Review that pull request's PNG diff: what changed on purpose is pinned, anything else is a
+   regression to fix before merging.
+3. Leave the box unticked (or just push to `main`) to compare against what is pinned.
+
+A baseline is a screen someone decided is right, so the workflow never commits here by itself — the
+diff in the pull request is the review. Refreshing after an intentional design change is the same
+pull request.
 
 ## Which shots are safe to pin first
 

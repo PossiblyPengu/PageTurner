@@ -120,16 +120,21 @@ func runStoryRecapChecks() async {
     ]
     let people = StoryRecap.people(in: tagged)
     check("the people most named, most first, a title and a possessive taken off",
-          people.map(\.name) == ["Ahab", "Ned", "Queequeg", "Ishmael", "Starbuck", "Stark"], people.map(\.name).joined(separator: ","))
+          people.map(\.name) == ["Ahab", "Ned", "Queequeg", "Ishmael", "Starbuck", "Stark", "Sansa Stark", "Stubb"],
+          people.map(\.name).joined(separator: ","))
     check("counted with their chapters", people.first { $0.name == "Queequeg" }.map { ($0.mentions, $0.chapters) } ?? (0, 0) == (3, 2)
           && people.first { $0.name == "Ahab" }.map { ($0.mentions, $0.chapters) } ?? (0, 0) == (3, 2))
     check("a first name and the full name are one person, shown as the form used most",
           people.first { $0.name == "Ned" }?.mentions == 3 && !people.contains { $0.name == "Ned Stark" })
-    check("a surname two names share is left alone; one named once is not listed",
-          people.contains { $0.name == "Stark" } && !people.contains { $0.name == "Stubb" } && !people.contains { $0.name == "Sansa Stark" })
+    check("a surname two names share is left alone, and one named once is a person too",
+          people.contains { $0.name == "Stark" } && people.contains { $0.name == "Stubb" }
+              && people.contains { $0.name == "Sansa Stark" })
     check("not a chapter or a god", !people.contains { ["Chapter", "God"].contains($0.name) })
-    let crowd = (1 ... 30).map { ["Person\(String(UnicodeScalar(64 + $0)!))", "Person\(String(UnicodeScalar(64 + $0)!))"] }
-    check("at most ten", StoryRecap.people(in: crowd).count == 10 && StoryRecap.people(in: crowd, limit: 3).count == 3)
+    // a letter each: past Z the fixture's own "Person[" and "Person^" would clean to one name and count 26, not 30
+    func person(_ n: Int) -> String { "Person" + String(UnicodeScalar(64 + n)!) }
+    let crowd = (1 ... 26).map { [person($0), person($0)] }
+    check("everyone found is listed, and a limit cuts the list",
+          StoryRecap.people(in: crowd).count == 26 && StoryRecap.people(in: crowd, limit: 3).count == 3)
     check("nothing tagged, no one", StoryRecap.people(in: []).isEmpty && StoryRecap.people(in: [[], []]).isEmpty)
     check("a name made clean: possessive, title, particles",
           StoryRecap.cleanName("Captain Ahab’s") == "Ahab" && StoryRecap.cleanName("Mr. Darcy") == "Darcy"
