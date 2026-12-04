@@ -180,10 +180,12 @@ struct LibraryView: View {
                 .overlay { if let finding { findingCard(finding) } }
             ))
             #if DEBUG
-            // CI simulator run: start in select mode with two books ticked, or show the
-            // lookup sheet over a fixed set of matches (Debug/DebugScenario.swift)
+            // CI simulator run: start in select mode with two books ticked (`select`, or `select-end` with the bar already
+            // scrolled to its trailing edge), or show the lookup sheet over a fixed set of matches
+            // (Debug/DebugScenario.swift)
             .task {
-                if UserDefaults.standard.string(forKey: "PTDebugLibraryMode") == "select" {
+                let mode = UserDefaults.standard.string(forKey: "PTDebugLibraryMode")
+                if mode == "select" || mode == "select-end" {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                     selecting = true
                     selected = Set(library.books.prefix(2).map(\.id))
@@ -860,34 +862,56 @@ private struct SelectBarScroller<Content: View>: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            content
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(key: BarRowFrameKey.self, value: geo.frame(in: .named(barRowSpace)))
-                    }
-                )
-        }
-        .scrollIndicators(.hidden)
-        .coordinateSpace(name: barRowSpace)
-        .background(
-            GeometryReader { geo in
-                Color.clear.preference(key: BarGlassWidthKey.self, value: geo.size.width)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                content
+                    .id(barRowID)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(key: BarRowFrameKey.self, value: geo.frame(in: .named(barRowSpace)))
+                        }
+                    )
             }
-        )
-        .onPreferenceChange(BarRowFrameKey.self) { row = $0 }
-        .onPreferenceChange(BarGlassWidthKey.self) { glass = $0 }
-        .mask(fade)
-        .overlay(alignment: .trailing) {
-            if more {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 6)
-                    // a signpost, not a button: the row itself is what is swiped
-                    .allowsHitTesting(false)
+            .scrollIndicators(.hidden)
+            .coordinateSpace(name: barRowSpace)
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(key: BarGlassWidthKey.self, value: geo.size.width)
+                }
+            )
+            .onPreferenceChange(BarRowFrameKey.self) { row = $0 }
+            .onPreferenceChange(BarGlassWidthKey.self) { glass = $0 }
+            .mask(fade)
+            .overlay(alignment: .trailing) {
+                if more {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.trailing, 6)
+                        // a signpost, not a button: the row itself is what is swiped
+                        .allowsHitTesting(false)
+                }
+            }
+            .onAppear {
+                // the simulator run's photograph of the bar at its trailing edge (`-PTDebugLibraryMode select-end`):
+                // there is nothing more that way, so neither the fade nor the chevron may be there
+                guard startsAtEnd else { return }
+                Task { @MainActor in
+                    // once the row has been laid out, so there is somewhere to scroll to
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    proxy.scrollTo(barRowID, anchor: .trailing)
+                }
             }
         }
+    }
+
+    /// Debug only: the row starts at its trailing edge, for the photograph of a bar with nothing more to show.
+    private var startsAtEnd: Bool {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "PTDebugLibraryMode") == "select-end"
+        #else
+        return false
+        #endif
     }
 
     /// What the row is masked with: solid, then a short fade at the trailing edge while there is more that way, so the
@@ -903,6 +927,9 @@ private struct SelectBarScroller<Content: View>: View {
 
 /// The row's coordinate space: its frame in here is `minX` = minus how far it has been scrolled.
 private let barRowSpace = "ptSelectBarRow"
+
+/// The row's id, so the debug photograph of the bar at its trailing edge has something to scroll to.
+private let barRowID = "ptSelectBarRowContent"
 
 private struct BarRowFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero

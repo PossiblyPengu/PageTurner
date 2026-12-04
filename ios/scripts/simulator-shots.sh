@@ -121,6 +121,8 @@ shot 91-who-this 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderShe
 shot 92-who-listening 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet wholisten
 shot 19-resume-prompt 8 -PTDebugScreen resume
 shot 19b-library-select 10 -PTDebugScreen library -PTDebugLibraryMode select
+# the same bar scrolled to its trailing edge: nothing is more that way, so no fade and no chevron
+shot 19c-library-select-end 12 -PTDebugScreen library -PTDebugLibraryMode select-end
 # BookMaster's sign-in sheet: the real site, and then the redirect home intercepted — a data: page
 # sends the web view to the return address with a made-up code, so the app should close the sheet,
 # try to spend the code and report that BookMaster refused it
