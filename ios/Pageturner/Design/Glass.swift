@@ -118,7 +118,7 @@ struct PTIconButton: View {
     }
 }
 
-// MARK: - Scrolling and tab bars
+// MARK: - Scrolling and width
 
 extension View {
     /// Content scrolls softly under the bars rather than hitting a hard edge.
@@ -126,26 +126,6 @@ extension View {
     func ptSoftScrollEdges() -> some View {
         if #available(iOS 26, *) {
             self.scrollEdgeEffectStyle(.soft, for: .all)
-        } else {
-            self
-        }
-    }
-
-    /// The tab bar shrinks away as you scroll down and returns on scroll up.
-    @ViewBuilder
-    func ptMinimizingTabBar() -> some View {
-        if #available(iOS 26, *) {
-            self.tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            self
-        }
-    }
-
-    /// Extend a hero image or tint behind the bars it sits under.
-    @ViewBuilder
-    func ptBackgroundExtension() -> some View {
-        if #available(iOS 26, *) {
-            self.backgroundExtensionEffect()
         } else {
             self
         }

@@ -46,9 +46,7 @@ extension Color {
     /// What a shadow is made of: warm brown in the lit room, plain dark in the other.
     static let ptShadow = soft(light: 0x3A2412, dark: 0x000000)
 
-    /// A book's other colours, for tiles, tags and Settings rows. Always a shape or a word, never a paragraph.
-    static let ptBrass = soft(light: 0x9C7A46, dark: 0xD0B183)
-    static let ptVerdigris = soft(light: 0x5E7F74, dark: 0x93B3A8)
+    /// The other colours, for the tiles on Settings rows. Always a shape or a word, never a paragraph.
     static let ptDenim = soft(light: 0x64809E, dark: 0x9BB6CE)
     static let ptPlum = soft(light: 0x8A7294, dark: 0xB6A0C0)
     static let ptSage = soft(light: 0x748A70, dark: 0xA0B69C)
@@ -155,16 +153,6 @@ struct PTRunningHead: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// The softest divider: a hairline that suggests an edge without drawing one.
-struct PTRule: View {
-    var body: some View {
-        Capsule()
-            .fill(Color.ptHairline.opacity(0.8))
-            .frame(height: 1)
-            .accessibilityHidden(true)
     }
 }
 
@@ -358,11 +346,6 @@ extension View {
             }
     }
 
-    /// A block across the width of a screen: a card, for a section rather than one thing.
-    func ptLeaf(tint: Color? = nil) -> some View {
-        ptCard(cornerRadius: 24, tint: tint)
-    }
-
     /// A filter chip: at rest a card-coloured capsule with a hairline edge; the one being shown poured like a gem.
     func ptChip(_ active: Bool) -> some View {
         self
@@ -386,21 +369,6 @@ extension View {
     /// The room behind a screen: warm paper edge to edge, the app's colour pooled faintly in its corners.
     func ptPage() -> some View {
         background { PTRoom().ignoresSafeArea() }
-    }
-
-    /// A book's colour poured into the top of the room behind a screen, settling into the paper. Text below the top
-    /// fifth sits on a light wash only, so muted text keeps its 4.5:1.
-    func ptStage(_ colour: Color) -> some View {
-        background {
-            ZStack {
-                Color.ptPage
-                LinearGradient(stops: [.init(color: colour.opacity(0.32), location: 0),
-                                       .init(color: colour.opacity(0.10), location: 0.2),
-                                       .init(color: colour.opacity(0.10), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea()
-        }
     }
 }
 

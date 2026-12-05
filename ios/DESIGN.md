@@ -49,7 +49,7 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   title are **eyebrows** — spaced capitals in the seal (`PTRunningHead`, `PTEyebrow`). Small figures are `ptFolio`.
 - **Covers stay the loudest thing** on a screen that has them (`BookCoverView`, unchanged: a bound book; a book with no
   art gets a jacket from BookMaster's twelve cloths). Now Playing and Book Info pour the cover's colour in from the top
-  (`ptStage`), lighter under the top fifth so muted text keeps 4.5:1.
+  (a gradient on Now Playing, `CoverTintBackdrop` on Book Info), lighter under the top fifth so muted text keeps 4.5:1.
 - **Motion** settles with springs through `ptAnimation`, the one place Reduce Motion is honoured; gems and tiles give
   a little under a finger.
 

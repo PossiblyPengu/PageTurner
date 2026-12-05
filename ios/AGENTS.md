@@ -64,7 +64,7 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   the background and read its output, not under a short timeout (a stack cut short leaves `wrangler` processes — `stack.sh stop`).
 - **No XCTest target, by decision:** pure logic is covered by `ios/Checks/bookmaster` on Linux (CI's
   `native-logic` job) and the screens by the `ios-sim` workflow's photographs. Do not add a UI test
-  suite; see the testing note in `AUDIT.md`.
+  suite: it would duplicate those checks at much higher flake cost.
 - When touching Readium calls, verify signatures against the toolkit source — the 3.x API changed a lot
   between releases. The `Archive Readium sources` CI step uploads the resolved checkout as the
   `readium-src` artifact.
@@ -130,17 +130,19 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
 
 ### UI structure (Liquid Glass; see `ios/DESIGN.md`)
 
-- The look is **calm** (`ios/DESIGN.md`, `Design/Theme.swift`; the web's `BookCover`/`PageHeader` match): soft shapes,
-  warm quiet colours and motion that settles — the covers are the loud thing on a screen, and everything drawn around them
-  stays quiet. `ptPage`/`ptCard`/`ptRaised` surfaces, `PTList`/`PTForm` instead of bare `List`/`Form`, `ptCard()` for a
-  card with generous round corners (12–26) washed with the book's colour and a wide faint shadow, `ptLeaf()` the same across
-  the width, `ptStage()` for a faint wash of a book's colour behind a screen, `ptIndexTab()` for the filter being shown,
-  `PTRunningHead`/`PTRule`/`PTRibbon` for a section's word, one hairline and a rounded bar that glides, `PTSolidButton` for
-  a soft white capsule, and `Font.ptSerif`/`ptDisplay`/`ptFolio` for a book's own name (the one serif), the app's rounded
-  titles and its figures. **No sharp corners, no hard rules, no heavy weights, no tracking, no small capitals**: a corner is
-  always rounded and a line is always a suggestion. Covers are `BookCoverView` (jacket in one of twelve cloths —
-  `Library/BookJacket.swift`, the same hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own
-  art** in white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
+- The look is the suite's **poured** one (`ios/DESIGN.md`, `Design/Theme.swift`; BookMaster's `.hero`/`.tile`/`.eyebrow`
+  are its twin): terracotta poured into a few surfaces, warm paper and ink everywhere else, and the covers stay the loudest
+  thing on a screen that has them. The pieces: `ptHero()` the poured terracotta surface (white ink, grain, two rings) for
+  the one thing a screen is about; `ptCard()` a lit-rim card with round corners (12–26) for everything else; the gem
+  (`PTGemButtonStyle`, what `ptButtonStyle(prominent: true)` gives) and `PTHeroButtonStyle` (white pill, on a hero) for the
+  one button that matters; `ptChip(_:)` for a filter; `PTIconTile` a symbol on a small poured tile; `PTEyebrow` and
+  `PTRunningHead` spaced capitals in the seal for the word over a title and a section's head; `PTRibbon` a rounded bar that
+  glides; `PTRoom`/`ptPage` the page's wash; `PTList`/`PTForm` instead of bare `List`/`Form`; and `Font.ptDisplay` (the
+  display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
+  `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured terracotta is white** — small
+  text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are `BookCoverView` (jacket in one of twelve cloths — `Library/BookJacket.swift`, the same
+  hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in
+  white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `ptAnimation`
   (a spring), the one place Reduce Motion is honoured.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,

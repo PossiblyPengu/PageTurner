@@ -67,15 +67,6 @@ enum CoverFetch {
         return image
     }
 
-    /// Warm the caches for jackets about to scroll on screen — the same
-    /// single-flight fetch at utility priority, so a cell that appears asks
-    /// the shared in-flight task, never a second request.
-    static func prefetch(_ urls: [URL]) {
-        for url in urls {
-            Task.detached(priority: .utility) { _ = await image(from: url) }
-        }
-    }
-
     /// True when the server already said no to this jacket, recently enough to
     /// trust the answer; an entry past its day is dropped and the url retried.
     private static func isMiss(_ url: URL) -> Bool {
