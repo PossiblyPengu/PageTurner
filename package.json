@@ -57,7 +57,7 @@
     "eslint": "^10.0.3",
     "fflate": "^0.8.3",
     "kokoro-js": "1.2.1",
-    "puppeteer-core": "^25.12.0",
+    "puppeteer-core": "^26.0.0",
     "vitest": "^4.1.0"
   }
 }
