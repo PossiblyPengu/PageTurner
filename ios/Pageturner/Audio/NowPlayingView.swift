@@ -47,7 +47,13 @@ struct NowPlayingView: View {
                 .padding(.horizontal, 26)
                 Spacer(minLength: 8)
             } else {
-                // landscape and accessibility text sizes have no height to spare for the art
+                // landscape and accessibility text sizes have no room for the spread: at large text the book still
+                // shows, small, above its name (the stack scrolls when it is taller than the screen)
+                if typeSize.isAccessibilitySize, verticalSizeClass != .compact {
+                    artwork
+                        .frame(maxHeight: 190)
+                        .padding(.bottom, 14)
+                }
                 titles
                     .padding(.horizontal, 26)
                 Spacer(minLength: 8)
@@ -55,6 +61,8 @@ struct NowPlayingView: View {
             scrubber
             transport
             extras
+                // the chips keep off the screen's edge: a row that does not fit at this margin drops to icons
+                .padding(.horizontal, 16)
         }
     }
 
@@ -206,7 +214,7 @@ struct NowPlayingView: View {
             if let chapter = shownChapter, player.chapters.count > 1 {
                 Text(chapter.title)
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
             }
         }

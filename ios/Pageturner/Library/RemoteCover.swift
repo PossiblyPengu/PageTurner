@@ -169,20 +169,23 @@ struct RemoteCover: View {
     var contentMode: ContentMode = .fill
     /// Told the image that answered, when the caller wants it (a backdrop tint).
     var onLoad: ((UIImage) -> Void)? = nil
+    /// What to bind in cloth when nothing answers — the book's title and author. Without it, a quiet symbol.
+    var jacket: (title: String, author: String)?
     @State private var image: UIImage?
     @State private var finished = false
 
-    init(urls: [URL], icon: String = "book.closed",
-         contentMode: ContentMode = .fill, onLoad: ((UIImage) -> Void)? = nil) {
+    init(urls: [URL], icon: String = "book.closed", contentMode: ContentMode = .fill,
+         jacket: (title: String, author: String)? = nil, onLoad: ((UIImage) -> Void)? = nil) {
         self.urls = urls
         self.icon = icon
         self.contentMode = contentMode
+        self.jacket = jacket
         self.onLoad = onLoad
     }
 
-    init(url: URL?, icon: String = "book.closed",
-         contentMode: ContentMode = .fill, onLoad: ((UIImage) -> Void)? = nil) {
-        self.init(urls: url.map { [$0] } ?? [], icon: icon, contentMode: contentMode, onLoad: onLoad)
+    init(url: URL?, icon: String = "book.closed", contentMode: ContentMode = .fill,
+         jacket: (title: String, author: String)? = nil, onLoad: ((UIImage) -> Void)? = nil) {
+        self.init(urls: url.map { [$0] } ?? [], icon: icon, contentMode: contentMode, jacket: jacket, onLoad: onLoad)
     }
 
     var body: some View {
@@ -197,7 +200,13 @@ struct RemoteCover: View {
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
                 } else if finished {
-                    Image(systemName: icon).foregroundStyle(.secondary)
+                    if let jacket, !jacket.title.isEmpty {
+                        // no art answered: the book as it would stand on the shelf, rather than a grey tile with a glyph
+                        JacketView(title: jacket.title, author: jacket.author)
+                            .aspectRatio(2 / 3, contentMode: contentMode == .fit ? .fit : .fill)
+                    } else {
+                        Image(systemName: icon).foregroundStyle(.secondary)
+                    }
                 } else {
                     ProgressView().controlSize(.small)
                 }

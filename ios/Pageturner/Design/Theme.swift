@@ -25,6 +25,9 @@ extension Color {
     static let ptRaised = soft(light: 0xEFE8DC, dark: 0x272220)
     /// The softest line: a suggestion of an edge, never a drawn rule.
     static let ptHairline = soft(light: 0xE6DCCC, dark: 0x352E28)
+    /// Small supporting text — a count, a chapter's name, a percent: quieter than `.secondary`, and still 4.5:1 or better on
+    /// the page, on a card and on a wash of a book's colour. (`.tertiary` is under 2:1 on cream; it is for a chevron.)
+    static let ptMuted = soft(light: 0x6B6258, dark: 0xA39B91)
 
     /// The seal — `Color.ptAccent` in `Glass.swift`, beside the glass it tints — is the one colour that is not the
     /// book's: a small figure, the filter being shown, a button's fill.
@@ -97,7 +100,7 @@ struct PTRunningHead: View {
             if let folio {
                 Text(folio)
                     .font(.ptFolio(.caption2))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
             }
         }
         .accessibilityElement(children: .combine)

@@ -239,7 +239,7 @@ struct BookDetailSheet: View {
                         if let status = book.bmStatus { Text("· \(BMShelf.label(forStatus: status))") }
                     }
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
                 }
                 .frame(maxWidth: .infinity)
                 if let p = book.progression, p > 0.001, !isFinished {
@@ -1050,7 +1050,7 @@ struct BookLookupSheet: View {
             if coverOnly || set.editions.count > 1 { previewing = set } else { pick(c) }
         } label: {
             VStack(spacing: 6) {
-                RemoteCover(urls: c.coverURLs)
+                RemoteCover(urls: c.coverURLs, jacket: (c.title, c.authors))
                     .frame(maxWidth: .infinity)
                     .aspectRatio(2 / 3, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -1099,7 +1099,7 @@ struct BookLookupSheet: View {
                 Text(c.title).font(.caption.weight(.medium)).lineLimit(2)
                 Text(c.authors).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 Text([c.year, c.pages.map { "\($0) pages" } ?? "", sourceKeys(c).joined(separator: " · ")].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                    .font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .top)
         }
@@ -1259,7 +1259,7 @@ private struct CoverPreviewSheet: View {
                         cropView(art)
                     } else {
                         RemoteCover(urls: shown.coverURLs, contentMode: .fit,
-                                    onLoad: { art = $0 })
+                                    jacket: (shown.title, shown.authors), onLoad: { art = $0 })
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -1274,7 +1274,7 @@ private struct CoverPreviewSheet: View {
                                     shown = edition
                                     art = nil
                                 } label: {
-                                    RemoteCover(urls: edition.coverURLs)
+                                    RemoteCover(urls: edition.coverURLs, jacket: (edition.title, edition.authors))
                                         .frame(width: 44, height: 66)
                                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                                         .overlay {
@@ -1304,7 +1304,7 @@ private struct CoverPreviewSheet: View {
                       ([shown.source] + shown.contributors).filter { !$0.contains("BookMaster") }.joined(separator: " · ")]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
 
                 if cropping {
                     HStack(spacing: 16) {

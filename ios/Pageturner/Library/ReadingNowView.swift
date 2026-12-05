@@ -205,7 +205,7 @@ struct ContinueStage: View {
                 if !lines.isEmpty {
                     Text(lines.joined(separator: "  ·  "))
                         .font(.footnote)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.ptMuted)
                         .lineLimit(2)
                 }
             }
@@ -243,7 +243,7 @@ struct ContinueStage: View {
                 Text(book.isAudio ? "Audiobook" : "Book")
             }
             .font(.ptFolio(.caption2))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Color.ptMuted)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progress")

@@ -139,7 +139,7 @@ struct HighlightsHubView: View {
                 }
                 Text([item.book.title, item.highlight.chapter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
             }
             .contentShape(Rectangle())

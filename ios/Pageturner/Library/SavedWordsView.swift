@@ -84,7 +84,7 @@ struct SavedWordsView: View {
                         }
                         Text([entry.book.title, entry.word.chapter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.ptMuted)
                             .lineLimit(1)
                     }
                     .contentShape(Rectangle())
@@ -123,7 +123,7 @@ struct SavedWordsView: View {
             if !all.isEmpty {
                 Text("Definitions are from Wiktionary — only the word is sent.")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
                     .padding(.bottom, 4)
             }
         }
@@ -252,7 +252,7 @@ struct WordReviewView: View {
                     Text(context).font(.callout.italic()).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Text(entry.book.title).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(entry.book.title).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
                     Spacer()
                     Button("Dictionary") { defining = SavedWordsView.DictionaryRequest(term: entry.word.word) }
                         .font(.caption.weight(.medium))

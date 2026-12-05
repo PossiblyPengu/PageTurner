@@ -106,19 +106,9 @@ struct FinishedBookSheet: View {
     /// The book beside its cover, small: how long it took and what was kept from it.
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
-            Group {
-                if let cover = library.coverThumbnail(for: current, maxPixels: 240) {
-                    Image(uiImage: cover).resizable().scaledToFit()
-                } else {
-                    Image(systemName: current.isAudio ? "headphones" : "book.closed.fill")
-                        .font(.title2)
-                        .frame(width: 60, height: 90)
-                        .background(Color.ptAccent.opacity(0.2))
-                }
-            }
-            .frame(width: 60, height: 90)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .accessibilityHidden(true)
+            // the book as it stands on the shelf: its art, or its jacket
+            BookCoverView(book: current, cover: library.coverThumbnail(for: current, maxPixels: 240), showsBadges: false, corner: 6)
+                .frame(width: 60)
             VStack(alignment: .leading, spacing: 3) {
                 Text(current.title)
                     .font(.headline)
@@ -149,17 +139,8 @@ struct FinishedBookSheet: View {
             router.openAfterDismissing(library.books.first { $0.id == next.id } ?? next, library: library)
         } label: {
             HStack(spacing: 12) {
-                Group {
-                    if let cover = library.coverThumbnail(for: next, maxPixels: 180) {
-                        Image(uiImage: cover).resizable().scaledToFit()
-                    } else {
-                        Image(systemName: next.isAudio ? "headphones" : "book.closed.fill")
-                            .frame(width: 40, height: 60)
-                            .background(Color.ptAccent.opacity(0.2))
-                    }
-                }
-                .frame(width: 44, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                BookCoverView(book: next, cover: library.coverThumbnail(for: next, maxPixels: 180), showsBadges: false, corner: 5)
+                    .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Text(next.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)

@@ -74,40 +74,8 @@ struct BookCoverView: View {
         .allowsHitTesting(false)
     }
 
-    /// A cloth-bound jacket for a book with no art: a colour chosen from its title and author, a ruled frame, the title in serif
-    /// and the author in small capitals. Lettering is sized to the cover, so a thumbnail is as tidy as a big one.
-    private var jacket: some View {
-        let base = Self.colour(for: book.title, author: book.author)
-        return GeometryReader { proxy in
-            let w = proxy.size.width
-            ZStack {
-                base
-                LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.24)], startPoint: .top, endPoint: .bottom)
-                RoundedRectangle(cornerRadius: max(1, w * 0.02), style: .continuous)
-                    .strokeBorder(.white.opacity(0.24), lineWidth: max(0.5, w * 0.007))
-                    .padding(w * 0.07)
-                VStack(spacing: w * 0.06) {
-                    Text(book.title)
-                        .font(.system(size: max(7, w * 0.125), weight: .semibold, design: .serif))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(5)
-                        .minimumScaleFactor(0.7)
-                    if !book.author.isEmpty, w >= 60 {
-                        Capsule().fill(.white.opacity(0.5)).frame(width: w * 0.2, height: max(0.5, w * 0.008))
-                        Text(book.author.uppercased())
-                            .font(.system(size: max(5.5, w * 0.066), weight: .medium, design: .serif))
-                            .tracking(w * 0.008)
-                            .opacity(0.88)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                    }
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, w * 0.15)
-                .padding(.vertical, w * 0.16)
-            }
-        }
-    }
+    /// A cloth-bound jacket for a book with no art — `JacketView`.
+    private var jacket: some View { JacketView(title: book.title, author: book.author) }
 
     private var badges: some View {
         HStack(alignment: .bottom) {
@@ -161,6 +129,47 @@ struct BookCoverView: View {
     static func tint(for book: Book, cover: UIImage?) -> Color {
         if let average = cover?.averageColor { return Color(average) }
         return colour(for: book.title, author: book.author)
+    }
+}
+
+/// The cloth a book with no art is bound in: its colour from title and author, a ruled frame, the title in serif and the author
+/// in small capitals. Lettering is sized to what it is given, so a thumbnail is as tidy as a big one — and a search result, a
+/// catalogue entry or a finished book without art looks as bound as one on the shelf.
+struct JacketView: View {
+    let title: String
+    let author: String
+
+    var body: some View {
+        let base = BookCoverView.colour(for: title, author: author)
+        return GeometryReader { proxy in
+            let w = proxy.size.width
+            ZStack {
+                base
+                LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.24)], startPoint: .top, endPoint: .bottom)
+                RoundedRectangle(cornerRadius: max(1, w * 0.02), style: .continuous)
+                    .strokeBorder(.white.opacity(0.24), lineWidth: max(0.5, w * 0.007))
+                    .padding(w * 0.07)
+                VStack(spacing: w * 0.06) {
+                    Text(title)
+                        .font(.system(size: max(7, w * 0.125), weight: .semibold, design: .serif))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(5)
+                        .minimumScaleFactor(0.7)
+                    if !author.isEmpty, w >= 60 {
+                        Capsule().fill(.white.opacity(0.5)).frame(width: w * 0.2, height: max(0.5, w * 0.008))
+                        Text(author.uppercased())
+                            .font(.system(size: max(5.5, w * 0.066), weight: .medium, design: .serif))
+                            .tracking(w * 0.008)
+                            .opacity(0.88)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, w * 0.15)
+                .padding(.vertical, w * 0.16)
+            }
+        }
     }
 }
 

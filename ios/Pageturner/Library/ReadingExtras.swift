@@ -69,7 +69,7 @@ struct ReadingGoalCard: View {
                         Spacer(minLength: 8)
                         Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) this week")
                             .font(.ptFolio(.caption2))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     // the week's own bar, when the reader has a week's goal
                     if weeklyGoal > 0 {

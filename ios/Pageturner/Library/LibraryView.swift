@@ -438,7 +438,7 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
             if let chapter = hit.chapter {
-                Text(chapter).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                Text(chapter).font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
             }
         }
         .padding(12)
@@ -540,7 +540,7 @@ struct LibraryView: View {
                                     .lineLimit(1)
                                 Text("\(shelfCount(key))")
                                     .font(.ptFolio(.caption2))
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(Color.ptMuted)
                             }
                             Capsule()
                                 .fill(active ? Color.ptAccent : Color.clear)
@@ -605,7 +605,7 @@ struct LibraryView: View {
                         .lineLimit(1)
                     Text("\(count)")
                         .font(.ptFolio(.caption2))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 Capsule().fill(Color.ptAccent).frame(height: 3)
             }

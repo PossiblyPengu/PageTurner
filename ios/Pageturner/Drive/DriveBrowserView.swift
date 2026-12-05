@@ -307,7 +307,7 @@ struct DriveFolderView: View {
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(file.name).foregroundStyle(.secondary)
-                    Text("In your library").font(.caption).foregroundStyle(.tertiary)
+                    Text("In your library").font(.caption).foregroundStyle(Color.ptMuted)
                 }
             }
         } else if GoogleDrive.isImportable(file) {
@@ -328,7 +328,7 @@ struct DriveFolderView: View {
                 Text(file.name).foregroundStyle(.secondary)
                 Text(file.isGoogleApp ? "A Google document — not a book file" : "Not a file Pageturner can add")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
             }
         }
     }
