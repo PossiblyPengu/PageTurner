@@ -44,8 +44,8 @@ struct BMShelfRow: Codable, Hashable, Identifiable {
 
 private struct BMShelfReply: Decodable { var books: [BMShelfRow] }
 
-/// Which shelf row a local book is — the ladder the push side runs, mirrored
-/// from `docs/js/bm-pull.js`: the pin, then a folded title + author match.
+/// Which shelf row a local book is — the ladder the push side runs: the pin,
+/// then a folded title + author match.
 enum BMShelf {
     private static func fold(_ s: String) -> String {
         s.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")

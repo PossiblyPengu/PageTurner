@@ -119,8 +119,8 @@ struct BookCoverView: View {
 
     /// Book cloth: oxblood, forest, navy, ochre… chosen from the book's title and author, so the same
     /// book always gets the same one and a shelf of plain jackets is a shelf of bound books, not a wall
-    /// of one hue. The colours and the hash are the web app's own (`BookJacket`), so a book that has no
-    /// art is one colour here and on BookMaster's pages.
+    /// of one hue. The colours and the hash are `BookJacket`'s, the same as BookMaster's
+    /// (`src/lib/cloth.ts`), so a book that has no art is one colour here and on BookMaster's pages.
     static func colour(for title: String, author: String) -> Color {
         Color(rgb: BookJacket.colour(title: title, author: author))
     }

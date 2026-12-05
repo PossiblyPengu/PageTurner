@@ -9,7 +9,7 @@ struct NeuralFile: Codable, Hashable {
 }
 
 /// A neural voice — a Piper model — that can be downloaded and spoken on the device.
-/// The same set the web app offers; see ios/scripts/make-neural-catalog.py.
+/// See ios/scripts/make-neural-catalog.py.
 struct NeuralVoice: LanguageListed, Codable, Hashable {
     enum Quality: String, Codable, Comparable {
         case xLow = "x_low", low, medium, high

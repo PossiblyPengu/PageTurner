@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// BookMaster sync, the Swift side of `docs/js/bookmaster.js`.
+/// BookMaster sync.
 ///
 /// Every call goes through the Pages Function at `pageturner.pages.dev`, the
 /// only place the bridge secret lives. Pushes the network can't take are parked

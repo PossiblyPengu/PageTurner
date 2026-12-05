@@ -10,8 +10,7 @@ under `ios/`.
 
 `ios/` contains **Pageturner**, a native SwiftUI reader and audiobook player built on the
 Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the web app (a PWA in
-`docs/`), which has been removed — the last commit that has it is `f251bbf`. Comments in the Swift
-sources that cite `docs/js/…` mean that removed code; read it from git history if you need it. See
+`docs/`), which has been removed — the last commit that has it is `f251bbf`. See
 `README.md` for the feature list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### Building and checking
@@ -140,7 +139,7 @@ sources that cite `docs/js/…` mean that removed code; read it from git history
   a soft white capsule, and `Font.ptSerif`/`ptDisplay`/`ptFolio` for a book's own name (the one serif), the app's rounded
   titles and its figures. **No sharp corners, no hard rules, no heavy weights, no tracking, no small capitals**: a corner is
   always rounded and a line is always a suggestion. Covers are `BookCoverView` (jacket in one of twelve cloths —
-  `Library/BookJacket.swift`, the web app's own hash and palette, Linux-checked), and the shelf names each book **on its own
+  `Library/BookJacket.swift`, the same hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own
   art** in white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `ptAnimation`
   (a spring), the one place Reduce Motion is honoured.
@@ -314,7 +313,7 @@ sources that cite `docs/js/…` mean that removed code; read it from git history
 
 ### BookMaster link (`ios/Pageturner/BookMaster/`)
 
-- `BookMasterClient` (it mirrored the removed web app's `docs/js/bookmaster.js`) pushes to
+- `BookMasterClient` pushes to
   `https://pageturner.pages.dev/api/bookmaster/<route>`; the Pages Function holds `PAGETURNER_SECRET`.
   Route names must be in that function's `ROUTES` set. Since BookMaster migration 0024,
   redeem also mints a per-device key (`BMUser.deviceKey`, sent as `x-pt-key` on every call);
@@ -467,7 +466,7 @@ sources that cite `docs/js/…` mean that removed code; read it from git history
   comes from Readium's state for device voices and from `NeuralTTSEngine` for neural ones, which has no word callbacks:
   `SpokenWords` (pure, Linux-checked) estimates each word's start from its length plus a pause per comma / full stop, spread over
   the audio's speech part, and `NeuralPlayer` reports how far the audio has played (~30×/s). The constants were fitted against
-  ~190 sentences by three Piper voices with an ASR's word timestamps as the reference (about 105 ms mean error; the web app's
+  ~190 sentences by three Piper voices with an ASR's word timestamps as the reference (about 105 ms mean error; a plain
   proportional-by-character estimate scores 136 ms). The ASR lags the sound by ~0.33 s — measured with isolated words.
   Scroll-mode follow centres on the painted mark — in Readium's decorator DOM a group's `> div` is a *static* wrapper
   parked at the end of the document (centring on it throws the page to the chapter's last screen); only the positioned

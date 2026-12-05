@@ -1,7 +1,7 @@
 import Foundation
 
-/// The cloth a book without cover art is bound in. This is the web app's rule, not a lookalike: the
-/// twelve colours and the hash are `COVER_CLOTH` and `hash` in `docs/js/util.js`, so a book that has
+/// The cloth a book without cover art is bound in. This is BookMaster's rule, not a lookalike: the
+/// twelve colours and the hash are the ones in BookMaster's `src/lib/cloth.ts`, so a book that has
 /// no art is one colour in Pageturner and on BookMaster's pages.
 ///
 /// The hash is FNV-1a over the UTF-16 code units of "title|author" — the web reads `charCodeAt`, not

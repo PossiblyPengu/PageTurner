@@ -3,8 +3,7 @@ import ReadiumNavigator
 
 /// Reading appearance and read-aloud preferences, shared by every book.
 struct ReaderSettings: Codable, Equatable {
-    /// The same five page palettes as the web reader (docs/js/reader.js), so a
-    /// book looks the same on either. The raw values of the first three are what
+    /// The five page palettes. The raw values of the first three are what
     /// earlier builds saved.
     enum ThemeChoice: String, Codable, CaseIterable, Identifiable {
         case paper, sepia, gray, night, black

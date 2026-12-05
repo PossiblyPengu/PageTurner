@@ -26,7 +26,7 @@ struct Bookmark: Identifiable, Codable, Hashable {
 }
 
 /// Dates in library.json and in backups. The catalogue is written as seconds since
-/// 1970 (and the web app's backups as milliseconds), but earlier builds wrote and
+/// 1970 (and the old web app's backups as milliseconds), but earlier builds wrote and
 /// read Foundation's default — seconds since 2001 — and a mismatch between the two
 /// moved every date forward 31 years with each save.
 enum StoredDate {
@@ -383,7 +383,7 @@ extension Book {
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var books: [Book] = []
-    /// Shelves (the web app's "collections") in the order they were made.
+    /// Shelves (BookMaster calls them collections) in the order they were made.
     @Published private(set) var shelves: [String] = UserDefaults.standard.stringArray(forKey: "shelves") ?? []
     @Published var importing = false
     /// Books whose file is no longer on the device (deleted in the Files app): marked, and they do not open.

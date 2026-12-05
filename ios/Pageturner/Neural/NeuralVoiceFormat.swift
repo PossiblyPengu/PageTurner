@@ -3,8 +3,8 @@ import Foundation
 /// Turns a Piper voice as published (an `.onnx` model and its `.onnx.json`) into what the
 /// on-device engine (sherpa-onnx) loads: the model with a few facts about the voice written
 /// into it, and a `tokens.txt`. Sherpa's own converted voices differ from Piper's originals in
-/// just these two things, so converting here lets the app download the original files — the
-/// same ones the web app uses — with nothing to unpack. Pure Foundation, checked on Linux
+/// just these two things, so converting here lets the app download the original files
+/// with nothing to unpack. Pure Foundation, checked on Linux
 /// (ios/Checks/bookmaster).
 enum NeuralVoiceFormat {
     enum Failure: Error, LocalizedError, Equatable {

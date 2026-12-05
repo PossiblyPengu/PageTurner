@@ -1,8 +1,8 @@
 import Foundation
 
-/// The jacket rule has to agree with the web app's (`docs/js/util.js`), or a book wears one colour in
-/// Pageturner and another on BookMaster's pages. The pinned indices below were printed by that file's
-/// own hash through `ios/Checks/bookmaster/jacket-index.mjs`, so a change on either side shows up here.
+/// The jacket rule has to agree with BookMaster's (`src/lib/cloth.ts`), or a book wears one colour in
+/// Pageturner and another on BookMaster's pages. The pinned indices below were printed by the same
+/// hash through `ios/Checks/bookmaster/jacket-index.mjs`, so a change on either side shows up here.
 func jacketChecks() {
     section("Jackets")
     check("twelve clothes, all different", Set(BookJacket.cloth).count == 12 && BookJacket.cloth.count == 12)

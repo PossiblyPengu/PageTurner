@@ -48,7 +48,7 @@ it, so the app feels one way from end to end.
   place Reduce Motion is honoured — a place that changes eases into the new one rather than jumping.
 - **A cover is a bound book** (`BookCoverView`): 6 pt corners, a hinge along the spine and a sheen over the paper, a
   hairline so a white page still reads, a tight shadow and a soft one. A book with no art gets a **jacket**: one of twelve
-  book-cloth colours picked from its title and author (the web's `generatedCover` picks the same way — FNV-1a over the
+  book-cloth colours picked from its title and author (BookMaster's pages pick the same way — FNV-1a over the
   UTF-16 code units, mod 12 — so a book is one colour in both; `BookJacket` holds it and `ios/Checks` pins both sides).
 - **The inks** are the seal (terracotta, `ptAccent`) and its softer companions — brass (`ptBrass`) for a goal reached,
   verdigris for what is listened to, plus `ptDenim`/`ptPlum`/`ptSage`/`ptBrick` for tags and Settings icons. Inks
