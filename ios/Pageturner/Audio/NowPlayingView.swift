@@ -125,8 +125,14 @@ struct NowPlayingView: View {
     // MARK: Pieces
 
     private var backdrop: some View {
-        // the book's colour, flat behind the whole player — the art is the only picture on the screen
-        Color.ptPage.overlay(tint.opacity(0.22)).ignoresSafeArea()
+        // the book's colour poured in from the top and settling over the rest of the player — the art is the only picture
+        // on the screen. Under the top fifth the wash is the even 0.22 the muted lines were measured on.
+        Color.ptPage
+            .overlay(LinearGradient(stops: [.init(color: tint.opacity(0.42), location: 0),
+                                            .init(color: tint.opacity(0.22), location: 0.18),
+                                            .init(color: tint.opacity(0.22), location: 1)],
+                                    startPoint: .top, endPoint: .bottom))
+            .ignoresSafeArea()
     }
 
     private var topBar: some View {
@@ -296,19 +302,28 @@ struct NowPlayingView: View {
                 Button { player.togglePlay() } label: {
                     Group {
                         if player.isLoading {
-                            ProgressView()
+                            ProgressView().tint(Color.ptOnAccent)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.system(size: 34, weight: .semibold))
                                 .ptSymbolSwap(on: player.isPlaying)
                         }
                     }
+                    .foregroundStyle(Color.ptOnAccent)
                     .frame(width: 88, height: 88)
+                    // the one gem on the player: poured, lit along its top, with a warm shadow under it
+                    .background {
+                        Circle()
+                            .fill(LinearGradient.ptGem)
+                            .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .clear],
+                                                                          startPoint: .top, endPoint: .center),
+                                                           lineWidth: 1))
+                            .shadow(color: Color.ptGemBottom.opacity(0.5), radius: 18, y: 10)
+                    }
                     .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 .disabled(player.isLoading)
-                .ptGlass(in: Circle(), tint: .ptAccent.opacity(0.55), interactive: true)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 transportButton("goforward.\(Int(skipFwd))", label: "Forward \(Int(skipFwd)) seconds", size: chapterSkips ? 56 : 64) {
                     player.skip(by: skipFwd)

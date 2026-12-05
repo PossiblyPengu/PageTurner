@@ -204,39 +204,47 @@ struct BMWebBrowserScreen: View {
     }
 }
 
-/// What a BookMaster tab shows before an account is linked: the pitch, and the way in.
+/// What a BookMaster tab shows before an account is linked: the pitch, on the suite's poured hero, and the way in.
 struct BMLinkPrompt: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "books.vertical.fill")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(Color.ptAccent)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your reading life, together")
-                    .font(.title2.bold())
-                Text("Link BookMaster to bring your shelf, streaks, goals, quotes and the other reader into Pageturner.")
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Image(systemName: "books.vertical.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .accessibilityHidden(true)
+                PTEyebrow("BookMaster", colour: .white.opacity(0.92))
             }
             VStack(alignment: .leading, spacing: 8) {
+                Text("Your reading life, together")
+                    .font(.ptDisplay(.largeTitle))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Link BookMaster to bring your shelf, streaks, goals, quotes and the other reader into Pageturner.")
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.92))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 10) {
                 Label("Progress follows you between devices", systemImage: "arrow.triangle.2.circlepath")
                 Label("Goals, streaks and your year in books", systemImage: "chart.bar.fill")
                 Label("A shared shelf and chat with your reading partner", systemImage: "person.2.fill")
             }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white.opacity(0.92))
             Button { router.showLink = true } label: {
                 Label("Link BookMaster", systemImage: "link")
                     .frame(maxWidth: .infinity)
                     // hug the button's edges at giant text instead of breaking mid-title
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.ptAccent)
+            .buttonStyle(PTHeroButtonStyle())
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .ptCard(cornerRadius: 20)
+        .padding(22)
+        .ptHero()
     }
 }

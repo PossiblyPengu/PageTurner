@@ -214,15 +214,26 @@ struct BookDetailSheet: View {
         return parts.isEmpty ? "Starting…" : parts.joined(separator: " · ")
     }
 
+    /// "EPUB  ·  1965  ·  Reading": what the book is, over its name.
+    private var kindLine: String {
+        var parts: [String] = [book.ext.uppercased()]
+        if let year = book.year { parts.append(year) }
+        if let status = book.bmStatus { parts.append(BMShelf.label(forStatus: status)) }
+        return parts.joined(separator: "  ·  ")
+    }
+
     /// The hero: the jacket centred on the page with its name under it, its progress a bar, the stars and the button —
     /// a book on display, with everything about it in the middle where the eye finds it.
     private var heroSection: some View {
         Section {
             VStack(spacing: 16) {
                 heroCover
-                VStack(spacing: 5) {
+                VStack(spacing: 6) {
+                    // what it is, as the eyebrow over its name: "EPUB · 1965 · Reading"
+                    PTEyebrow(kindLine)
+                        .multilineTextAlignment(.center)
                     Text(book.title)
-                        .font(.ptDisplay(.title2))
+                        .font(.ptDisplay(.title))
                         .multilineTextAlignment(.center)
                     if !book.author.isEmpty {
                         Button { router.librarySearch = book.author } label: {
@@ -233,13 +244,6 @@ struct BookDetailSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows this author’s books in the library")
                     }
-                    HStack(spacing: 6) {
-                        Text(book.ext.uppercased())
-                        if let year = book.year { Text("· \(year)") }
-                        if let status = book.bmStatus { Text("· \(BMShelf.label(forStatus: status))") }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(Color.ptMuted)
                 }
                 .frame(maxWidth: .infinity)
                 if let p = book.progression, p > 0.001, !isFinished {

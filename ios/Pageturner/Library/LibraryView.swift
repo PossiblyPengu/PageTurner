@@ -518,12 +518,12 @@ struct LibraryView: View {
         authorFilter = nil
     }
 
-    /// The shelves, as a strip across the top of the wall: each one's word and its count, the shelf being shown in the
-    /// app's ink with a bar of the seal under it. The covers below own the page — a strip over them, not a margin beside.
+    /// The shelves, as a strip of chips across the top of the wall: each one's word and its count, the shelf being shown
+    /// poured like a gem. The covers below own the page — a strip over them, not a margin beside.
     @ViewBuilder
     private var shelfStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .center, spacing: 8) {
                 if let authorFilter { authorStripChip(authorFilter) }
                 ForEach(shelfKeys, id: \.self) { key in
                     // an author's books stand in for any shelf: none is shown as being on beside them
@@ -532,21 +532,15 @@ struct LibraryView: View {
                         shelfKey = key
                         authorFilter = nil
                     } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                Text(shelfLabel(key))
-                                    .font(.subheadline.weight(active ? .bold : .medium))
-                                    .foregroundStyle(active ? Color.primary : Color.secondary)
-                                    .lineLimit(1)
-                                Text("\(shelfCount(key))")
-                                    .font(.ptFolio(.caption2))
-                                    .foregroundStyle(Color.ptMuted)
-                            }
-                            Capsule()
-                                .fill(active ? Color.ptAccent : Color.clear)
-                                .frame(height: 3)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(shelfLabel(key))
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            Text("\(shelfCount(key))")
+                                .font(.ptFolio(.caption))
+                                .foregroundStyle(active ? Color.ptOnAccent : Color.ptMuted)
                         }
-                        .contentShape(Rectangle())
+                        .ptChip(active)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
@@ -554,8 +548,10 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 2)
+            // room for the shown chip's shadow, which the strip would otherwise clip
+            .padding(.vertical, 8)
         }
+        .padding(.vertical, -6)
     }
 
     /// "Added “Dune”", "Added 3 books".
@@ -596,20 +592,15 @@ struct LibraryView: View {
     private func authorStripChip(_ author: String) -> some View {
         let count = library.books.filter { BMShelf.sameAuthor(author, $0.author) && $0.textVersionOf == nil }.count
         return Button { showAll() } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Image(systemName: "xmark").font(.caption2.weight(.bold))
-                    Text(author)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
-                    Text("\(count)")
-                        .font(.ptFolio(.caption2))
-                        .foregroundStyle(Color.ptMuted)
-                }
-                Capsule().fill(Color.ptAccent).frame(height: 3)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "xmark").font(.caption2.weight(.bold))
+                Text(author)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text("\(count)")
+                    .font(.ptFolio(.caption))
             }
-            .contentShape(Rectangle())
+            .ptChip(true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Books by \(author), \(count == 1 ? "1 book" : "\(count) books")")

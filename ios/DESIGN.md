@@ -25,42 +25,42 @@ it: floating reader chrome, the mini player, the library's hero card.
 6. Dynamic Type, VoiceOver labels and Reduce Transparency must keep working:
    no fixed-height text, every icon-only button has an `accessibilityLabel`.
 
-## The look (Aug 2026 overhaul): calm
+## The look (Dec 2026): poured — the suite's language
 
-Soft shapes, warm quiet colours, and movement that settles rather than snaps. The covers are the loud thing on a
-screen; everything the app draws around them stays quiet. `Design/Theme.swift` holds it, and every screen draws through
-it, so the app feels one way from end to end.
+Pageturner speaks the language BookMaster, Kindred and Quest Log speak on the web (BookMaster's `src/styles/suite.css`
+is the reference). `Design/Theme.swift` holds it and every screen draws through it.
 
-- **Rounded, generously.** A corner is never sharp: `ptCard()` takes a radius into the app's soft range (12–26) and
-  adds a wide, faint shadow — a card resting on the page. `ptLeaf()` is the same for a section across the width.
-  `ptIndexTab(active)` is a capsule with a suggestion of an edge, never a rule. `PTRibbon` is a rounded bar that
-  glides to each new place (`spring`), and `PTRule` is a single hairline rather than a drawn line.
-- **Warm, quiet colour.** Screens sit on warm paper (`ptPage`), cards on `ptCard`, a surface behind content on
-  `ptRaised`, the softest edge on `ptHairline`. The one colour that is not the book's is the seal (`Color.ptAccent`),
-  used small: a figure, the filter being shown, a button's fill.
-- **The book's colour, washed.** The Continue card takes a wash of the cover's colour (`BookCoverView.tint`,
-  `ptCard(cornerRadius:tint:)`); a grid cell names each book on its own art in white with a soft shadow behind the
-  lettering, never a block over the picture. `ptStage(colour)` puts a book's light faintly behind a whole screen.
-- **Soft type.** A book's name is the one serif (`Font.ptSerif`); the app's own titles are rounded and semibold
-  (`Font.ptDisplay`); figures are rounded (`Font.ptFolio`). Navigation titles are rounded (`PTAppearance.install`). No
-  heavy weights, no drawn rules, no small-capital tracking.
-- **Fluid motion.** Changes settle with springs (`spring(duration:bounce:)`) through `ptAnimation`, which is the one
-  place Reduce Motion is honoured — a place that changes eases into the new one rather than jumping.
-- **A cover is a bound book** (`BookCoverView`): 6 pt corners, a hinge along the spine and a sheen over the paper, a
-  hairline so a white page still reads, a tight shadow and a soft one. A book with no art gets a **jacket**: one of twelve
-  book-cloth colours picked from its title and author (BookMaster's pages pick the same way — FNV-1a over the
-  UTF-16 code units, mod 12 — so a book is one colour in both; `BookJacket` holds it and `ios/Checks` pins both sides).
-- **The inks** are the seal (terracotta, `ptAccent`) and its softer companions — brass (`ptBrass`) for a goal reached,
-  verdigris for what is listened to, plus `ptDenim`/`ptPlum`/`ptSage`/`ptBrick` for tags and Settings icons. Inks
-  colour small shapes and figures — never a paragraph of text.
+- **The room.** Warm paper (`ptPage`) with the seal pooled faintly in its top corner and the pour on the far side
+  (`PTRoom`, behind `ptPage()`, `PTList` and `PTForm`) — the web's `body::before` wash.
+- **The hero — one per screen at most.** `ptHero()` pours the suite's terracotta (`ptHeroA` #B05630 → `ptHeroB`
+  #682C18, the web's `--hero-a/--hero-b`) with a glow in its top corner, a shade in the bottom one, a faint ring off its
+  edge, a lit top rim and a long warm shadow. Everything on it is white: `PTEyebrow(_, colour: .white.opacity(0.92))`,
+  `PTRibbon(onHero: true)`, `PTHeroButtonStyle` (a white pill with the label in `ptHeroB`). Heroes: the book you are in
+  (Read), the week (Reading Stats), the pitch (BookMaster before linking).
+- **Cards.** `ptCard()` — 24 pt corners (16–30), a hairline edge, and a deep soft shadow cast by a copy behind it (so
+  nothing on the card casts one and nothing clips it); a whisper of a book's colour when it is about one book.
+- **Gems.** The one button that matters is `ptButtonStyle(prominent: true)` = `PTGemButtonStyle`: the seal poured top
+  to bottom (`ptGemTop` → `ptGemBottom`), lit along its top edge, a warm shadow; `ptOnAccent` ink, 5:1 or better in
+  both rooms. The shelf being shown is a gem chip (`ptChip(true)`); the play button is a gem; bars fill with it.
+- **Tiles.** `PTIconTile` — a symbol on a small poured tile (the hero pour, or a colour of the book's poured the same
+  way): Settings rows, the goal card, the partner and notes rows, the backup reminder.
+- **Type.** Titles are the display serif, bold (`Font.ptDisplay`, New York — the web's Fraunces), and so are the
+  navigation titles (`PTAppearance.install`). Big figures are `Font.ptFigure`. A section's head and the label over a
+  title are **eyebrows** — spaced capitals in the seal (`PTRunningHead`, `PTEyebrow`). Small figures are `ptFolio`.
+- **Covers stay the loudest thing** on a screen that has them (`BookCoverView`, unchanged: a bound book; a book with no
+  art gets a jacket from BookMaster's twelve cloths). Now Playing and Book Info pour the cover's colour in from the top
+  (`ptStage`), lighter under the top fifth so muted text keeps 4.5:1.
+- **Motion** settles with springs through `ptAnimation`, the one place Reduce Motion is honoured; gems and tiles give
+  a little under a finger.
 
 ## Structure
 
 ```
 TabView                       (iOS 26: minimises on scroll, mini player docks above it)
-├─ Read         the book you are in, as a soft card — its cover resting on a wash of its own colour, the title and what
-│               is left of it beneath — today's goal as a leaf, the two tiles beside it (what you are listening to, what
-│               comes next), the other reader, what you kept, and "Also reading" as a softly spaced wall of covers
+├─ Read         the book you are in, as the screen's hero — its cover standing on the poured terracotta, the title and
+│               what is left of it in white, a white Read pill — today's goal as a card with a big serif figure, the two
+│               tiles beside it (what you are listening to, what comes next), the other reader, what you kept, and
+│               "Also reading" as a wall of covers
 ├─ Library      NavigationStack: a shelf strip across the top · the covers below it in a soft grid, named on their own
 │               art (series sections, or the wall) · search finds passages too
 ├─ BookMaster   tracking: this phone's reading time always; linked: streak, goals, achievements, shelf, partner,
@@ -77,11 +77,11 @@ Settings:  gear in the Library toolbar → sheet (BookMaster, read-aloud voice, 
 
 | Screen | Liquid Glass treatment |
 |---|---|
-| Reading | The soft card: the cover resting on a wash of its colour, its title beneath, a rounded progress bar and one glass button, the goal as a leaf, two tiles, "Also reading"; no glass but the buttons |
-| Library | A softly spaced wall of covers, named on their own art, under a shelf strip and a glass nav bar; rounded progress on covers |
-| Book detail | Large rounded cover, tinted backdrop (`backgroundExtensionEffect`), glass action buttons (Read / Listen) |
+| Reading | The hero: the cover on the poured terracotta, its title in the display serif, a white progress bar and a white pill; the goal card, two tiles, the partner and notes cards, "Also reading" |
+| Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title |
+| Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. |
-| Now Playing | A spread: jacket and its name side by side over a flat cover-tinted backdrop, scrubber under them, glass transport cluster in one container, speed/sleep as glass menus |
+| Now Playing | A spread: jacket and its name side by side over the cover's colour poured from the top, scrubber under them, glass skips around a gem play button, speed/sleep as glass menus |
 | Mini player | `tabViewBottomAccessory`: art, title, play/pause, skip, with a soft bar along its bottom edge |
 | Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
 

@@ -201,7 +201,7 @@ struct FinishedBookSheet: View {
                       systemImage: drive ? "icloud.and.arrow.up" : "trash")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .ptButtonStyle(prominent: true)
             Text(drive
                  ? "The book stays in your library, with your place and notes, and can be downloaded again from Google Drive."
                  : "The book stays in your library, with your place, highlights and notes. Give it the file again to read it again.")

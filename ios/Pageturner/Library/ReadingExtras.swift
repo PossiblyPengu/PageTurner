@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The day's reading as one figure on a block of the screen: the minutes so far against the goal, the streak beneath,
+/// The day's reading as one figure on a card: the minutes so far against the goal, the streak beneath,
 /// and the week's own bar under them — a number and two bars, not a dial to read around.
 struct ReadingGoalCard: View {
     @ObservedObject private var log = ReadingLog.shared
@@ -16,10 +16,9 @@ struct ReadingGoalCard: View {
         let reached = today >= target
         let fraction = min(max(today / target, 0), 1)
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(reached ? "Goal reached" : "Reading today")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(reached ? Color.ptBrass : Color.secondary)
+            HStack(spacing: 10) {
+                PTIconTile(systemImage: reached ? "checkmark.seal.fill" : "book.fill", size: 30)
+                PTEyebrow(reached ? "Goal reached" : "Reading today")
                 Spacer(minLength: 8)
                 Menu {
                     Section("Daily goal") {
@@ -50,9 +49,8 @@ struct ReadingGoalCard: View {
                     // the day, as one figure with the goal beside it — nothing to read around
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(ReadingStats.duration(minutes: today))
-                            .font(.ptDisplay(.largeTitle))
-                            .monospacedDigit()
-                            .foregroundStyle(reached ? Color.ptBrass : Color.primary)
+                            .font(.ptFigure(.largeTitle))
+                            .foregroundStyle(reached ? Color.ptAccent : Color.primary)
                         Text("of \(goal) min")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -62,9 +60,10 @@ struct ReadingGoalCard: View {
                         .ptAnimation(.smooth(duration: 0.6), value: today)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         if stats.currentStreak > 0 {
-                            Text("\(stats.currentStreak)-day streak")
+                            Label("\(stats.currentStreak)-day streak", systemImage: "flame.fill")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(.secondary)
+                                .labelStyle(PTTintedIconLabel())
                         }
                         Spacer(minLength: 8)
                         Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) this week")
@@ -88,14 +87,14 @@ struct ReadingGoalCard: View {
             .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")\(weeklyGoal > 0 ? ", \(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week" : "")")
             .accessibilityHint("Opens your reading stats")
         }
-        .padding(.vertical, 16)
-        .ptLeaf()
+        .padding(18)
+        .ptCard()
         .sheet(isPresented: $showStats) { ReadingStatsSheet() }
     }
 }
 
-/// What the other reader has been up to, on the Reading tab: their book and a count of suggestions waiting — a line on
-/// the screen rather than a card on it.
+/// What the other reader has been up to, on the Reading tab: their book and a count of suggestions waiting, on a card
+/// with the suite's tile.
 struct PartnerStrip: View {
     @Environment(AppRouter.self) private var router
     @State private var together: BMTogether?
@@ -105,9 +104,7 @@ struct PartnerStrip: View {
             if let partner = together?.partner {
                 Button { router.showBookMaster(.together) } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "person.2.fill")
-                            .font(.title3)
-                            .foregroundStyle(Color.ptAccent)
+                        PTIconTile(systemImage: "person.2.fill", size: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(line(partner))
                                 .font(.ptDisplay(.headline))
@@ -122,9 +119,10 @@ struct PartnerStrip: View {
                             }
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
-                    .padding(.vertical, 12)
+                    .padding(14)
+                    .ptCard(cornerRadius: 22)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -161,9 +159,7 @@ struct ReadingTile: View {
             VStack(alignment: .leading, spacing: 8) {
                 BookCoverView(book: book, cover: cover, showsBadges: false, corner: 8)
                     .frame(maxWidth: .infinity)
-                Text(eyebrow)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.ptAccent)
+                PTEyebrow(eyebrow)
                     .lineLimit(1)
                 Text(book.title)
                     .font(.ptDisplay(.headline))
@@ -183,5 +179,15 @@ struct ReadingTile: View {
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens it")
+    }
+}
+
+/// A label whose icon takes the seal and whose words keep the label's own colour — a streak's flame.
+struct PTTintedIconLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.foregroundStyle(Color.ptAccent)
+            configuration.title
+        }
     }
 }

@@ -348,7 +348,7 @@ struct OPDSFeedView: View {
                 ProgressView()
             } else {
                 Button("Get") { Task { await get(entry) } }
-                    .buttonStyle(.borderedProminent)
+                    .ptButtonStyle(prominent: true)
                     .controlSize(.small)
                     .tint(.ptAccent)
             }

@@ -7,11 +7,14 @@ struct ReadingStatsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var stats: ReadingStats { log.stats }
+    /// The week's figure on the hero, scaled with the reader's text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var heroFigure: CGFloat = 60
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    hero
                     figures
                     chart
                     books
@@ -40,6 +43,24 @@ struct ReadingStatsSheet: View {
 
     // MARK: The numbers
 
+    /// The week, on the screen's poured surface: one big figure and the streak under it.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PTEyebrow("This week", colour: .white.opacity(0.92))
+            Text(ReadingStats.duration(minutes: stats.minutesLast7Days))
+                .font(.system(size: heroFigure, weight: .bold, design: .serif).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(heroLine)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.92))
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ptHero()
+        .accessibilityElement(children: .combine)
+    }
+
     private var figures: some View {
         VStack(spacing: 0) {
             figure("Today", daily)
@@ -52,7 +73,16 @@ struct ReadingStatsSheet: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 3)
-        .ptCard(cornerRadius: 18)
+        .ptCard(cornerRadius: 22)
+    }
+
+    /// "3-day streak · best 5 days", or the sittings so far before there is a streak.
+    private var heroLine: String {
+        guard stats.currentStreak > 0 else {
+            return "\(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings") in all"
+        }
+        let now = "\(stats.currentStreak)-day streak"
+        return stats.longestStreak > stats.currentStreak ? "\(now) · best \(Self.streak(stats.longestStreak))" : now
     }
 
     private var streakLine: String {
@@ -101,7 +131,7 @@ struct ReadingStatsSheet: View {
                 ForEach(days) { day in
                     VStack(spacing: 5) {
                         Capsule()
-                            .fill(day.minutes > 0 ? Color.ptAccent : Color.ptAccent.opacity(0.14))
+                            .fill(day.minutes > 0 ? AnyShapeStyle(LinearGradient.ptGem) : AnyShapeStyle(Color.ptAccent.opacity(0.14)))
                             .frame(height: max(4, 64 * day.minutes / peak))
                         Text(day.date.formatted(.dateTime.weekday(.narrow)))
                             .font(.caption2)
@@ -115,7 +145,7 @@ struct ReadingStatsSheet: View {
             .frame(height: 84, alignment: .bottom)
         }
         .padding(14)
-        .ptCard(cornerRadius: 18)
+        .ptCard(cornerRadius: 22)
     }
 
     // MARK: By book
@@ -146,7 +176,7 @@ struct ReadingStatsSheet: View {
                 }
             }
             .padding(14)
-            .ptCard(cornerRadius: 18)
+            .ptCard(cornerRadius: 22)
         }
     }
 

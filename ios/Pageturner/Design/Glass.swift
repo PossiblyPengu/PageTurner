@@ -83,13 +83,14 @@ struct PTGlassGroup<Content: View>: View {
 // MARK: - Buttons
 
 extension View {
-    /// `.glass` / `.glassProminent` on iOS 26, `.bordered` / `.borderedProminent` before.
+    /// Prominent: the suite's gem (`PTGemButtonStyle` in `Theme.swift`) — the one button that matters on a screen.
+    /// Otherwise `.glass` on iOS 26, `.bordered` before.
     @ViewBuilder
     func ptButtonStyle(prominent: Bool = false) -> some View {
-        if #available(iOS 26, *) {
-            if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
+        if prominent {
+            self.buttonStyle(PTGemButtonStyle())
         } else {
-            if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+            if #available(iOS 26, *) { self.buttonStyle(.glass) } else { self.buttonStyle(.bordered) }
         }
     }
 }

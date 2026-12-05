@@ -89,35 +89,37 @@ struct BackupReminder: View {
         // a side column of buttons leaves the text a sliver at accessibility sizes — stack instead
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(Color.ptAccent)
-                    Text("Back up your library").font(.subheadline.weight(.semibold))
+                HStack(spacing: 10) {
+                    PTIconTile(systemImage: "externaldrive.badge.checkmark", size: 34)
+                    Text("Back up your library").font(.ptDisplay(.headline))
                 }
                 Text("A sideloaded app can be wiped when its signing lapses. A backup keeps your books, places and highlights.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
-                    Button("Back Up", action: onBackUp).font(.subheadline.weight(.semibold))
-                    Button("Later", action: onLater).font(.caption).foregroundStyle(.secondary)
+                    Button("Back Up", action: onBackUp).ptButtonStyle(prominent: true)
+                    Button("Later", action: onLater).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
             }
-            .padding(12)
-            .ptCard(cornerRadius: 18, tint: .ptAccent)
+            .padding(16)
+            .ptCard(cornerRadius: 22, tint: .ptAccent)
         } else {
-            HStack(spacing: 12) {
-                Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(Color.ptAccent).font(.title3)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Back up your library").font(.subheadline.weight(.semibold))
+            HStack(alignment: .top, spacing: 14) {
+                PTIconTile(systemImage: "externaldrive.badge.checkmark", size: 40)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Back up your library").font(.ptDisplay(.headline))
                     Text("A sideloaded app can be wiped when its signing lapses. A backup keeps your books, places and highlights.")
                         .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 18) {
+                        Button("Back Up", action: onBackUp).ptButtonStyle(prominent: true)
+                        Button("Later", action: onLater).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 8)
                 }
                 Spacer(minLength: 0)
-                VStack(spacing: 6) {
-                    Button("Back Up", action: onBackUp).font(.subheadline.weight(.semibold))
-                    Button("Later", action: onLater).font(.caption).foregroundStyle(.secondary)
-                }
             }
-            .padding(12)
-            .ptCard(cornerRadius: 18, tint: .ptAccent)
+            .padding(16)
+            .ptCard(cornerRadius: 22, tint: .ptAccent)
         }
     }
 }

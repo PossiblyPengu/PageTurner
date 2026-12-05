@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The Reading tab is the book you are in, as a poster: its cover standing on a stage of the book's own colour across
-/// the page, the title and what is left of it printed on that stage, and one solid button — not a card beside a small
-/// cover on a list. Beneath it: the day's reading, the others you have begun, and the other reader.
+/// The Reading tab is the book you are in, as the screen's hero: its cover standing on the poured terracotta, the title
+/// and what is left of it in white on it, and one white button. Beneath it: the day's reading, the others you have begun,
+/// and the other reader.
 struct ReadingNowView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
@@ -144,9 +144,7 @@ struct ReadingNowView: View {
     /// Everything kept from every book, as one line to it.
     private var notesRow: some View {
         HStack(spacing: 14) {
-            Image(systemName: "highlighter")
-                .font(.title3)
-                .foregroundStyle(Color.ptAccent)
+            PTIconTile(systemImage: "highlighter", size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Highlights & saved words").font(.ptDisplay(.headline))
                 Text("\(notesCount) across your books")
@@ -154,17 +152,19 @@ struct ReadingNowView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 12)
+        .padding(14)
+        .ptCard(cornerRadius: 22)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens them")
     }
 }
 
-/// The book you are in, as a soft card: its cover resting on a warm surface washed with the book's own colour, its title
-/// beneath it, what is left of it, and one gentle button — calm, with nothing on it white-on-colour or hard-edged.
+/// The book you are in, on the screen's one poured surface: the suite's terracotta with its cover standing on it, the
+/// title in the display serif and what is left of it in white, a white bar for where you are, and a white pill to go
+/// back in — the same hero BookMaster opens on.
 struct ContinueStage: View {
     let book: Book
     let cover: UIImage?
@@ -172,40 +172,36 @@ struct ContinueStage: View {
     let finish: String?
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The card's wash, once the cover has been sampled — the jacket's colour until it has.
-    @State private var tint: Color?
 
     private var fraction: Double { min(max(book.progression ?? 0, 0), 1) }
     private var percent: Int { Int((fraction * 100).rounded()) }
 
     var body: some View {
         let lines = [timeLeft, finish].compactMap { $0 }
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
+            PTEyebrow(book.isAudio ? "Keep listening" : "Continue reading", colour: .white.opacity(0.92))
             BookCoverView(book: book, cover: cover, showsBadges: false, corner: 10)
-                .frame(height: typeSize.isAccessibilitySize ? 200 : 260)
+                .frame(height: typeSize.isAccessibilitySize ? 200 : 250)
                 .frame(maxWidth: .infinity)
-                // resting on the card rather than floating above it
-                .shadow(color: .black.opacity(0.16), radius: 16, y: 8)
+                // standing on the pour, lifted off it
+                .shadow(color: .black.opacity(0.38), radius: 22, y: 16)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                Text(book.isAudio ? "Keep listening" : "Continue reading")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.ptAccent)
                 Text(book.title.trimmingCharacters(in: .whitespaces))
-                    .font(.ptDisplay(.title))
-                    .foregroundStyle(.primary)
+                    .font(.ptDisplay(.largeTitle))
                     .lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !book.author.isEmpty {
                     Text(book.author)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.headline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.92))
                         .lineLimit(1)
                 }
                 if !lines.isEmpty {
                     Text(lines.joined(separator: "  ·  "))
-                        .font(.footnote)
-                        .foregroundStyle(Color.ptMuted)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.92))
                         .lineLimit(2)
                 }
             }
@@ -213,37 +209,34 @@ struct ContinueStage: View {
             Button(action: action) {
                 Label(book.isAudio ? "Play" : "Read",
                       systemImage: book.isAudio ? "play.fill" : "book.fill")
-                    .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
             }
-            .ptButtonStyle(prominent: true)
-            .controlSize(.large)
+            .buttonStyle(PTHeroButtonStyle())
         }
-        .padding(20)
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .ptCard(cornerRadius: 28, tint: tint ?? BookCoverView.colour(for: book.title, author: book.author))
+        .ptHero()
         .padding(.horizontal, 18)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
-        // keyed to the image instance, so a swapped jacket re-tints the card
-        .task(id: book.title + (cover.map { String(ObjectIdentifier($0).hashValue) } ?? "")) {
-            tint = BookCoverView.tint(for: book, cover: cover)
-        }
         .accessibilityElement(children: .contain)
     }
 
-    /// Where the reader is: a soft bar in the app's own colour, settling into each new place rather than jumping to it.
+    /// Where the reader is: the percent as a figure, and a white bar settling into each new place rather than jumping.
     private var progress: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PTRibbon(fraction: fraction)
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
                 Text("\(percent)%")
+                    .font(.ptFigure(.title2))
                 Spacer(minLength: 8)
                 Text(book.isAudio ? "Audiobook" : "Book")
+                    .font(.ptFolio(.caption))
+                    .foregroundStyle(.white.opacity(0.92))
             }
-            .font(.ptFolio(.caption2))
-            .foregroundStyle(Color.ptMuted)
+            PTRibbon(fraction: fraction, onHero: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progress")

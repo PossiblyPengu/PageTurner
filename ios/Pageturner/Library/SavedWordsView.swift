@@ -202,7 +202,7 @@ struct WordReviewView: View {
                             Button { grade(entry, knew: true) } label: {
                                 Label("Knew It", systemImage: "checkmark").frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .ptButtonStyle(prominent: true)
                             .tint(.ptAccent)
                         }
                         .controlSize(.large)
@@ -212,7 +212,7 @@ struct WordReviewView: View {
                         } label: {
                             Text("Show the Meaning").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .ptButtonStyle(prominent: true)
                         .tint(.ptAccent)
                         .controlSize(.large)
                     }

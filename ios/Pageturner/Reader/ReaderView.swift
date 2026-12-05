@@ -419,7 +419,7 @@ struct ReaderView: View {
                     Button("Try Again") { model.retry() }
                         .buttonStyle(.bordered)
                     Button("Back to Library") { onBack() }
-                        .buttonStyle(.borderedProminent)
+                        .ptButtonStyle(prominent: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

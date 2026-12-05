@@ -1,11 +1,12 @@
 import SwiftUI
 import UIKit
 
-// The look, in one place: **calm**. Soft shapes, warm quiet colours, and movement that settles rather than snaps.
-// The covers are the loud thing on a screen; everything the app draws around them stays quiet — rounded generously (a
-// corner is never sharp, a line is never hard), and spacing is room rather than rules. Colours are the book's, softened
-// into washes. Every screen draws through these helpers, so the app feels one way from end to end. System controls
-// (bars, sheets, menus, glass) stay the system's.
+// The look, in one place — the suite's: **poured**. Pageturner speaks the language BookMaster, Kindred and Quest Log
+// speak on the web: warm paper with a wash of the app's colour pooled in its corners; soft, deep cards; one loud
+// surface on a screen — the terracotta poured, white ink on it — for the thing you came for; a serif for anything with a
+// name; small labels in spaced capitals; the one button that matters filled like a gem. Covers are still the loudest
+// thing on a screen that has them. Every screen draws through these helpers, so the app is one piece with the web apps.
+// System controls (bars, sheets, menus, glass) stay the system's.
 
 extension Color {
     /// A colour that differs in the dark room. 0xRRGGBB each.
@@ -17,22 +18,35 @@ extension Color {
         })
     }
 
-    /// The room a screen sits in: warm, quiet paper — never a hard white.
+    /// The room a screen sits in: warm paper — never a hard white.
     static let ptPage = soft(light: 0xF8F4ED, dark: 0x131110)
-    /// A card laid gently on it.
-    static let ptCard = soft(light: 0xFFFDFA, dark: 0x1C1917)
+    /// A card laid on it.
+    static let ptCard = soft(light: 0xFFFDFA, dark: 0x1E1A17)
     /// A surface resting behind content, a shade in from the room.
-    static let ptRaised = soft(light: 0xEFE8DC, dark: 0x272220)
-    /// The softest line: a suggestion of an edge, never a drawn rule.
-    static let ptHairline = soft(light: 0xE6DCCC, dark: 0x352E28)
+    static let ptRaised = soft(light: 0xEFE8DC, dark: 0x2A2421)
+    /// The softest line: the edge of a card, a divider — a suggestion, never a drawn rule.
+    static let ptHairline = soft(light: 0xE6DCCC, dark: 0x3A322C)
     /// Small supporting text — a count, a chapter's name, a percent: quieter than `.secondary`, and still 4.5:1 or better on
     /// the page, on a card and on a wash of a book's colour. (`.tertiary` is under 2:1 on cream; it is for a chevron.)
     static let ptMuted = soft(light: 0x6B6258, dark: 0xA39B91)
 
-    /// The seal — `Color.ptAccent` in `Glass.swift`, beside the glass it tints — is the one colour that is not the
-    /// book's: a small figure, the filter being shown, a button's fill.
+    /// The seal — `Color.ptAccent` in `Glass.swift`, beside the glass it tints — is the app's own colour: an eyebrow, the
+    /// filter being shown, a figure reached.
 
-    /// A book's other colours: soft, washed, for tags and Settings rows. Always a shape or a word, never a paragraph.
+    /// The poured pair: the suite's terracotta hero (BookMaster's `--hero-a` / `--hero-b`), the same in both rooms.
+    /// White ink on it is 5:1 at its lightest corner.
+    static let ptHeroA = Color(rgb: 0xB05630)
+    static let ptHeroB = Color(rgb: 0x682C18)
+
+    /// A gem — a filled button, the shelf being shown, a bar's fill — poured top to bottom: the seal, lit at the top.
+    /// `ptOnAccent` ink on it (white in the lit room, near-black in the dark one) is 5:1 or better from end to end.
+    static let ptGemTop = soft(light: 0xA9582D, dark: 0xD8996A)
+    static let ptGemBottom = soft(light: 0x844220, dark: 0xBC7442)
+
+    /// What a shadow is made of: warm brown in the lit room, plain dark in the other.
+    static let ptShadow = soft(light: 0x3A2412, dark: 0x000000)
+
+    /// A book's other colours, for tiles, tags and Settings rows. Always a shape or a word, never a paragraph.
     static let ptBrass = soft(light: 0x9C7A46, dark: 0xD0B183)
     static let ptVerdigris = soft(light: 0x5E7F74, dark: 0x93B3A8)
     static let ptDenim = soft(light: 0x64809E, dark: 0x9BB6CE)
@@ -41,69 +55,106 @@ extension Color {
     static let ptBrick = soft(light: 0xB0675F, dark: 0xD39C95)
 }
 
+extension LinearGradient {
+    /// The hero: terracotta poured from its light corner (top-leading) to its deep one.
+    static var ptHero: LinearGradient {
+        LinearGradient(colors: [.ptHeroA, .ptHeroB], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// A gem, lit from above.
+    static var ptGem: LinearGradient {
+        LinearGradient(colors: [.ptGemTop, .ptGemBottom], startPoint: .top, endPoint: .bottom)
+    }
+}
+
 // MARK: - Type
 
 extension Font {
-    /// A book's own name, in a book's face: calm serif, and never heavier than the page it is on.
-    static func ptSerif(_ style: Font.TextStyle, weight: Font.Weight = .medium) -> Font {
+    /// A book's own name, in a book's face.
+    static func ptSerif(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font {
         .system(style, design: .serif).weight(weight)
     }
 
-    /// A title, soft and round: what a screen says at its largest, in the rounded face the rest of the app uses.
+    /// A title — what a screen or a card says at its largest: the display serif, bold (the web apps' Fraunces).
     static func ptDisplay(_ style: Font.TextStyle = .title) -> Font {
-        .system(style, design: .rounded).weight(.semibold)
+        .system(style, design: .serif).weight(.bold)
     }
 
-    /// Figures — counts, times, percentages — rounded, and kept in their columns.
+    /// A big figure — minutes read, books finished, a streak: the display serif, kept in its columns.
+    static func ptFigure(_ style: Font.TextStyle = .largeTitle) -> Font {
+        .system(style, design: .serif).weight(.bold).monospacedDigit()
+    }
+
+    /// Small figures — counts, times, percentages — kept in their columns.
     static func ptFolio(_ style: Font.TextStyle = .caption) -> Font {
-        .system(style, design: .rounded).weight(.medium).monospacedDigit()
+        .system(style).weight(.semibold).monospacedDigit()
     }
 }
 
 enum PTAppearance {
-    /// Rounded navigation titles, large and inline — set once at launch. A bar's *background* is never touched (the
-    /// system's glass is the point); only the lettering.
+    /// Serif navigation titles, large and inline — the display face, set once at launch. A bar's *background* is never
+    /// touched (the system's glass is the point); only the lettering.
     static func install() {
         // called while the app is being made, on the main thread
         MainActor.assumeIsolated {
-            func rounded(_ size: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle) -> UIFont {
+            func serif(_ size: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle) -> UIFont {
                 let base = UIFont.systemFont(ofSize: size, weight: weight)
-                let descriptor = base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor
+                let descriptor = base.fontDescriptor.withDesign(.serif) ?? base.fontDescriptor
                 return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
             }
             let bar = UINavigationBar.appearance()
-            bar.largeTitleTextAttributes = [.font: rounded(33, .semibold, .largeTitle)]
-            bar.titleTextAttributes = [.font: rounded(17, .semibold, .headline)]
+            bar.largeTitleTextAttributes = [.font: serif(34, .bold, .largeTitle)]
+            bar.titleTextAttributes = [.font: serif(17, .semibold, .headline)]
         }
     }
 }
 
-// MARK: - The soft pieces of a screen
+// MARK: - Labels
 
-/// A corner of a screen: a small soft dot, then a quiet word — "· Also reading" — and a count at the other end of the
-/// line. Nothing drawn above it, nothing tracked, nothing in capitals.
+/// The small label above a title — "CONTINUE READING", "THIS WEEK": the app's colour, bold, in spaced capitals. White
+/// on a poured surface. (VoiceOver reads the words as written, not spelt out.)
+struct PTEyebrow: View {
+    let text: String
+    var colour: Color = .ptAccent
+
+    init(_ text: String, colour: Color = .ptAccent) {
+        self.text = text
+        self.colour = colour
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .tracking(1.5)
+            .textCase(.uppercase)
+            .foregroundStyle(colour)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The head of a section: its name as an eyebrow — spaced capitals in the app's colour — and a count at the other end
+/// of the line.
 struct PTRunningHead: View {
     let title: String
     var folio: String? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle()
-                .fill(Color.ptAccent.opacity(0.45))
-                .frame(width: 6, height: 6)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
             Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(.caption.weight(.bold))
+                .tracking(1.3)
+                .textCase(.uppercase)
+                .foregroundStyle(Color.ptAccent)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let folio {
                 Text(folio)
-                    .font(.ptFolio(.caption2))
+                    .font(.ptFolio(.caption))
                     .foregroundStyle(Color.ptMuted)
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -117,9 +168,11 @@ struct PTRule: View {
     }
 }
 
-/// A book's place, as a soft rounded bar that glides to where the reader is — never a hard block jumping there.
+/// A book's place: a rounded bar, poured like a gem, that glides to where the reader is. On a poured surface it is white
+/// on a veil of white.
 struct PTRibbon: View {
     let fraction: Double
+    var onHero = false
 
     var body: some View {
         GeometryReader { geo in
@@ -127,48 +180,163 @@ struct PTRibbon: View {
             let width = geo.size.width.isFinite ? geo.size.width : 0
             let f = min(max(fraction.isFinite ? fraction : 0, 0), 1)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.ptRaised).frame(height: 5)
-                Capsule()
-                    .fill(Color.ptAccent)
-                    .frame(width: max(width * f, f > 0 ? 5 : 0), height: 5)
-                    // a place that changes settles into the new one rather than snapping to it
-                    .ptAnimation(.spring(duration: 0.7, bounce: 0.05), value: f)
+                Capsule().fill(onHero ? Color.white.opacity(0.24) : Color.ptRaised)
+                Group {
+                    if onHero {
+                        Capsule().fill(Color.white)
+                    } else {
+                        Capsule().fill(LinearGradient(colors: [.ptGemTop, .ptGemBottom],
+                                                      startPoint: .leading, endPoint: .trailing))
+                    }
+                }
+                .frame(width: max(width * f, f > 0 ? 6 : 0))
+                // a place that changes settles into the new one rather than snapping to it
+                .ptAnimation(.spring(duration: 0.7, bounce: 0.05), value: f)
             }
         }
-        .frame(height: 5)
+        .frame(height: 6)
         .accessibilityHidden(true)
     }
 }
 
-/// A button on a card or on a book's colour: a soft white capsule, the label resting on it.
-struct PTSolidButton: View {
-    let title: String
-    let symbol: String
-    let action: () -> Void
+/// A symbol on a small poured tile — a Settings row, a feature, a card's head. The suite's terracotta by default, or a
+/// colour of the book's poured the same way.
+struct PTIconTile: View {
+    let systemImage: String
+    var tint: Color? = nil
+    var size: CGFloat = 30
 
     var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.black)
-                .padding(.horizontal, 22)
-                .padding(.vertical, 12)
-                .background(Color.white, in: Capsule())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        return Image(systemName: systemImage)
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background {
+                ZStack {
+                    if let tint {
+                        shape.fill(tint)
+                        // the same pour as the hero: lit at the top corner, deep at the bottom one
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.16), .black.opacity(0.26)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
+                    } else {
+                        shape.fill(LinearGradient.ptHero)
+                    }
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .clear],
+                                                      startPoint: .top, endPoint: .center), lineWidth: 0.75)
+                }
+                .shadow(color: (tint ?? Color.ptHeroB).opacity(0.4), radius: size * 0.22, y: size * 0.14)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Buttons
+
+/// The button that matters on a screen: a capsule poured like a gem, lit along its top edge, with the label in the ink
+/// that reads on it. `ptButtonStyle(prominent: true)` is this; `.controlSize(.large)` makes it the larger size.
+struct PTGemButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var controlSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        let large = controlSize == .large || controlSize == .extraLarge
+        return configuration.label
+            .font((large ? Font.body : Font.subheadline).weight(.semibold))
+            .foregroundStyle(Color.ptOnAccent)
+            .padding(.horizontal, large ? 24 : 18)
+            .padding(.vertical, large ? 15 : 12)
+            .background {
+                Capsule()
+                    .fill(LinearGradient.ptGem)
+                    .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .clear],
+                                                                   startPoint: .top, endPoint: .center),
+                                                    lineWidth: 1))
+                    .shadow(color: Color.ptGemBottom.opacity(isEnabled ? 0.45 : 0), radius: 12, y: 8)
+            }
+            .contentShape(Capsule())
+            .saturation(isEnabled ? 1 : 0)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.45)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
+    }
+}
+
+/// The button on a poured surface: a white pill, its label in the deep end of the pour.
+struct PTHeroButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(Color.ptHeroB)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 15)
+            .background {
+                Capsule()
+                    .fill(Color.white)
+                    .shadow(color: .black.opacity(0.22), radius: 12, y: 8)
+            }
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
     }
 }
 
 // MARK: - Surfaces
 
+/// The loud surface: the suite's terracotta, poured — a glow at its top corner, a shade at the bottom one, a faint ring
+/// off its edge, a lit top rim and a long warm shadow. One per screen at most, for the thing you came for. Everything
+/// on it is white.
+private struct PTHeroSurface: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return content
+            .foregroundStyle(.white)
+            .tint(.white)
+            // anything the system draws on it (a menu's label, a progress view, a glass button) takes the dark room's
+            // light ink
+            .environment(\.colorScheme, .dark)
+            .background {
+                ZStack {
+                    LinearGradient.ptHero
+                    RadialGradient(colors: [.white.opacity(0.14), .clear], center: .topTrailing,
+                                   startRadius: 0, endRadius: 340)
+                    RadialGradient(colors: [.black.opacity(0.24), .clear], center: .bottomLeading,
+                                   startRadius: 0, endRadius: 300)
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 32)
+                        .frame(width: 300, height: 300)
+                        .offset(x: 84, y: -84)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .clear],
+                                                           startPoint: .top, endPoint: .center), lineWidth: 1))
+                .shadow(color: Color.ptHeroB.opacity(0.5), radius: 30, y: 20)
+                .shadow(color: Color.ptHeroB.opacity(0.3), radius: 8, y: 4)
+                .accessibilityHidden(true)
+            }
+            .contentShape(shape)
+    }
+}
+
 extension View {
-    /// A soft card: generous round corners, a warm surface, a whisper of the book's colour when it is about one book,
-    /// and the softest shadow — something resting on the page, never a panel standing on it.
-    func ptCard(cornerRadius: CGFloat = 18, tint: Color? = nil) -> some View {
+    /// The poured surface (`PTHeroSurface`): the one loud thing on a screen. White ink; buttons on it take
+    /// `PTHeroButtonStyle`, a progress bar `PTRibbon(onHero: true)`, a label `PTEyebrow(_, colour: .white)`.
+    func ptHero(cornerRadius: CGFloat = 30) -> some View {
+        modifier(PTHeroSurface(cornerRadius: cornerRadius))
+    }
+
+    /// A card: generous round corners, a warm surface with a hairline edge, a whisper of the book's colour when it is
+    /// about one book, and a deep soft shadow — something resting on the page.
+    func ptCard(cornerRadius: CGFloat = 24, tint: Color? = nil) -> some View {
         // the radius is a hint: it is brought into the app's soft range, never sharpened
-        let radius = min(max(cornerRadius, 12), 26)
+        let radius = min(max(cornerRadius, 16), 30)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return self
             .background {
@@ -179,51 +347,80 @@ extension View {
                 }
             }
             .clipShape(shape)
-            .shadow(color: .black.opacity(0.06), radius: 14, y: 4)
+            .overlay(shape.strokeBorder(Color.ptHairline.opacity(0.75), lineWidth: 0.5).allowsHitTesting(false))
+            // the shadow is cast by a copy of the card behind it, so it is not clipped and nothing on the card casts one
+            .background {
+                shape
+                    .fill(Color.ptCard)
+                    .shadow(color: Color.ptShadow.opacity(0.05), radius: 2, y: 1)
+                    .shadow(color: Color.ptShadow.opacity(0.2), radius: 24, y: 14)
+                    .accessibilityHidden(true)
+            }
     }
 
-    /// A soft block across the width of a screen: the same rounding and warmth, for a section rather than a card.
+    /// A block across the width of a screen: a card, for a section rather than one thing.
     func ptLeaf(tint: Color? = nil) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        return self
+        ptCard(cornerRadius: 24, tint: tint)
+    }
+
+    /// A filter chip: at rest a card-coloured capsule with a hairline edge; the one being shown poured like a gem.
+    func ptChip(_ active: Bool) -> some View {
+        self
+            .foregroundStyle(active ? Color.ptOnAccent : Color.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
             .background {
-                ZStack {
-                    shape.fill(Color.ptCard)
-                    if let tint { shape.fill(tint.opacity(0.10)) }
+                if active {
+                    Capsule()
+                        .fill(LinearGradient.ptGem)
+                        .shadow(color: Color.ptGemBottom.opacity(0.35), radius: 8, y: 5)
+                } else {
+                    Capsule()
+                        .fill(Color.ptCard)
+                        .overlay(Capsule().strokeBorder(Color.ptHairline, lineWidth: 0.5))
                 }
             }
-            .clipShape(shape)
+            .contentShape(Capsule())
     }
 
-    /// A filter, a tab of a screen: the word at rest on nothing, and the one being shown on a soft wash of the seal
-    /// with an edge that is a suggestion, not a rule.
-    func ptIndexTab(_ active: Bool) -> some View {
-        let shape = Capsule()
-        return self
-            .background(shape.fill(active ? Color.ptAccent.opacity(0.14) : Color.clear))
-            .overlay(shape.strokeBorder(Color.ptHairline.opacity(active ? 0.7 : 0.35), lineWidth: 0.5))
-    }
-
-    /// The room behind a screen — plain, warm, edge to edge.
+    /// The room behind a screen: warm paper edge to edge, the app's colour pooled faintly in its corners.
     func ptPage() -> some View {
-        background { Color.ptPage.ignoresSafeArea() }
+        background { PTRoom().ignoresSafeArea() }
     }
 
-    /// A soft wash of a book's colour behind a screen: the room takes that book's light, faintly.
+    /// A book's colour poured into the top of the room behind a screen, settling into the paper. Text below the top
+    /// fifth sits on a light wash only, so muted text keeps its 4.5:1.
     func ptStage(_ colour: Color) -> some View {
         background {
             ZStack {
                 Color.ptPage
-                colour.opacity(0.10)
+                LinearGradient(stops: [.init(color: colour.opacity(0.32), location: 0),
+                                       .init(color: colour.opacity(0.10), location: 0.2),
+                                       .init(color: colour.opacity(0.10), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
             }
             .ignoresSafeArea()
         }
     }
 }
 
+/// The room: warm paper with the seal pooled faintly at its top-leading corner and the pour at the other side.
+struct PTRoom: View {
+    var body: some View {
+        ZStack {
+            Color.ptPage
+            RadialGradient(colors: [Color.ptAccent.opacity(0.12), .clear], center: .topLeading,
+                           startRadius: 0, endRadius: 440)
+            RadialGradient(colors: [Color.ptHeroA.opacity(0.06), .clear], center: UnitPoint(x: 1, y: 0.6),
+                           startRadius: 0, endRadius: 380)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Lists
 
-/// A `List` on the room: the canvas behind it, the system's grey gone, and its rows on nothing.
+/// A `List` on the room: the canvas behind it, the system's grey gone.
 struct PTList<Content: View>: View {
     private let content: Content
 
@@ -232,7 +429,7 @@ struct PTList<Content: View>: View {
     var body: some View {
         List { content }
             .scrollContentBackground(.hidden)
-            .background(Color.ptPage.ignoresSafeArea())
+            .background(PTRoom().ignoresSafeArea())
             .listRowSeparatorTint(Color.ptHairline)
             .listRowBackground(Color.clear)
     }
@@ -247,7 +444,7 @@ struct PTForm<Content: View>: View {
     var body: some View {
         Form { content }
             .scrollContentBackground(.hidden)
-            .background(Color.ptPage.ignoresSafeArea())
+            .background(PTRoom().ignoresSafeArea())
             .listRowSeparatorTint(Color.ptHairline)
             .listRowBackground(Color.clear)
     }
