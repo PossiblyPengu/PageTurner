@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # The reader ships its own copy under docs/vendor/pdfjs (and tests/pdf-vendor.test.js fails unless it matches
+      # node_modules byte for byte), so a version bump is a re-vendor: copy legacy/build/pdf(.worker).min.mjs, cmaps/
+      # and standard_fonts/ over, then open a PDF in the reader. Do that by hand when a new release is wanted.
+      - dependency-name: pdfjs-dist
 
   - package-ecosystem: github-actions
     directory: "/"
