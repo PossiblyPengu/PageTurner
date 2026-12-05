@@ -9,6 +9,8 @@ struct RootView: View {
     @AppStorage("app-appearance") private var appAppearance = "system"
     @AppStorage("bm-badge") private var bmBadge = true
     @State private var router = AppRouter()
+    /// A cover and the book's page opened from it are matched in this, so the page grows out of the cover (iOS 18).
+    @Namespace private var zoom
     private let playback = PlaybackCoordinator.shared
     private let speech = ReadAloudHost.shared
     private let downloads = DriveDownloads.shared
@@ -40,6 +42,7 @@ struct RootView: View {
             .preferredColorScheme(scheme)
             // outermost, so the tabs and everything presented over them can read it
             .environment(router)
+            .environment(\.ptZoomNamespace, zoom)
     }
 
     /// Requests that arrive from outside: a tapped suggestion notification, Siri,
@@ -168,7 +171,8 @@ struct RootView: View {
     private func bookSheets<V: View>(_ content: V) -> some View {
         @Bindable var r = router
         return content
-            .sheet(item: $r.detail) { book in detailSheet(book) }
+            // the page grows out of the cover it was opened from, and shrinks back into it
+            .sheet(item: $r.detail) { book in detailSheet(book).ptZoomDestination(book.id) }
             .sheet(item: $r.editing) { book in editSheet(book) }
             .sheet(item: $r.shelfTarget) { ShelvesSheet(target: $0) }
             .sheet(isPresented: $r.showSettings) { SettingsView() }

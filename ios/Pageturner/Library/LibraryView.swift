@@ -41,6 +41,8 @@ struct LibraryView: View {
     @State private var confirmingWantToRead = false
     /// "Later" on the backup reminder, until the view is next built.
     @State private var backupSnoozed = false
+    /// The shelf strip's gem slides from chip to chip in this.
+    @Namespace private var shelfGem
 
     /// Comics and Markdown have no system type everywhere — match them by extension.
     private static let extraTypes = ["cbz", "md", "markdown", "fb2", "fbz"].compactMap { UTType(filenameExtension: $0) }
@@ -377,6 +379,8 @@ struct LibraryView: View {
         }
         .padding(.top, 40)
         .padding(.horizontal, 18)
+        .ptSymbolBounceOnAppear()
+        .ptEntrance()
     }
 
     // MARK: The words inside the books
@@ -540,7 +544,7 @@ struct LibraryView: View {
                                 .font(.ptFolio(.caption))
                                 .foregroundStyle(active ? Color.ptOnAccent : Color.ptMuted)
                         }
-                        .ptChip(active)
+                        .ptChip(active, in: shelfGem)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
@@ -550,6 +554,10 @@ struct LibraryView: View {
             .padding(.horizontal, 18)
             // room for the shown chip's shadow, which the strip would otherwise clip
             .padding(.vertical, 8)
+            // the gem slides to the shelf picked, with a little spring
+            .ptAnimation(.spring(duration: 0.45, bounce: 0.25), value: activeShelfKey)
+            .ptAnimation(.spring(duration: 0.45, bounce: 0.25), value: authorFilter)
+            .sensoryFeedback(.selection, trigger: activeShelfKey)
         }
         .padding(.vertical, -6)
     }
@@ -638,6 +646,8 @@ struct LibraryView: View {
                 Text("Watch a folder in Settings")
             }
         }
+        .ptSymbolBounceOnAppear()
+        .ptEntrance()
     }
 
     // MARK: Toolbar

@@ -143,8 +143,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are `BookCoverView` (jacket in one of twelve cloths — `Library/BookJacket.swift`, the same
   hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in
   white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
-  `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `ptAnimation`
-  (a spring), the one place Reduce Motion is honoured.
+  `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
+  (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `ios/DESIGN.md` lists
+  them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).
+  New motion is added there, not as a `withAnimation` or `#available` at a call site.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,
   BookMaster), each a wall of covers. The library's shelves are **one** strip across the top of the wall
   (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. Ticking books puts those actions in the select bar for the whole selection — Shelves,

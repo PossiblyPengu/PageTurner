@@ -7,7 +7,30 @@ struct ReadingGoalCard: View {
     @AppStorage("daily-goal-min") private var goal = 20
     /// A week's goal is optional: 0 for none.
     @AppStorage("weekly-goal-min") private var weeklyGoal = 0
+    /// The day (its start, in seconds since 1970) the goal was last celebrated: paper is thrown once a day, not on every
+    /// visit after it is reached.
+    @AppStorage("goal-celebrated-day") private var celebratedDay = 0.0
     @State private var showStats = false
+    /// Called once a day, when the day's goal is first seen reached — the screen throws its paper.
+    private let onReached: () -> Void
+
+    init(onReached: @escaping () -> Void = {}) {
+        self.onReached = onReached
+    }
+
+    private var reachedToday: Bool { log.stats.minutesToday >= Double(max(goal, 1)) }
+
+    /// The goal reached, and not yet celebrated today: say so, a moment after the card is in view.
+    private func celebrateIfDue() {
+        guard reachedToday else { return }
+        let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        guard celebratedDay != day else { return }
+        celebratedDay = day
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            onReached()
+        }
+    }
 
     var body: some View {
         let stats = log.stats
@@ -18,7 +41,12 @@ struct ReadingGoalCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 PTIconTile(systemImage: reached ? "checkmark.seal.fill" : "book.fill", size: 30)
+                    // the book turns into a seal when the goal is reached, with a bounce
+                    .ptSymbolSwap(on: reached)
+                    .ptSymbolBounce(on: reached)
                 PTEyebrow(reached ? "Goal reached" : "Reading today")
+                    .contentTransition(.opacity)
+                    .ptAnimation(.smooth(duration: 0.3), value: reached)
                 Spacer(minLength: 8)
                 Menu {
                     Section("Daily goal") {
@@ -48,7 +76,8 @@ struct ReadingGoalCard: View {
                 VStack(alignment: .leading, spacing: 10) {
                     // the day, as one figure with the goal beside it — nothing to read around
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(ReadingStats.duration(minutes: today))
+                        // the minutes count up as the card shows
+                        PTCountUp(value: today, format: { ReadingStats.duration(minutes: $0) })
                             .font(.ptFigure(.largeTitle))
                             .foregroundStyle(reached ? Color.ptAccent : Color.primary)
                         Text("of \(goal) min")
@@ -64,6 +93,8 @@ struct ReadingGoalCard: View {
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(.secondary)
                                 .labelStyle(PTTintedIconLabel())
+                                // a streak alive: its flame breathes
+                                .ptSymbolBreathe()
                         }
                         Spacer(minLength: 8)
                         Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) this week")
@@ -90,6 +121,8 @@ struct ReadingGoalCard: View {
         .padding(18)
         .ptCard()
         .sheet(isPresented: $showStats) { ReadingStatsSheet() }
+        .onAppear { celebrateIfDue() }
+        .onChange(of: reachedToday) { _, _ in celebrateIfDue() }
     }
 }
 

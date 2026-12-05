@@ -16,6 +16,8 @@ struct NowPlayingView: View {
     @State private var tint: Color = .ptAccent
     @State private var showChapters = false
     @State private var showClips = false
+    /// Taps on each skip, so its arrow turns with a bounce every time.
+    @State private var skips = [0, 0, 0, 0]
     @AppStorage("audio-voice-boost") private var voiceBoost = false
     @AppStorage("audio-trim-silence") private var trimSilence = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -132,6 +134,8 @@ struct NowPlayingView: View {
                                             .init(color: tint.opacity(0.22), location: 0.18),
                                             .init(color: tint.opacity(0.22), location: 1)],
                                     startPoint: .top, endPoint: .bottom))
+            // a new book's colour pours in rather than switching
+            .ptAnimation(.smooth(duration: 0.9), value: tint)
             .ignoresSafeArea()
     }
 
@@ -199,6 +203,9 @@ struct NowPlayingView: View {
         // playing, the art lifts a little and settles back rather than switching
         .scaleEffect(player.isPlaying ? 1 : 0.97)
         .ptAnimation(.spring(duration: 0.6, bounce: 0.08), value: player.isPlaying)
+        // it opens turning on its spine to face you, and is never quite still after
+        .ptTiltIn(delay: 0.15)
+        .ptFloat(lift: 4, tilt: 2, period: 7)
         .contentShape(Rectangle())
         .onTapGesture { player.togglePlay() }
         .accessibilityHidden(true)
@@ -206,8 +213,16 @@ struct NowPlayingView: View {
 
     private var titles: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PTRunningHead(title: player.isPlaying ? "Now playing" : "Paused",
-                          folio: "\(Int((min(max(player.duration > 0 ? shownPosition / player.duration : 0, 0), 1) * 100).rounded()))%")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // the sound, drawn: its bars light in turn while it plays
+                Image(systemName: "waveform")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.ptAccent)
+                    .ptSymbolPlaying(active: player.isPlaying)
+                    .accessibilityHidden(true)
+                PTRunningHead(title: player.isPlaying ? "Now playing" : "Paused",
+                              folio: "\(Int((min(max(player.duration > 0 ? shownPosition / player.duration : 0, 0), 1) * 100).rounded()))%")
+            }
             displayTitle
                 .multilineTextAlignment(.leading)
                 .lineLimit(3)
@@ -282,11 +297,14 @@ struct NowPlayingView: View {
         return PTGlassGroup(spacing: 14) {
             HStack(spacing: chapterSkips ? 10 : 18) {
                 if chapterSkips {
-                    transportButton("backward.end.fill", label: "Previous chapter", size: 50) {
+                    transportButton("backward.end.fill", label: "Previous chapter", size: 50, taps: skips[0]) {
+                        skips[0] += 1
                         player.previousChapter()
                     }
                 }
-                transportButton("gobackward.\(Int(skipBack))", label: "Back \(Int(skipBack)) seconds", size: chapterSkips ? 56 : 64) {
+                transportButton("gobackward.\(Int(skipBack))", label: "Back \(Int(skipBack)) seconds", size: chapterSkips ? 56 : 64,
+                                taps: skips[1]) {
+                    skips[1] += 1
                     player.skip(by: -skipBack)
                 }
                 .contextMenu {
@@ -320,12 +338,16 @@ struct NowPlayingView: View {
                                                            lineWidth: 1))
                             .shadow(color: Color.ptGemBottom.opacity(0.5), radius: 18, y: 10)
                     }
+                    // while it plays, rings spread out from behind the gem — the sound, drawn
+                    .background { PTPulseRings(active: player.isPlaying) }
                     .contentShape(Circle())
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(player.isLoading)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                transportButton("goforward.\(Int(skipFwd))", label: "Forward \(Int(skipFwd)) seconds", size: chapterSkips ? 56 : 64) {
+                transportButton("goforward.\(Int(skipFwd))", label: "Forward \(Int(skipFwd)) seconds", size: chapterSkips ? 56 : 64,
+                                taps: skips[2]) {
+                    skips[2] += 1
                     player.skip(by: skipFwd)
                 }
                 .contextMenu {
@@ -339,7 +361,8 @@ struct NowPlayingView: View {
                     }
                 }
                 if chapterSkips {
-                    transportButton("forward.end.fill", label: "Next chapter", size: 50) {
+                    transportButton("forward.end.fill", label: "Next chapter", size: 50, taps: skips[3]) {
+                        skips[3] += 1
                         player.nextChapter()
                     }
                 }
@@ -349,11 +372,13 @@ struct NowPlayingView: View {
     }
 
     private func transportButton(
-        _ symbol: String, label: String, size: CGFloat, action: @escaping () -> Void
+        _ symbol: String, label: String, size: CGFloat, taps: Int, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 24, weight: .medium))
+                // each tap, the arrow answers with a bounce
+                .ptSymbolBounce(on: taps)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
         }
@@ -412,10 +437,13 @@ struct NowPlayingView: View {
                         chip("Chapter end", symbol: "moon.fill", compact: compact)
                     } else if let left = player.sleepRemaining {
                         chip("\(Int(left / 60) + 1)m", symbol: "moon.fill", compact: compact)
+                            .ptNumberRoll(on: Int(left / 60))
                     } else {
                         chip("Sleep", symbol: "moon", compact: compact)
                     }
                 }
+                // the moon fills as the timer is set
+                .ptSymbolSwap(on: player.sleepRemaining != nil || player.sleepsAtChapterEnd)
                 .accessibilityLabel("Sleep timer")
 
                 if player.chapters.count > 1 {
@@ -437,6 +465,8 @@ struct NowPlayingView: View {
                     }
                 } label: {
                     chip(player.clips.isEmpty ? "Mark" : "Marks", symbol: "bookmark", compact: compact)
+                        // a place marked: the bookmark bounces
+                        .ptSymbolBounce(on: player.clips.count)
                 }
                 .accessibilityLabel("Marks")
                 .sensoryFeedback(.success, trigger: player.clips.count) { old, new in new > old }

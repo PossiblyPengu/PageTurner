@@ -10,6 +10,8 @@ struct ReadingNowView: View {
     /// "Open Library" on the empty state.
     var onBrowse: () -> Void
     @State private var showHighlights = false
+    /// Paper thrown when the day's goal is reached (once a day, `ReadingGoalCard`).
+    @State private var celebrate = 0
 
     /// How many highlights and saved words there are, across the library — the row to them shows when there are any.
     private var notesCount: Int {
@@ -76,11 +78,14 @@ struct ReadingNowView: View {
                         ) {
                             router.open(book, library: library)
                         }
+                        .ptEntrance(0)
                     } else {
                         empty
                     }
                     if AppPrefs.statsTracking {
-                        ReadingGoalCard().padding(.horizontal, 18)
+                        ReadingGoalCard { celebrate += 1 }
+                            .padding(.horizontal, 18)
+                            .ptEntrance(1)
                     }
                     // what is being listened to and what comes next, side by side under the art
                     if listening != nil || nextVolume != nil {
@@ -99,19 +104,25 @@ struct ReadingNowView: View {
                             }
                         }
                         .padding(.horizontal, 18)
+                        .ptEntrance(2)
                     }
-                    PartnerStrip().padding(.horizontal, 18)
+                    PartnerStrip()
+                        .padding(.horizontal, 18)
+                        .ptEntrance(3)
                     // every highlight and saved word, from every book
                     if notesCount > 0 {
                         Button { showHighlights = true } label: { notesRow }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableStyle())
                             .padding(.horizontal, 18)
+                            .ptEntrance(4)
                     }
                     if !alsoReading.isEmpty {
                         PTRunningHead(title: "Also reading", folio: "\(alsoReading.count)")
                             .padding(.horizontal, 18)
+                            .ptEntrance(5)
                         // the others as a wall of covers, edge to edge, named on the covers themselves
                         BookGrid(books: alsoReading)
+                            .ptEntrance(6)
                     }
                 }
                 .padding(.bottom, 28)
@@ -119,6 +130,8 @@ struct ReadingNowView: View {
             }
             .ptSoftScrollEdges()
             .ptPage()
+            // the day's goal reached: paper over the whole screen, not just the card
+            .overlay { PTConfetti(trigger: celebrate, origin: UnitPoint(x: 0.5, y: 0.4)).ignoresSafeArea() }
             .navigationTitle("Read")
             .toolbar { SettingsToolbarItem(router: router) }
             .sheet(isPresented: $showHighlights) { HighlightsHubView() }
@@ -139,6 +152,8 @@ struct ReadingNowView: View {
         }
         .padding(.top, 60)
         .padding(.horizontal, 18)
+        .ptSymbolBounceOnAppear()
+        .ptEntrance(0)
     }
 
     /// Everything kept from every book, as one line to it.
@@ -182,6 +197,9 @@ struct ContinueStage: View {
             PTEyebrow(book.isAudio ? "Keep listening" : "Continue reading", colour: .white.opacity(0.92))
             BookCoverView(book: book, cover: cover, showsBadges: false, corner: 10)
                 .frame(height: typeSize.isAccessibilitySize ? 200 : 250)
+                // it turns on its spine to face you as the screen opens, and is never quite still after
+                .ptTiltIn(delay: 0.2)
+                .ptFloat()
                 .frame(maxWidth: .infinity)
                 // standing on the pour, lifted off it
                 .shadow(color: .black.opacity(0.38), radius: 22, y: 16)
@@ -229,7 +247,8 @@ struct ContinueStage: View {
     private var progress: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(percent)%")
+                // the percent counts up to where you are as the screen opens
+                PTCountUp(value: Double(percent), format: { "\(Int($0.rounded()))%" }, delay: 0.3)
                     .font(.ptFigure(.title2))
                 Spacer(minLength: 8)
                 Text(book.isAudio ? "Audiobook" : "Book")

@@ -156,17 +156,19 @@ struct PTRunningHead: View {
     }
 }
 
-/// A book's place: a rounded bar, poured like a gem, that glides to where the reader is. On a poured surface it is white
-/// on a veil of white.
+/// A book's place: a rounded bar, poured like a gem, that glides to where the reader is — and fills from nothing the
+/// first time it shows. On a poured surface it is white on a veil of white.
 struct PTRibbon: View {
     let fraction: Double
     var onHero = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var grown = false
 
     var body: some View {
         GeometryReader { geo in
             // a width the layout could not settle (a view being measured) is no bar rather than one off the edge
             let width = geo.size.width.isFinite ? geo.size.width : 0
-            let f = min(max(fraction.isFinite ? fraction : 0, 0), 1)
+            let f = grown || reduceMotion ? min(max(fraction.isFinite ? fraction : 0, 0), 1) : 0
             ZStack(alignment: .leading) {
                 Capsule().fill(onHero ? Color.white.opacity(0.24) : Color.ptRaised)
                 Group {
@@ -184,6 +186,14 @@ struct PTRibbon: View {
         }
         .frame(height: 6)
         .accessibilityHidden(true)
+        .onAppear {
+            guard !grown else { return }
+            if reduceMotion {
+                grown = true
+            } else {
+                withAnimation(.spring(duration: 1.1, bounce: 0.12).delay(0.2)) { grown = true }
+            }
+        }
     }
 }
 
@@ -199,6 +209,8 @@ struct PTIconTile: View {
         return Image(systemName: systemImage)
             .font(.system(size: size * 0.48, weight: .semibold))
             .foregroundStyle(.white)
+            // a tile says hello as it shows: its symbol bounces once
+            .ptSymbolBounceOnAppear(delay: 0.3)
             .frame(width: size, height: size)
             .background {
                 ZStack {
@@ -243,6 +255,8 @@ struct PTGemButtonStyle: ButtonStyle {
                                                     lineWidth: 1))
                     .shadow(color: Color.ptGemBottom.opacity(isEnabled ? 0.45 : 0), radius: 12, y: 8)
             }
+            // light crosses it once as it shows: the one button that matters catches the eye
+            .ptGleam(in: Capsule(), tint: .white.opacity(0.34))
             .contentShape(Capsule())
             .saturation(isEnabled ? 1 : 0)
             .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.45)
@@ -266,6 +280,8 @@ struct PTHeroButtonStyle: ButtonStyle {
                     .fill(Color.white)
                     .shadow(color: .black.opacity(0.22), radius: 12, y: 8)
             }
+            // the way back into the book catches the light every few seconds
+            .ptGleam(in: Capsule(), tint: Color.ptHeroA.opacity(0.2), every: 5)
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.92 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
@@ -296,11 +312,7 @@ private struct PTHeroSurface: ViewModifier {
                                    startRadius: 0, endRadius: 340)
                     RadialGradient(colors: [.black.opacity(0.24), .clear], center: .bottomLeading,
                                    startRadius: 0, endRadius: 300)
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 32)
-                        .frame(width: 300, height: 300)
-                        .offset(x: 84, y: -84)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    PTHeroLight()
                 }
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .clear],
@@ -310,6 +322,32 @@ private struct PTHeroSurface: ViewModifier {
                 .accessibilityHidden(true)
             }
             .contentShape(shape)
+    }
+}
+
+/// The pour's light, alive: a glow wandering about its top corner and the rings off its edges breathing in and out,
+/// slowly — the loud surface is never quite still. At rest under Reduce Motion and in Low Power Mode.
+private struct PTHeroLight: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [.white.opacity(0.16), .clear], center: .center,
+                                     startRadius: 0, endRadius: 150))
+                .frame(width: 300, height: 300)
+                .ptDrift(from: CGSize(width: 90, height: -110), to: CGSize(width: -30, height: -30), scale: 1.2, period: 9)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            Circle()
+                .strokeBorder(Color.white.opacity(0.07), lineWidth: 32)
+                .frame(width: 300, height: 300)
+                .ptDrift(from: CGSize(width: 84, height: -84), to: CGSize(width: 66, height: -66), scale: 1.07, period: 11)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            Circle()
+                .strokeBorder(Color.white.opacity(0.05), lineWidth: 18)
+                .frame(width: 180, height: 180)
+                .ptDrift(from: CGSize(width: -72, height: 64), to: CGSize(width: -56, height: 48), scale: 1.1, period: 13)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -346,8 +384,9 @@ extension View {
             }
     }
 
-    /// A filter chip: at rest a card-coloured capsule with a hairline edge; the one being shown poured like a gem.
-    func ptChip(_ active: Bool) -> some View {
+    /// A filter chip: at rest a card-coloured capsule with a hairline edge; the one being shown poured like a gem. Chips
+    /// that share a `namespace` pass the gem between them: it slides to the next one shown rather than jumping.
+    func ptChip(_ active: Bool, in namespace: Namespace.ID? = nil) -> some View {
         self
             .foregroundStyle(active ? Color.ptOnAccent : Color.primary)
             .padding(.horizontal, 14)
@@ -357,6 +396,7 @@ extension View {
                     Capsule()
                         .fill(LinearGradient.ptGem)
                         .shadow(color: Color.ptGemBottom.opacity(0.35), radius: 8, y: 5)
+                        .ptMatched("pt-chip-gem", in: namespace)
                 } else {
                     Capsule()
                         .fill(Color.ptCard)

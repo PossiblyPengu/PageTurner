@@ -8,6 +8,9 @@ struct MiniPlayer: View {
     // interval retitles these icons even while playback (and its ticks) pause
     @AppStorage("audio-skip-back") private var skipBack = 15.0
     @AppStorage("audio-skip-fwd") private var skipFwd = 30.0
+    /// Taps on each skip, so its arrow answers each one with a bounce.
+    @State private var backs = 0
+    @State private var forwards = 0
 
     /// The chapter being played, when the book has chapters; otherwise the author. The same line the narration
     /// strip uses (`NowPlayingBar.subtitle`), so a one-chapter audiobook says its chapter where it names one, and the
@@ -47,6 +50,9 @@ struct MiniPlayer: View {
                     }
                     .frame(width: 34, height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    // playing, the little jacket stands a touch taller; paused, it settles
+                    .scaleEffect(player.isPlaying ? 1 : 0.9)
+                    .ptAnimation(.spring(duration: 0.45, bounce: 0.35), value: player.isPlaying)
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(player.bookTitle)
@@ -68,9 +74,13 @@ struct MiniPlayer: View {
             .accessibilityHint("Opens the player")
 
             if !compact {
-                Button { player.skip(by: -skipBack) } label: {
+                Button {
+                    backs += 1
+                    player.skip(by: -skipBack)
+                } label: {
                     Image(systemName: "gobackward.\(Int(skipBack))")
                         .font(.title3)
+                        .ptSymbolBounce(on: backs)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -96,9 +106,13 @@ struct MiniPlayer: View {
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
             if !compact {
-                Button { player.skip(by: skipFwd) } label: {
+                Button {
+                    forwards += 1
+                    player.skip(by: skipFwd)
+                } label: {
                     Image(systemName: "goforward.\(Int(skipFwd))")
                         .font(.title3)
+                        .ptSymbolBounce(on: forwards)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

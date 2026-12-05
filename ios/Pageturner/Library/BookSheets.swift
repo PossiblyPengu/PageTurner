@@ -295,6 +295,9 @@ struct BookDetailSheet: View {
                         }
                     }
                     .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                    // the book turns on its spine to face you as its page opens, and is never quite still after
+                    .ptTiltIn(delay: 0.2)
+                    .ptFloat(lift: 3, tilt: 1.5, period: 7)
                     .overlay(alignment: .bottomTrailing) {
                         if cover != nil {
                             Image(systemName: "photo.badge.arrow.down")
@@ -402,6 +405,8 @@ struct BookDetailSheet: View {
                             .frame(minWidth: 36, minHeight: 44)
                             .contentShape(Rectangle())
                             .ptSymbolSwap(on: picked)
+                            // the stars up to the one picked bounce as they fill
+                            .ptSymbolBounce(on: (picked ?? 0) >= n ? (picked ?? 0) : -n)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(n == 1 ? "1 star" : "\(n) stars")

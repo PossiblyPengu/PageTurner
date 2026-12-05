@@ -45,6 +45,9 @@ struct BookCoverView: View {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
                         .foregroundStyle(selected ? Color.ptAccent : Color.white)
+                        // ticked, the circle fills with a bounce
+                        .ptSymbolSwap(on: selected)
+                        .ptSymbolBounce(on: selected)
                         .background(Circle().fill(Color.black.opacity(selected ? 0 : 0.25)))
                         .padding(6)
                 }
@@ -307,6 +310,8 @@ struct BookGrid: View {
                 missing: library.hasNoFile(book),
                 cloud: cloud,
                 hasTextVersion: hasTextVersion)
+                // the book's page grows out of this cover, and goes back into it (iOS 18)
+                .ptZoomSource(book.id)
             // a real jacket has no name printed on it, so the name goes under the cover where it always reads; a
             // generated jacket already names its book, and is not made to say it twice
             if cover != nil { coverName(book) }
@@ -327,6 +332,8 @@ struct BookGrid: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // the shelf comes up to meet the reader as it scrolls into view
+        .ptScrollReveal()
     }
 
     /// The book's name under its own art, in quiet type — where it always reads, on light jackets and dark alike.
@@ -354,6 +361,7 @@ struct BookGrid: View {
                 BookCoverView(
                     book: book, cover: library.coverThumbnail(for: book, maxPixels: 128),
                     showsBadges: false, corner: 6)
+                    .ptZoomSource(book.id)
                 if let selection {
                     Image(systemName: selection.wrappedValue.contains(book.id) ? "checkmark.circle.fill" : "circle")
                         .font(.caption.weight(.bold))

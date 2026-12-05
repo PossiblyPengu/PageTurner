@@ -50,8 +50,24 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
 - **Covers stay the loudest thing** on a screen that has them (`BookCoverView`, unchanged: a bound book; a book with no
   art gets a jacket from BookMaster's twelve cloths). Now Playing and Book Info pour the cover's colour in from the top
   (a gradient on Now Playing, `CoverTintBackdrop` on Book Info), lighter under the top fifth so muted text keeps 4.5:1.
-- **Motion** settles with springs through `ptAnimation`, the one place Reduce Motion is honoured; gems and tiles give
-  a little under a finger.
+- **Motion** — springs, never linear, and all of it in `Design/Motion.swift`: a screen asks for motion by name and never
+  writes its own `withAnimation` or `#available` for it. Reduce Motion is honoured there (entrances fade, nothing moves
+  by itself, no paper), and so is Low Power Mode for anything that moves on its own (`PTMotion.ambient`).
+  - *Arriving:* a screen fills in from the top — each piece rises out of a soft blur a beat after the one above it
+    (`ptEntrance(order)`); a cover turns on its spine to face you as its page opens (`ptTiltIn`); a figure counts up to
+    its value (`PTCountUp`: the day's minutes, the hero's percent, the week); a ribbon fills from nothing (`PTRibbon`); a
+    tile's symbol bounces once (`PTIconTile`); a gem catches a band of light once (`PTGemButtonStyle`).
+  - *Alive:* the hero's cover floats — rising, settling, turning a degree (`ptFloat`); the light on the pour wanders and
+    its rings breathe (`PTHeroLight`, `ptDrift`); the white Read pill gleams every few seconds; a streak's flame breathes;
+    Now Playing's waveform lights while it plays and rings spread from behind the play gem (`PTPulseRings`).
+  - *Answering:* skips, marks, ticks and stars bounce (`ptSymbolBounce`), symbols swap with `ptSymbolSwap`, numbers roll
+    with `ptNumberRoll`, the shelf strip's gem slides to the shelf picked (`ptChip(_:in:)`), covers scroll up to full size
+    as they come into view (`ptScrollReveal`), and Book Info grows out of the cover it was opened from and shrinks back
+    into it on iOS 18 (`ptZoomSource` / `ptZoomDestination`, the shell's namespace in the environment).
+  - *Celebrating:* paper in the suite's colours (`PTConfetti`) when a book is finished (and again for five stars) and the
+    first time each day the goal is seen reached.
+  - The player rises from the bottom when an audiobook starts (`ReadingTabView`); the reader is never animated in or out
+    (its pages are laid out for the screen it opens on).
 
 ## Structure
 
