@@ -1,5 +1,7 @@
 # Pageturner Full Audit — Findings & Implementation Roadmap
 
+> **Historical.** Written while the web app (`docs/`) existed. The web app has since been removed — Pageturner is an iPhone app only — so everything below about `docs/js/`, the service worker, the vendored engines and the PWA no longer applies. The last commit that has them is `f251bbf`.
+
 Exhaustive audit of the PWA (docs/), native iOS app (ios/), scripts, tests, CI, and config — 14 confirmed bugs, ~20 hardening items, and a phased roadmap covering web fixes + features and a full iOS feature-parity push (search, bookmarks, sleep timer, metadata, audiobooks, backup).
 
 ## Status

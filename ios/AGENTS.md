@@ -9,9 +9,10 @@ under `ios/`.
 ## iOS app (`ios/`)
 
 `ios/` contains **Pageturner**, a native SwiftUI reader and audiobook player built on the
-Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaces the PWA in `docs/`
-(which stays deployed until the IPA has been tried on a device). See `README.md` for the feature
-list and `ios/DESIGN.md` for the Liquid Glass design rules.
+Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the web app (a PWA in
+`docs/`), which has been removed — the last commit that has it is `f251bbf`. Comments in the Swift
+sources that cite `docs/js/…` mean that removed code; read it from git history if you need it. See
+`README.md` for the feature list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### Building and checking
 
@@ -313,7 +314,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### BookMaster link (`ios/Pageturner/BookMaster/`)
 
-- `BookMasterClient` mirrors `docs/js/bookmaster.js`: pushes to
+- `BookMasterClient` (it mirrored the removed web app's `docs/js/bookmaster.js`) pushes to
   `https://pageturner.pages.dev/api/bookmaster/<route>`; the Pages Function holds `PAGETURNER_SECRET`.
   Route names must be in that function's `ROUTES` set. Since BookMaster migration 0024,
   redeem also mints a per-device key (`BMUser.deviceKey`, sent as `x-pt-key` on every call);
@@ -347,8 +348,8 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   bookmaster.pages.dev/link/pageturner?from=https://pageturner.pages.dev; BookMaster signs the user in and
   sends the browser to `pageturner.pages.dev/?bm-link=<code>`, which the sheet's navigation delegate cancels,
   reading the code off the URL (`BMLinkURL.code(fromReturn:)` — only that host, https, a plausible code).
-  Nothing of the web site is involved, so it works whether or not the PWA is deployed. (`pageturner://link?code=`
-  and `docs/js/native-link.js` are the older route and still work; the app handles both.) Why not
+  Nothing of the web site is involved — the address is never loaded. (`pageturner://link?code=`, which the removed
+  web app used to hand over, is the older route; the app still handles both.) Why not
   `ASWebAuthenticationSession`: its callback came from a page that was never deployed, so linking never completed.
 - BookMaster's screens are BookMaster's own pages, not a native copy: the **BookMaster** tab (`BookMasterTabView`; go there with
   `router.showBookMaster(_:)` — Shelf, Together and Stats were three tabs) has **one** way between its pages: the title is a menu of every page,

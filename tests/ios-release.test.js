@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
-import { zipSync, strToU8 } from "../docs/vendor/fflate.mjs";
+import { zipSync, strToU8 } from "fflate";
 
 // Each test starts bash, python and a stub `gh` (node) several times: ~2 s on a quiet machine, past the default 5 s on
 // a busy CI runner (the first test timed out there once while its neighbours passed).

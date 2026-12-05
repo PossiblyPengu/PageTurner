@@ -37,46 +37,13 @@ jobs:
           node-version: 20
           cache: npm
 
-      # onnxruntime-node (a dependency of the web app's speech library) downloads a CUDA build from GitHub on install, and
-      # that download now answers 404, failing the install; the tests never use the GPU build
       - run: npm ci
-        env:
-          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
       - name: Lint
         run: npm run lint
 
-      - name: Version in sync (PWA + iOS)
+      - name: Version in sync
         run: npm run version:check
 
       - name: Test
         run: npm test
-
-  # The only check that boots the real app in a browser: detect → foliate → importer → IndexedDB → reader.
-  smoke:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - run: npm ci
-        env:
-          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
-
-      # smoke.mjs launches with `headless: "shell"`, which needs the chrome-headless-shell binary, not the
-      # runner image's full Chrome. Install that exact build rather than point CHROME_PATH at whatever Chrome
-      # the image happens to ship.
-      - name: Install headless Chrome
-        # --path keeps the download out of the checkout and at a location the next step can find.
-        run: npx --yes @puppeteer/browsers install chrome-headless-shell@stable --path "$HOME/.cache/puppeteer"
-
-      - name: Smoke test
-        run: |
-          CHROME_PATH=$(find "$HOME/.cache/puppeteer" -type f -name chrome-headless-shell | head -1)
-          test -n "$CHROME_PATH" || { echo "::error::chrome-headless-shell was not installed"; exit 1; }
-          echo "CHROME_PATH=$CHROME_PATH"
-          CHROME_PATH="$CHROME_PATH" npm run smoke
