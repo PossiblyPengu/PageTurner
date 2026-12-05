@@ -8,20 +8,22 @@ import UIKit
 // MARK: - Colour
 
 extension Color {
-    /// BookMaster's terracotta: the lighter evening clay in the dark room, the
-    /// deeper clay in the light one.
+    /// The seal: BookMaster's terracotta, the app's one loud colour — the bar under the filter being shown, a figure
+    /// reached, a block of a control. The deeper clay in the lit room, the lighter one in the dark.
     static let ptAccent = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0xCD / 255, green: 0x84 / 255, blue: 0x4F / 255, alpha: 1)
-            : UIColor(red: 0xA0 / 255, green: 0x53 / 255, blue: 0x2A / 255, alpha: 1)
+            ? UIColor(red: 0xCE / 255, green: 0x8B / 255, blue: 0x55 / 255, alpha: 1)
+            : UIColor(red: 0x9C / 255, green: 0x4E / 255, blue: 0x25 / 255, alpha: 1)
     })
 }
 
 extension Color {
-    /// Text on a ptAccent fill: white on the deep light-mode clay, near-black on the lighter dark-mode one
+    /// Text on a ptAccent fill: the page's white on the deep light-mode seal, ink on the lighter dark-mode one
     /// (white on that is only ~3:1).
     static let ptOnAccent = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.08, alpha: 1) : .white
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x14 / 255, green: 0x10 / 255, blue: 0x0C / 255, alpha: 1)
+            : UIColor(red: 0xFF / 255, green: 0xFD / 255, blue: 0xF8 / 255, alpha: 1)
     })
 }
 
@@ -50,7 +52,7 @@ extension View {
         }
     }
 
-    /// Glass in a capsule — pills, scrubbers, title chips.
+    /// Glass in a capsule — the app's floating chrome, soft and rounded.
     func ptGlassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
         ptGlass(in: Capsule(), tint: tint, interactive: interactive)
     }

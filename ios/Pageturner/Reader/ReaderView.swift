@@ -84,8 +84,13 @@ struct ReaderView: View {
                             ReadAloudBar(
                                 readAloud: readAloud,
                                 rate: model.settings.speechRate,
+                                rates: model.rateSteps,
                                 onInteraction: model.revealChrome,
-                                onRate: { model.cycleRate(); model.revealChrome() },
+                                // a speed picked from the list, not cycled through to get to it
+                                onRate: { step in
+                                    model.settings.speechRate = step
+                                    model.revealChrome()
+                                },
                                 onVoice: { model.holdChrome(); showVoices = true },
                                 onStop: { model.stopReadAloud(); model.revealChrome() }
                             )
@@ -111,9 +116,10 @@ struct ReaderView: View {
         // a bookmark or highlight added is felt, not just seen
         .sensoryFeedback(trigger: model.book.bookmarks.count) { old, new in new > old ? .impact(weight: .light) : .selection }
         .sensoryFeedback(trigger: model.book.highlights.count) { old, new in new > old ? .success : nil }
-        .ptAnimation(.smooth(duration: 0.25), value: model.showChrome)
-        .ptAnimation(.smooth(duration: 0.25), value: model.readAloud?.isActive)
-        .ptAnimation(.smooth(duration: 0.25), value: model.backLabel)
+        // the chrome breathes in and out rather than snapping — a soft spring, and none when motion is reduced
+        .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.showChrome)
+        .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.readAloud?.isActive)
+        .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.backLabel)
     }
 
     /// The screen stays on while a book is open and on screen (unless the reader switched that off).
@@ -514,42 +520,29 @@ struct ReaderView: View {
 
                 HStack(spacing: 10) {
                     progressLabel
-                    Slider(
-                        value: Binding(get: { shownProgress }, set: { value in
-                            scrubbing = value
-                            // VoiceOver / Switch Control adjust without a drag: navigate once they settle
-                            if !dragging { settleScrub(at: value) }
-                        }),
-                        in: 0...1,
-                        onEditingChanged: { editing in
+                    // a page either side, and a thumb a finger can hold: the slider's was smaller than a finger wants
+                    ReaderScrubber(
+                        progression: Binding(get: { shownProgress }, set: { scrubbing = $0 }),
+                        chapters: model.chapterTicks,
+                        mark: { model.chapterMark(at: $0) },
+                        onChange: { value, editing in
                             dragging = editing
                             scrubTask?.cancel()
                             if editing { model.holdChrome() } else { model.revealChrome() }
-                            guard !editing, let target = scrubbing else { return }
-                            model.go(toProgression: target)
+                            guard !editing else { return }
+                            model.go(toProgression: value)
                             // if the page never reports back, let go anyway — unless a newer drag has begun
                             scrubTask = Task {
                                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                                 if !Task.isCancelled, !dragging { scrubbing = nil }
                             }
-                        }
-                    )
-                    .tint(.ptAccent)
-                    .overlay {
-                        // where each chapter begins — faint on the track, the thumb wins
-                        GeometryReader { geo in
-                            ForEach(Array(model.chapterTicks.enumerated()), id: \.offset) { _, tick in
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.18))
-                                    .frame(width: 2, height: 6)
-                                    .position(x: tick * geo.size.width, y: geo.size.height / 2)
+                        },
+                        onStep: { forward in
+                            Task {
+                                await model.turnPage(forward: forward)
+                                model.revealChrome()
                             }
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    }
-                    .accessibilityLabel("Position in book")
-                    .accessibilityValue(accessibilityProgressLabel)
+                        })
                 }
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity)
@@ -574,24 +567,14 @@ struct ReaderView: View {
                 if model.canReadAloud {
                     PTIconButton(
                         systemImage: model.readAloud != nil ? "speaker.wave.2.fill" : "speaker.wave.2",
-                        label: "Read aloud"
+                        label: model.readAloud != nil ? "Stop reading aloud" : "Start reading aloud"
                     ) { model.toggleReadAloud(); model.revealChrome() }
+                    // the button says what a tap does now, and that the voice is going
+                    .accessibilityAddTraits(model.readAloud != nil ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 4)
-        }
-    }
-
-    /// Goes to a position set without a drag (an accessibility adjustment), after a short pause for further steps.
-    private func settleScrub(at value: Double) {
-        scrubTask?.cancel()
-        scrubTask = Task {
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !Task.isCancelled, !dragging else { return }
-            model.go(toProgression: value)
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if !Task.isCancelled, !dragging { scrubbing = nil }
         }
     }
 
@@ -649,13 +632,6 @@ struct ReaderView: View {
 
     private var shownProgress: Double {
         min(max(scrubbing ?? model.book.progression ?? 0, 0), 1)
-    }
-
-    /// What the scrubber announces: the percent — plus, while a drag runs, the section it would land in.
-    private var accessibilityProgressLabel: String {
-        let pct = "\(Int((shownProgress * 100).rounded())) percent"
-        guard scrubbing != nil, let mark = model.chapterMark(at: shownProgress) else { return pct }
-        return "\(pct), \(mark)"
     }
 
     /// "Back to 45%" — after a jump, one tap returns to where the reader was.
@@ -752,6 +728,10 @@ struct ReaderView: View {
                 Button { listen(to: audio) } label: {
                     Label("Listen from Here", systemImage: "headphones")
                 }
+            }
+            // a place in the book, asked for by name: reachable from here, not only by a press on the percent
+            Button { model.holdChrome(); showGoTo = true } label: {
+                Label("Go to Percentage…", systemImage: "arrow.right.to.line")
             }
             if StoryAI.isAvailable {
                 Button { model.holdChrome(); showStory = true } label: {
@@ -1116,8 +1096,10 @@ private struct NarrationReturnChip: View {
 private struct ReadAloudBar: View {
     @ObservedObject var readAloud: ReadAloud
     let rate: Double
+    /// The speeds the menu offers, in order.
+    let rates: [Double]
     let onInteraction: () -> Void
-    let onRate: () -> Void
+    let onRate: (Double) -> Void
     let onVoice: () -> Void
     let onStop: () -> Void
 
@@ -1164,10 +1146,12 @@ private struct ReadAloudBar: View {
             GeometryReader { proxy in
                 let filled = NarrationProgress.fraction(readAloud.progression)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.primary.opacity(0.12))
+                    Capsule().fill(.primary.opacity(0.10))
                     Capsule()
                         .fill(Color.ptAccent)
                         .frame(width: filled > 0 ? max(proxy.size.width * filled, 3) : 0)
+                        // a place that changes settles into the new one rather than snapping to it
+                        .ptAnimation(.spring(duration: 0.7, bounce: 0.05), value: readAloud.progression)
                 }
             }
             .frame(height: 3)
@@ -1200,17 +1184,34 @@ private struct ReadAloudBar: View {
         }
     }
 
+    /// The speed, picked from a list rather than stepped through one tap at a time — the one being spoken at is ticked.
+    /// (It used to cycle: four taps to reach 1.5×, and no way back to 1× but by going all the way round.)
     private var rateButton: some View {
-        Button(action: onRate) {
-            Text(String(format: "%.3g×", rate))
-                .font(.subheadline.weight(.medium).monospacedDigit())
-                .ptNumberRoll(on: rate)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+        Menu {
+            ForEach(rates, id: \.self) { step in
+                Button { onRate(step) } label: {
+                    if abs(step - rate) < 0.01 {
+                        Label(SpeechRateMap.label(step), systemImage: "checkmark")
+                    } else {
+                        Text(SpeechRateMap.label(step))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(SpeechRateMap.label(rate))
+                    .ptNumberRoll(on: rate)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline.weight(.medium).monospacedDigit())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Speaking speed")
-        .accessibilityValue(String(format: "%.3g times", rate))
+        .accessibilityValue(SpeechRateMap.label(rate))
+        .simultaneousGesture(TapGesture().onEnded { _ in onInteraction() })
     }
 
     private var sleepMenu: some View {
@@ -1234,16 +1235,44 @@ private struct ReadAloudBar: View {
         .simultaneousGesture(TapGesture().onEnded { _ in onInteraction() })
     }
 
+    /// The timer that is set is ticked, so a reader can see what will stop the voice — not only how long is left.
     @ViewBuilder
     private var sleepChoices: some View {
         if let left = readAloud.estimatedRemaining {
             Text("\(ReadingPace.label(minutesLeft: left / 60)) in the book")
         }
-        Button("Sleep timer off") { onInteraction(); readAloud.setSleepTimer(minutes: nil) }
-        ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
-            Button("Sleep in \(minutes) minutes") { onInteraction(); readAloud.setSleepTimer(minutes: minutes) }
+        Button {
+            onInteraction()
+            readAloud.setSleepTimer(minutes: nil)
+        } label: {
+            if readAloud.sleepRemaining == nil, !readAloud.sleepAtChapterEnd {
+                Label("Sleep timer off", systemImage: "checkmark")
+            } else {
+                Text("Sleep timer off")
+            }
         }
-        Button("Sleep at end of chapter") { onInteraction(); readAloud.setSleepTimer(atChapterEnd: true) }
+        ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
+            Button {
+                onInteraction()
+                readAloud.setSleepTimer(minutes: minutes)
+            } label: {
+                if let left = readAloud.sleepRemaining, Int(left / 60) + 1 == minutes {
+                    Label("Sleep in \(minutes) minutes", systemImage: "checkmark")
+                } else {
+                    Text("Sleep in \(minutes) minutes")
+                }
+            }
+        }
+        Button {
+            onInteraction()
+            readAloud.setSleepTimer(atChapterEnd: true)
+        } label: {
+            if readAloud.sleepAtChapterEnd {
+                Label("Sleep at end of chapter", systemImage: "checkmark")
+            } else {
+                Text("Sleep at end of chapter")
+            }
+        }
     }
 
     private func barButton(_ symbol: String, label: String, large: Bool = false, action: @escaping () -> Void) -> some View {

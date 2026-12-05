@@ -29,13 +29,62 @@ final class BookMaster {
     private let shelfKey = "bm-shelf-rows"
 
     #if DEBUG
-    /// CI simulator run: a linked reader with a shelf and a partner, and no server (Debug/DebugScenario.swift).
+    /// CI simulator run: a made-up account with no server behind it. Every read is answered from what
+    /// `DebugScenario` put here, and every write stays on the phone — so a linked screen can be photographed
+    /// without a BookMaster account, a bridge secret or a network, and nothing here ever reaches the network.
+    private(set) var isFake = false
     var debugTogether: BMTogether?
+    /// The thread a book's notes sheet shows — the shared chat on a book.
+    var debugThread: BMThread?
 
-    func debugLink(shelf: [BMShelfRow], together: BMTogether?) {
+    func debugLink(shelf: [BMShelfRow], together: BMTogether?, thread: BMThread? = nil) {
+        isFake = true
         user = BMUser(username: "debug", displayName: "Debug Reader")
         shelfRows = shelf
         debugTogether = together
+        debugThread = thread
+    }
+
+    /// A fake shelf's row moved the way the server would move it — the shelf, status and rating screens work
+    /// with nothing behind them.
+    private func debugShelve(
+        pin: String?, ref: BMBookRef?, status: BMShelfStatus?, rating: Int??,
+        upNext: Bool?, format: String?, unshelve: Bool
+    ) -> BMShelfWriteReply {
+        if unshelve, let pin {
+            shelfRows.removeAll { $0.userBookId == pin }
+            return BMShelfWriteReply(userBook: nil, newAchievements: nil)
+        }
+        if let pin, let i = shelfRows.firstIndex(where: { $0.userBookId == pin }) {
+            if let status { shelfRows[i].status = status.rawValue }
+            if let rating { shelfRows[i].rating = rating }
+            if let upNext { shelfRows[i].upNext = upNext ? 1 : nil }
+            if let format { shelfRows[i].format = format }
+            return BMShelfWriteReply(userBook: shelfRows[i], newAchievements: nil)
+        }
+        guard let ref else { return BMShelfWriteReply(userBook: nil, newAchievements: nil) }
+        let pin = pin ?? "debug-\(shelfRows.count + 1)"
+        var made = BMShelfRow(userBookId: pin, bookId: pin, title: ref.title,
+                              author: ref.author, status: (status ?? .wantToRead).rawValue)
+        if let rating { made.rating = rating }
+        if let format { made.format = format }
+        if ref.totalPages != nil { made.totalPages = ref.totalPages }
+        if ref.publishedYear != nil { made.publishedYear = ref.publishedYear }
+        if ref.bookDescription != nil { made.description = ref.bookDescription }
+        shelfRows.append(made)
+        return BMShelfWriteReply(userBook: made, newAchievements: nil)
+    }
+
+    /// A fake push moves the row the shelf screen shows — the reading position on the fake shelf follows the
+    /// reader, and nothing leaves the phone.
+    private func debugRemembered(book: BMBookRef, percent: Double) {
+        lastPush[book.title] = (Date(), percent)
+        guard let i = shelfRows.firstIndex(where: { row in
+            if let pin = book.userBookId { return row.userBookId == pin }
+            return row.title == book.title && (row.author ?? "") == (book.author)
+        }) else { return }
+        shelfRows[i].percent = percent
+        if percent >= 99.5 { shelfRows[i].status = BMShelfStatus.read.rawValue }
     }
     #endif
 
@@ -201,6 +250,9 @@ final class BookMaster {
     ) async {
         guard let user, syncEnabled, percent.isFinite else { return }
         let pct = (percent * 1000).rounded() / 10
+        #if DEBUG
+        if isFake { return debugRemembered(book: book, percent: pct) }
+        #endif
         if !force {
             if let last = lastPush[bookKey] {
                 if last.percent == pct { return }
@@ -227,6 +279,9 @@ final class BookMaster {
     ) async -> Bool {
         // pausing automatic sync must not swallow a session the reader typed in on purpose
         guard let user, syncEnabled || manual, percentStart.isFinite, percentEnd.isFinite else { return false }
+        #if DEBUG
+        if isFake { return true }
+        #endif
         let payload = BMSessionPush(
             username: user.username, book: ref,
             percentStart: (percentStart * 1000).rounded() / 10,
@@ -245,6 +300,9 @@ final class BookMaster {
     /// A book's jacket, for BookMaster's shelf. True when it was accepted or parked for later.
     func pushCover(ref: BMBookRef, jpeg: Data) async -> Bool {
         guard let user, syncEnabled else { return false }
+        #if DEBUG
+        if isFake { return true }
+        #endif
         let payload = BMCoverPush(username: user.username, book: ref, coverB64: jpeg.base64EncodedString(), coverMime: "image/jpeg")
         guard let body = try? JSONEncoder().encode(payload) else { return false }
         return await sendRaw(kind: "cover", title: ref.title, body: body, park: false)
@@ -256,6 +314,9 @@ final class BookMaster {
     /// (`completeEdit`), so BookMaster's own genres, cover and later edits are not written over by a stale copy.
     func pushCatalogueEdit(pin: String, changes: [String: Any]) async {
         guard let user, syncEnabled, !changes.isEmpty else { return }
+        #if DEBUG
+        if isFake { return }
+        #endif
         let json: [String: Any] = ["username": user.username, "user_book_id": pin, "set": changes]
         guard let body = try? JSONSerialization.data(withJSONObject: json) else { return }
         let out = await submit(kind: "edit-book", title: pin, body: body)
@@ -278,6 +339,9 @@ final class BookMaster {
     @discardableResult
     func postQuote(ref: BMBookRef, content: String, percent: Double?) async -> QuoteDelivery {
         guard let user, !content.isEmpty else { return .failed }
+        #if DEBUG
+        if isFake { return .sent }
+        #endif
         let payload = BMQuotePush(
             username: user.username, book: ref, content: content,
             percent: percent.flatMap { $0.isFinite ? $0 * 100 : nil })
@@ -291,6 +355,9 @@ final class BookMaster {
     @discardableResult
     func beat(place: String? = nil, leaving: Bool = false) async -> Bool {
         guard let user, syncEnabled else { return false }
+        #if DEBUG
+        if isFake { return true }
+        #endif
         var json: [String: Any] = ["username": user.username]
         json["place"] = AppPrefs.sharePlace ? (place ?? self.place) : NSNull()
         if leaving { json["leaving"] = true }
@@ -309,7 +376,7 @@ final class BookMaster {
     /// rest of the suite. A solo instance answers with no partner.
     func fetchTogether() async throws -> BMTogether {
         #if DEBUG
-        if let debugTogether { return debugTogether }
+        if isFake { return debugTogether ?? BMTogether(partner: nil, nudges: [], sent: [], notices: []) }
         #endif
         guard let user else { throw BMError.notLinked }
         let (data, status) = try await get("together", query: ["username": user.username])
@@ -324,6 +391,9 @@ final class BookMaster {
     /// left further on than you are arrives sealed unless `reveal` is set.
     func fetchComments(ref: BMBookRef, reveal: Bool = false) async throws -> BMThread {
         guard let user else { throw BMError.notLinked }
+        #if DEBUG
+        if isFake { return debugThread ?? BMThread(comments: [], you: user.username) }
+        #endif
         var query = ["username": user.username]
         if let pin = ref.userBookId {
             query["ub"] = pin
@@ -348,12 +418,18 @@ final class BookMaster {
 
     /// A note for whoever else has this book.
     func postComment(ref: BMBookRef, content: String) async throws {
+        #if DEBUG
+        if isFake { return }
+        #endif
         try await conversational("comment", ref: ref, extra: ["content": content])
     }
 
     /// "Read this next" — offer the book to the other reader.
     @discardableResult
     func suggest(ref: BMBookRef, note: String?) async throws -> String? {
+        #if DEBUG
+        if isFake { return debugTogether?.partner?.name ?? "Sam" }
+        #endif
         var extra: [String: Any] = [:]
         if let note, !note.isEmpty { extra["note"] = note }
         let data = try await conversational("nudge", ref: ref, extra: extra)
@@ -394,6 +470,12 @@ final class BookMaster {
         extra: [String: Any] = [:]
     ) async throws -> BMShelfWriteReply {
         guard let user else { throw BMError.notLinked }
+        #if DEBUG
+        if isFake {
+            return debugShelve(pin: pin, ref: ref, status: status, rating: rating,
+                               upNext: upNext, format: format, unshelve: unshelve)
+        }
+        #endif
         var json: [String: Any] = ["username": user.username]
         if let pin { json["user_book_id"] = pin }
         if let ref,

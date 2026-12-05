@@ -229,11 +229,13 @@ struct BookGrid: View {
     /// The book whose removal is being asked about — over its own cover (`BookCellDialogs`).
     @State private var removing: Book?
 
-    /// Wider cells at accessibility sizes, so titles under the covers have room.
+    /// Wider cells at accessibility sizes, so titles under the covers have room. Every cell is aligned to the top of
+    /// its row: the covers on a row sit on one line, however long each book's name is — centred, a one-line title
+    /// lifted its whole cell and the shelf came out ragged.
     private var columns: [GridItem] {
         typeSize.isAccessibilitySize
-            ? [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 18)]
-            : [GridItem(.adaptive(minimum: 108, maximum: 168), spacing: 18)]
+            ? [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14, alignment: .top)]
+            : [GridItem(.adaptive(minimum: 108, maximum: 168), spacing: 14, alignment: .top)]
     }
 
     var body: some View {
@@ -244,7 +246,7 @@ struct BookGrid: View {
                     ForEach(books) { bookCell($0, hasTextVersion: textVersions.contains($0.id)) }
                 }
             } else {
-                LazyVGrid(columns: columns, spacing: 24) {
+                LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(books) { bookCell($0, hasTextVersion: textVersions.contains($0.id)) }
                 }
             }
@@ -287,30 +289,24 @@ struct BookGrid: View {
     private var ticked: Bool { selection != nil }
 
     private func gridCell(_ book: Book, cloud: DriveDownloads.Badge?, hasTextVersion: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        // the art on disk, if this book has any: a generated jacket is not art
+        let cover = library.coverThumbnail(for: book, maxPixels: 640)
+        return VStack(alignment: .leading, spacing: 6) {
             BookCoverView(
-                book: book, cover: library.coverThumbnail(for: book, maxPixels: 640),
+                book: book, cover: cover,
                 selected: selection.map { $0.wrappedValue.contains(book.id) },
                 missing: library.hasNoFile(book),
                 cloud: cloud,
                 hasTextVersion: hasTextVersion)
-            Text(book.title)
-                .font(.ptSerif(.footnote))
-                .lineLimit(2)
-                .foregroundStyle(.primary)
-            if !book.author.isEmpty {
-                Text(book.author)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+            // a real jacket has no name printed on it, so the name goes under the cover where it always reads; a
+            // generated jacket already names its book, and is not made to say it twice
+            if cover != nil { coverName(book) }
             // the ring on the cover says it is coming; this says how far
             switch cloud {
             case let .downloading(fraction)?:
                 Text(fraction.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading…")
-                    .font(.caption2)
+                    .font(.ptFolio(.caption2))
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
                     .lineLimit(1)
             case .failed?:
                 Text("Download failed")
@@ -320,6 +316,23 @@ struct BookGrid: View {
             default:
                 EmptyView()
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The book's name under its own art, in quiet type — where it always reads, on light jackets and dark alike.
+    /// (Over the picture it was unreadable: white type on a pale jacket is no title at all.)
+    private func coverName(_ book: Book) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(book.title)
+                .font(.ptSerif(.footnote))
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(.primary)
+            Text(book.author.isEmpty ? (book.series ?? "") : book.author)
+                .font(.caption2)
+                .lineLimit(1, reservesSpace: true)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -342,13 +355,13 @@ struct BookGrid: View {
             }
             .frame(width: 40, height: 60)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(book.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ptSerif(.subheadline))
                     .lineLimit(2)
                     .foregroundStyle(.primary)
                 Text(book.author.isEmpty ? (book.series ?? "") : book.author)
-                    .font(.caption)
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 HStack(spacing: 8) {

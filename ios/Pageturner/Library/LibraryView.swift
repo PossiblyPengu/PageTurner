@@ -294,7 +294,7 @@ struct LibraryView: View {
         // one filter + sort per render, not one per use
         let books = visible
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 if !searching, !selecting, !backupSnoozed, AppPrefs.backupDue(books: library.books.map(\.addedAt)) {
                     BackupReminder {
                         router.showSettings = true
@@ -304,30 +304,16 @@ struct LibraryView: View {
                         AppPrefs.backupSnoozeUntil = Date().addingTimeInterval(7 * 86_400).timeIntervalSince1970
                         backupSnoozed = true
                     }
+                    .padding(.horizontal, 18)
                 }
-                if !searching, !selecting { shelfChips }
-
-                if !books.isEmpty {
-                    if activeShelfKey == Self.seriesKey, authorFilter == nil, !searching {
-                        ForEach(SeriesShelf.groups(books)) { series in seriesSection(series) }
-                    } else if order == .series, !searching {
-                        // a series together, under its name
-                        ForEach(seriesSections(books), id: \.title) { section in
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text(section.title).font(.ptSerif(.title3))
-                                BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView)
-                            }
-                        }
-                    } else {
-                        BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView)
-                    }
-                } else if !searching {
-                    emptyShelf
+                // the shelves are a strip across the top of the wall, and the covers below it own the page
+                if !searching, !selecting, shelfKeys.count > 1 || authorFilter != nil {
+                    shelfStrip
                 }
+                booksColumn(books)
                 // the words in the books themselves, under the shelf's own matches
-                if searching { passages }
+                if searching { passages.padding(.horizontal, 18) }
             }
-            .padding(.horizontal, 18)
             .padding(.bottom, 24)
         }
         .ptSoftScrollEdges()
@@ -338,6 +324,31 @@ struct LibraryView: View {
             if BookMaster.shared.isLinked {
                 _ = await BookMaster.shared.pullShelf(into: library)
             }
+        }
+    }
+
+    /// The books themselves: one series at a time on the series shelf, one run per series in series order, else
+    /// the wall of covers — or the way out of an empty one.
+    @ViewBuilder
+    private func booksColumn(_ books: [Book]) -> some View {
+        if !books.isEmpty {
+            if activeShelfKey == Self.seriesKey, authorFilter == nil, !searching {
+                ForEach(SeriesShelf.groups(books)) { series in seriesSection(series) }
+            } else if order == .series, !searching {
+                // a series together, under its name
+                ForEach(seriesSections(books), id: \.title) { section in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(section.title).font(.ptDisplay(.title3)).padding(.horizontal, 18)
+                        BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView)
+                    }
+                }
+            } else {
+                // the wall keeps a margin from the edges of the screen — a cover cut by the bezel is no cover
+                BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView)
+                    .padding(.horizontal, 18)
+            }
+        } else if !searching {
+            emptyShelf
         }
     }
 
@@ -365,6 +376,7 @@ struct LibraryView: View {
             }
         }
         .padding(.top, 40)
+        .padding(.horizontal, 18)
     }
 
     // MARK: The words inside the books
@@ -394,8 +406,7 @@ struct LibraryView: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("In Your Books").font(.ptSerif(.title3))
-                    Spacer(minLength: 8)
+                    PTRunningHead(title: "In your books", folio: "\(finder.hits.count)")
                     if finder.searching { ProgressView().controlSize(.small) }
                 }
                 ForEach(finder.hits) { hit in
@@ -466,14 +477,14 @@ struct LibraryView: View {
     private func seriesSection(_ series: SeriesShelf.Series) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(series.name).font(.title3.weight(.semibold))
+                Text(series.name).font(.ptDisplay(.title3))
                 Spacer(minLength: 8)
                 Text(series.finished == series.volumes ? "All \(series.volumes) read" : "\(series.finished) of \(series.volumes) read")
-                    .font(.subheadline)
+                    .font(.ptFolio(.caption))
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
             .accessibilityElement(children: .combine)
+            .padding(.horizontal, 18)
             if let next = series.next, !selecting {
                 Button { router.open(next, library: library) } label: {
                     Label {
@@ -507,36 +518,43 @@ struct LibraryView: View {
         authorFilter = nil
     }
 
-    /// "All", "Up next" (books BookMaster has queued) and the reader's own shelves — after the author being shown.
+    /// The shelves, as a strip across the top of the wall: each one's word and its count, the shelf being shown in the
+    /// app's ink with a bar of the seal under it. The covers below own the page — a strip over them, not a margin beside.
     @ViewBuilder
-    private var shelfChips: some View {
-        if shelfKeys.count > 1 || authorFilter != nil {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    if let authorFilter { authorChip(authorFilter) }
-                    ForEach(shelfKeys, id: \.self) { key in
-                        // an author's books stand in for any shelf: none is lit beside them
-                        let active = authorFilter == nil && key == activeShelfKey
-                        Button {
-                            shelfKey = key
-                            authorFilter = nil
-                        } label: {
-                            Text("\(shelfLabel(key)) · \(shelfCount(key))")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(active ? Color.ptAccent : Color.ptRaised, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Color.ptHairline, lineWidth: active ? 0 : 0.5))
-                                .foregroundStyle(active ? Color.ptOnAccent : Color.primary)
+    private var shelfStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 20) {
+                if let authorFilter { authorStripChip(authorFilter) }
+                ForEach(shelfKeys, id: \.self) { key in
+                    // an author's books stand in for any shelf: none is shown as being on beside them
+                    let active = authorFilter == nil && key == activeShelfKey
+                    Button {
+                        shelfKey = key
+                        authorFilter = nil
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(shelfLabel(key))
+                                    .font(.subheadline.weight(active ? .bold : .medium))
+                                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                                    .lineLimit(1)
+                                Text("\(shelfCount(key))")
+                                    .font(.ptFolio(.caption2))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Capsule()
+                                .fill(active ? Color.ptAccent : Color.clear)
+                                .frame(height: 3)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
-                        .accessibilityAddTraits(active ? .isSelected : [])
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            // a clipped chip at large text reads as scrollable with a soft edge
-            .ptSoftScrollEdges()
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
         }
     }
 
@@ -574,19 +592,24 @@ struct LibraryView: View {
         }
     }
 
-    /// The author being shown, lit, with the ✕ that goes back to all books.
-    private func authorChip(_ author: String) -> some View {
+    /// The author being shown, at the head of the strip: the ✕ goes back to all books.
+    private func authorStripChip(_ author: String) -> some View {
         let count = library.books.filter { BMShelf.sameAuthor(author, $0.author) && $0.textVersionOf == nil }.count
         return Button { showAll() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "xmark").font(.caption.weight(.bold))
-                Text("\(author) · \(count)").lineLimit(1)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Image(systemName: "xmark").font(.caption2.weight(.bold))
+                    Text(author)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                    Text("\(count)")
+                        .font(.ptFolio(.caption2))
+                        .foregroundStyle(.tertiary)
+                }
+                Capsule().fill(Color.ptAccent).frame(height: 3)
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(Color.ptAccent, in: Capsule())
-            .foregroundStyle(Color.ptOnAccent)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Books by \(author), \(count == 1 ? "1 book" : "\(count) books")")

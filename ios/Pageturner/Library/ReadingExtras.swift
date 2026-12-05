@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The day's reading as a ring: minutes so far against a goal the reader sets, and the streak behind it.
+/// The day's reading as one figure on a block of the screen: the minutes so far against the goal, the streak beneath,
+/// and the week's own bar under them — a number and two bars, not a dial to read around.
 struct ReadingGoalCard: View {
     @ObservedObject private var log = ReadingLog.shared
     @AppStorage("daily-goal-min") private var goal = 20
     /// A week's goal is optional: 0 for none.
     @AppStorage("weekly-goal-min") private var weeklyGoal = 0
-    /// The ring opens the sittings its numbers are counted from.
     @State private var showStats = false
 
     var body: some View {
@@ -14,38 +14,70 @@ struct ReadingGoalCard: View {
         let today = stats.minutesToday
         let target = Double(max(goal, 1))
         let reached = today >= target
-        HStack(spacing: 16) {
-            Button { showStats = true } label: {
-                HStack(spacing: 16) {
-                    ZStack {
-                        Circle().stroke(Color.ptAccent.opacity(0.18), lineWidth: 9)
-                        Circle()
-                            .trim(from: 0, to: min(today / target, 1))
-                            .stroke(Color.ptAccent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .ptAnimation(.smooth(duration: 0.6), value: today)
-                        Image(systemName: reached ? "checkmark" : "book.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Color.ptAccent)
+        let fraction = min(max(today / target, 0), 1)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(reached ? "Goal reached" : "Reading today")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(reached ? Color.ptBrass : Color.secondary)
+                Spacer(minLength: 8)
+                Menu {
+                    Section("Daily goal") {
+                        Picker("Daily goal", selection: $goal) {
+                            ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                        }
                     }
-                    .frame(width: 58, height: 58)
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(reached ? "Goal reached" : "Today")
-                            .font(.caption.weight(.semibold))
-                            .textCase(.uppercase)
-                            .foregroundStyle(Color.ptAccent)
-                        Text("\(ReadingStats.duration(minutes: today)) of \(goal) min")
-                            .font(.headline)
+                    // a week's goal is the reader's to set: off unless they ask for one
+                    Section("Weekly goal") {
+                        Picker("Weekly goal", selection: $weeklyGoal) {
+                            Text("Off").tag(0)
+                            ForEach([60, 120, 180, 300, 420, 600], id: \.self) { Text("\($0 / 60) hours").tag($0) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(weeklyGoal > 0
+                                    ? "Goals, \(goal) minutes a day and \(weeklyGoal / 60) hours a week"
+                                    : "Daily goal, \(goal) minutes")
+            }
+            Button { showStats = true } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    // the day, as one figure with the goal beside it — nothing to read around
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(ReadingStats.duration(minutes: today))
+                            .font(.ptDisplay(.largeTitle))
+                            .monospacedDigit()
+                            .foregroundStyle(reached ? Color.ptBrass : Color.primary)
+                        Text("of \(goal) min")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    PTRibbon(fraction: fraction)
+                        .ptAnimation(.smooth(duration: 0.6), value: today)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         if stats.currentStreak > 0 {
-                            Label("\(stats.currentStreak)-day streak", systemImage: "flame.fill")
-                                .font(.footnote)
+                            Text("\(stats.currentStreak)-day streak")
+                                .font(.caption.weight(.bold))
                                 .foregroundStyle(.secondary)
                         }
-                        if weeklyGoal > 0 {
+                        Spacer(minLength: 8)
+                        Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) this week")
+                            .font(.ptFolio(.caption2))
+                            .foregroundStyle(.tertiary)
+                    }
+                    // the week's own bar, when the reader has a week's goal
+                    if weeklyGoal > 0 {
+                        let week = min(max(stats.minutesLast7Days / Double(weeklyGoal), 0), 1)
+                        VStack(alignment: .leading, spacing: 6) {
+                            PTRibbon(fraction: week)
                             Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week")
-                                .font(.footnote)
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -55,106 +87,15 @@ struct ReadingGoalCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Today, \(ReadingStats.duration(minutes: today)) of \(goal) minutes\(stats.currentStreak > 0 ? ", \(stats.currentStreak) day streak" : "")\(weeklyGoal > 0 ? ", \(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week" : "")")
             .accessibilityHint("Opens your reading stats")
-            Spacer(minLength: 0)
-            Menu {
-                Section("Daily goal") {
-                    Picker("Daily goal", selection: $goal) {
-                        ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
-                    }
-                }
-                // a week's goal is the reader's to set: off unless they ask for one
-                Section("Weekly goal") {
-                    Picker("Weekly goal", selection: $weeklyGoal) {
-                        Text("Off").tag(0)
-                        ForEach([60, 120, 180, 300, 420, 600], id: \.self) { Text("\($0 / 60) hours").tag($0) }
-                    }
-                }
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(weeklyGoal > 0
-                                ? "Goals, \(goal) minutes a day and \(weeklyGoal / 60) hours a week"
-                                : "Daily goal, \(goal) minutes")
         }
-        .padding(14)
-        .ptCard(cornerRadius: 22)
+        .padding(.vertical, 16)
+        .ptLeaf()
         .sheet(isPresented: $showStats) { ReadingStatsSheet() }
     }
 }
 
-/// The next volume after one just finished.
-struct NextInSeriesRow: View {
-    let book: Book
-    let cover: UIImage?
-    let action: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            BookCoverView(book: book, cover: cover, showsBadges: false, corner: 6)
-                .frame(width: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Next in \(book.series ?? "the series")")
-                    .font(.caption.weight(.semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.ptAccent)
-                Text(book.title).font(.subheadline.weight(.medium)).lineLimit(2)
-            }
-            Spacer(minLength: 0)
-            Button(action: action) {
-                Text(book.isAudio ? "Play" : "Read").font(.subheadline.weight(.semibold))
-            }
-            .ptButtonStyle(prominent: true)
-            .controlSize(.small)
-        }
-        .padding(12)
-        .ptCard(cornerRadius: 18)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// An audiobook on the go while something else is the continue book — the
-/// audio sibling of `NextInSeriesRow`: small cover, progress, one Play.
-struct ListeningRow: View {
-    let book: Book
-    let cover: UIImage?
-    let action: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            BookCoverView(book: book, cover: cover, showsBadges: false, corner: 6)
-                .frame(width: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Keep listening")
-                    .font(.caption.weight(.semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.ptAccent)
-                Text(book.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                ProgressView(value: min(max(book.progression ?? 0, 0), 1))
-                    .tint(.ptAccent)
-                    .accessibilityLabel("Progress")
-                    .accessibilityValue("\(Int((min(max(book.progression ?? 0, 0), 1) * 100).rounded())) percent")
-            }
-            Spacer(minLength: 0)
-            Button(action: action) {
-                Label("Play", systemImage: "play.fill").font(.subheadline.weight(.semibold))
-            }
-            .ptButtonStyle(prominent: true)
-            .controlSize(.small)
-            .accessibilityLabel("Play \(book.title)")
-        }
-        .padding(12)
-        .ptCard(cornerRadius: 18)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// What the other reader has been up to, on the Reading tab: their book and a count of suggestions waiting.
+/// What the other reader has been up to, on the Reading tab: their book and a count of suggestions waiting — a line on
+/// the screen rather than a card on it.
 struct PartnerStrip: View {
     @Environment(AppRouter.self) private var router
     @State private var together: BMTogether?
@@ -163,18 +104,18 @@ struct PartnerStrip: View {
         Group {
             if let partner = together?.partner {
                 Button { router.showBookMaster(.together) } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 14) {
                         Image(systemName: "person.2.fill")
+                            .font(.title3)
                             .foregroundStyle(Color.ptAccent)
-                            .frame(width: 30)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(line(partner))
-                                .font(.subheadline.weight(.medium))
+                                .font(.ptDisplay(.headline))
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             if let waiting = together?.nudges.count, waiting > 0 {
                                 Text("\(waiting) \(waiting == 1 ? "suggestion" : "suggestions") waiting")
-                                    .font(.caption)
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(Color.ptAccent)
                             } else if let notice = together?.notices.first {
                                 Text(notice.text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -183,11 +124,11 @@ struct PartnerStrip: View {
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
                     }
-                    .padding(12)
-                    .ptCard(cornerRadius: 18)
+                    .padding(.vertical, 12)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
             }
         }
         .task {
@@ -202,5 +143,45 @@ struct PartnerStrip: View {
             return "\(partner.name) is on \(reading.title)\(percent)"
         }
         return partner.online ? "\(partner.name) is online" : partner.name
+    }
+}
+
+/// A book beside the one being read — what is being listened to, or what comes next: its cover, what it is, and its
+/// name, in a tile narrow enough for two to stand side by side with nothing framed around them.
+struct ReadingTile: View {
+    let book: Book
+    let cover: UIImage?
+    /// "Keep listening", "Next in the series".
+    let eyebrow: String
+    let detail: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 8)
+                    .frame(maxWidth: .infinity)
+                Text(eyebrow)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.ptAccent)
+                    .lineLimit(1)
+                Text(book.title)
+                    .font(.ptDisplay(.headline))
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                PTRibbon(fraction: book.progression ?? 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens it")
     }
 }

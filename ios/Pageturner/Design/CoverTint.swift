@@ -29,15 +29,13 @@ extension UIImage {
     }
 }
 
-/// The cover's colour fading into the sheet, so the page belongs to the book.
+/// The book's colour, flat behind its page, so the page belongs to the book without a fade from a picture to a panel.
 struct CoverTintBackdrop: View {
     let tint: Color
 
     var body: some View {
-        LinearGradient(
-            colors: [tint.opacity(0.32), Color.ptPage],
-            startPoint: .top, endPoint: .center
-        )
-        .ignoresSafeArea()
+        Color.ptPage
+            .overlay(tint.opacity(0.18))
+            .ignoresSafeArea()
     }
 }

@@ -214,20 +214,20 @@ struct BookDetailSheet: View {
         return parts.isEmpty ? "Starting…" : parts.joined(separator: " · ")
     }
 
-    /// The hero: jacket, name, progress, stars, the open button. Split out of
-    /// `body` — the whole List in one expression is a type-checker timeout.
+    /// The hero: the jacket centred on the page with its name under it, its progress a bar, the stars and the button —
+    /// a book on display, with everything about it in the middle where the eye finds it.
     private var heroSection: some View {
         Section {
             VStack(spacing: 16) {
                 heroCover
-                VStack(spacing: 4) {
+                VStack(spacing: 5) {
                     Text(book.title)
-                        .font(.ptSerif(.title2, weight: .bold))
+                        .font(.ptDisplay(.title2))
                         .multilineTextAlignment(.center)
                     if !book.author.isEmpty {
                         Button { router.librarySearch = book.author } label: {
                             Text(book.author)
-                                .font(.subheadline)
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
@@ -241,16 +241,14 @@ struct BookDetailSheet: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                 }
+                .frame(maxWidth: .infinity)
                 if let p = book.progression, p > 0.001, !isFinished {
                     HStack(spacing: 10) {
-                        ProgressView(value: p)
-                            .tint(tint)
+                        PTRibbon(fraction: p)
                         Text("\(Int((p * 100).rounded()))%")
-                            .font(.caption.weight(.semibold))
-                            .monospacedDigit()
+                            .font(.ptFolio(.caption))
                             .foregroundStyle(.secondary)
                     }
-                    .frame(maxWidth: 240)
                 }
                 ratingRow
                 if cloud != nil {
@@ -277,21 +275,22 @@ struct BookDetailSheet: View {
         }
     }
 
-    /// The big jacket, tappable for a new one; a "Find a Cover" pill stands in when there is none.
+    /// The big jacket in the middle of the page, tappable for a new one; a "Find a Cover" button stands under it when
+    /// there is none.
     private var heroCover: some View {
         VStack(spacing: 12) {
             Button { changeCover = true } label: {
-                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 8)
-                    .frame(width: 186)
+                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 12)
+                    .frame(width: 200)
                     .ptAnimation(.smooth(duration: 0.25), value: cover.map(ObjectIdentifier.init))
                     .overlay {
                         if coverFetching {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color.black.opacity(0.35))
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.black.opacity(0.25))
                                 .overlay { ProgressView().tint(.white) }
                         }
                     }
-                    .shadow(color: tint.opacity(0.35), radius: 18, y: 8)
+                    .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
                     .overlay(alignment: .bottomTrailing) {
                         if cover != nil {
                             Image(systemName: "photo.badge.arrow.down")

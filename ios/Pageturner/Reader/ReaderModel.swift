@@ -1690,10 +1690,9 @@ final class ReaderModel: ObservableObject {
         #endif
     }
 
-    func cycleRate() {
-        let neural = settings.voiceIdentifier.map { NeuralVoice.key(fromID: $0) != nil } ?? false
-        let steps = SpeechRateMap.cycle(neural: neural)
-        settings.speechRate = steps.first { $0 > settings.speechRate + 0.001 } ?? steps[0]
+    /// The speeds the bar's menu offers — the same steps a tap on its speed has cycled through, in order.
+    var rateSteps: [Double] {
+        SpeechRateMap.cycle(neural: settings.voiceIdentifier.map { NeuralVoice.key(fromID: $0) != nil } ?? false)
     }
 
     func goToFootnote(_ note: Footnote) {

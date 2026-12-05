@@ -29,18 +29,10 @@ struct NarrationMiniPlayer: View {
             row(compact: proxy.size.width < Self.compactBelow)
         }
         .frame(height: 44)
-        .overlay(alignment: .top) {
-            // a hairline of how far through the book the voice has read, on a track so it reads on any page
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.primary.opacity(0.10))
-                    Capsule()
-                        .fill(Color.ptAccent)
-                        .frame(width: geo.size.width * fraction)
-                }
-            }
-            .frame(height: 2)
-            .accessibilityHidden(true)
+        .overlay(alignment: .bottom) {
+            // how far through the book the voice has read, as a ribbon along the strip
+            PTRibbon(fraction: fraction)
+                .padding(.bottom, 1)
         }
     }
 
@@ -60,9 +52,9 @@ struct NarrationMiniPlayer: View {
                     .frame(width: 34, height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(model.book.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.ptSerif(.subheadline))
                             .lineLimit(1)
                         if !compact {
                             HStack(spacing: 4) {
@@ -72,7 +64,8 @@ struct NarrationMiniPlayer: View {
                                 Text(subtitle ?? "Reading aloud")
                                     .lineLimit(1)
                             }
-                            .font(.caption)
+                            .font(.caption2.weight(.medium))
+                            .tracking(0.8)
                             .foregroundStyle(.secondary)
                         }
                     }

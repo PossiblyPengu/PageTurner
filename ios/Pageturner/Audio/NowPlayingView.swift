@@ -35,13 +35,23 @@ struct NowPlayingView: View {
     private var stack: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 8)
-            // landscape and accessibility text sizes have no height to spare for the art
             if verticalSizeClass != .compact, !typeSize.isAccessibilitySize {
-                artwork
+                // the spread: the jacket on one page and its title page beside it, as an open book lies — not
+                // the art stacked over the words, which is every other player
+                HStack(alignment: .center, spacing: 20) {
+                    artwork
+                        .frame(maxWidth: .infinity)
+                    titles
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 26)
+                Spacer(minLength: 8)
+            } else {
+                // landscape and accessibility text sizes have no height to spare for the art
+                titles
+                    .padding(.horizontal, 26)
                 Spacer(minLength: 8)
             }
-            titles
-            Spacer(minLength: 8)
             scrubber
             transport
             extras
@@ -107,11 +117,8 @@ struct NowPlayingView: View {
     // MARK: Pieces
 
     private var backdrop: some View {
-        LinearGradient(
-            colors: [tint.opacity(0.55), tint.opacity(0.18), Color.ptPage],
-            startPoint: .top, endPoint: .bottom
-        )
-        .ignoresSafeArea()
+        // the book's colour, flat behind the whole player — the art is the only picture on the screen
+        Color.ptPage.overlay(tint.opacity(0.22)).ignoresSafeArea()
     }
 
     private var topBar: some View {
@@ -171,38 +178,45 @@ struct NowPlayingView: View {
                 BookCoverView(book: player.record, cover: nil, showsBadges: false, corner: 12)
             }
         }
-        .frame(maxWidth: 300, maxHeight: 300)
-        .clipShape(RoundedRectangle(cornerRadius: player.coverImage == nil ? 12 : 16, style: .continuous))
-        .shadow(color: tint.opacity(player.isPlaying ? 0.5 : 0.2), radius: player.isPlaying ? 30 : 12, y: player.isPlaying ? 14 : 6)
-        .scaleEffect(player.isPlaying ? 1 : 0.88)
-        .ptAnimation(.spring(duration: 0.5, bounce: 0.25), value: player.isPlaying)
-        .padding(.horizontal, 40)
+        // the art takes the room it can, softly rounded, resting on the colour behind it
+        .frame(maxWidth: 340, maxHeight: 340)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.2), radius: player.isPlaying ? 28 : 12, y: player.isPlaying ? 14 : 6)
+        // playing, the art lifts a little and settles back rather than switching
+        .scaleEffect(player.isPlaying ? 1 : 0.97)
+        .ptAnimation(.spring(duration: 0.6, bounce: 0.08), value: player.isPlaying)
         .contentShape(Rectangle())
         .onTapGesture { player.togglePlay() }
         .accessibilityHidden(true)
     }
 
     private var titles: some View {
-        VStack(spacing: 4) {
-            Text(player.bookTitle)
-                .font(.ptSerif(.title3, weight: .bold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
+        VStack(alignment: .leading, spacing: 8) {
+            PTRunningHead(title: player.isPlaying ? "Now playing" : "Paused",
+                          folio: "\(Int((min(max(player.duration > 0 ? shownPosition / player.duration : 0, 0), 1) * 100).rounded()))%")
+            displayTitle
+                .multilineTextAlignment(.leading)
+                .lineLimit(3)
             if !player.bookAuthor.isEmpty {
                 Text(player.bookAuthor)
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             if let chapter = shownChapter, player.chapters.count > 1 {
                 Text(chapter.title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
-                    .padding(.top, 2)
             }
         }
-        .padding(.horizontal, 28)
+    }
+
+    /// The book's name, whole and in one colour: the app's heaviest statement on the screen. It used to be printed with
+    /// its first word in the seal's ink, which read as a title page's rubrication rather than as a poster's title.
+    private var displayTitle: Text {
+        Text(player.bookTitle.trimmingCharacters(in: .whitespaces))
+            .font(.ptDisplay(.title))
     }
 
     private var scrubber: some View {
@@ -244,7 +258,7 @@ struct NowPlayingView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
             }
         }
-        .font(.caption)
+        .font(.ptFolio(.caption))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 32)
     }
@@ -417,7 +431,8 @@ struct NowPlayingView: View {
                     .frame(minWidth: 56, minHeight: 48)
             } else {
                 Label(text, systemImage: symbol)
-                    .font(.subheadline.weight(.medium).monospacedDigit())
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 16)

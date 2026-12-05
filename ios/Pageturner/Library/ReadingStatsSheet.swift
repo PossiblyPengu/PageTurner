@@ -84,7 +84,7 @@ struct ReadingStatsSheet: View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).font(.subheadline).foregroundStyle(.secondary)
             Spacer(minLength: 12)
-            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+            Text(value).font(.ptFolio(.subheadline))
         }
         .padding(.vertical, 11)
         .accessibilityElement(children: .combine)
@@ -96,14 +96,11 @@ struct ReadingStatsSheet: View {
         let days = stats.daily
         let peak = max(days.map(\.minutes).max() ?? 0, 1)
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Last \(days.count) days")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(Color.ptAccent)
+            PTRunningHead(title: "Last \(days.count) days")
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(days) { day in
                     VStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        Capsule()
                             .fill(day.minutes > 0 ? Color.ptAccent : Color.ptAccent.opacity(0.14))
                             .frame(height: max(4, 64 * day.minutes / peak))
                         Text(day.date.formatted(.dateTime.weekday(.narrow)))
@@ -126,7 +123,7 @@ struct ReadingStatsSheet: View {
     @ViewBuilder private var books: some View {
         if !stats.perBook.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("By book").font(.ptSerif(.title3))
+                PTRunningHead(title: "By book", folio: "\(stats.perBook.count)")
                 ForEach(stats.perBook.prefix(10)) { book in
                     HStack(spacing: 10) {
                         Image(systemName: book.audio ? "headphones" : "book.closed.fill")

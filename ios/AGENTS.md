@@ -46,6 +46,13 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   `-PTDebugNeuralProbe <voice key>`, `-PTDebugSpeechProbe`) are read by `Debug/DebugScenario.swift`,
   which is `#if DEBUG` only — none of it is in the IPA. Download with
   `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`.
+- **A made-up BookMaster link** — `-PTDebugLinked 1`, Debug builds only: `DebugScenario.linkForPhotos` fills a fake
+  account with a ten-row shelf (one book of which is in the seeded library), a partner with a suggestion waiting and
+  notices from the rest of the suite, and a book's thread of three notes. `BookMasterClient`'s DEBUG `isFake` then answers
+  every read from that and keeps every write on the phone — a status, rating or up-next change moves the fake row, a reading
+  position moves its percent, a sent quote says so — so the BookMaster tab, the shelf, the partner strip, the chat dot, the
+  settings rows and a book's notes all work in the simulator with no account, no bridge secret and no network. Nothing is
+  sent, and a launch without the flag is unlinked again.
 - `ios/Checks/bookmaster/` compiles the app's **real** pure-logic sources (BookMaster client and
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
   history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock and the page-curl geometry) on Linux or macOS with a Swift 6 toolchain and runs them: against a
@@ -123,13 +130,22 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### UI structure (Liquid Glass; see `ios/DESIGN.md`)
 
-- The look is **paper and ink** (`ios/DESIGN.md`, `Design/Theme.swift`; the web's `BookCover`/`PageHeader` match): `ptPage`/`ptCard`/
-  `ptRaised`/`ptHairline` surfaces, `PTList`/`PTForm` instead of bare `List`/`Form`, `ptCard()` for cards, serif (`Font.ptSerif`) for
-  titles and a book's name and sans for controls, covers bound by `BookCoverView` (spine, sheen, jacket in one of twelve cloths — `Library/BookJacket.swift`, the web app's own hash and palette, Linux-checked).
-  A new screen on `List` or `Form` writes `PTList`/`PTForm`; a new card is `ptCard()`, not a `secondarySystemGroupedBackground`.
-- Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Reading, Library,
-  BookMaster). The library filters in **one** chip row (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the
-  reader's shelves); the sort menu only sorts. Ticking books puts those actions in the select bar for the whole selection — Shelves,
+- The look is **calm** (`ios/DESIGN.md`, `Design/Theme.swift`; the web's `BookCover`/`PageHeader` match): soft shapes,
+  warm quiet colours and motion that settles — the covers are the loud thing on a screen, and everything drawn around them
+  stays quiet. `ptPage`/`ptCard`/`ptRaised` surfaces, `PTList`/`PTForm` instead of bare `List`/`Form`, `ptCard()` for a
+  card with generous round corners (12–26) washed with the book's colour and a wide faint shadow, `ptLeaf()` the same across
+  the width, `ptStage()` for a faint wash of a book's colour behind a screen, `ptIndexTab()` for the filter being shown,
+  `PTRunningHead`/`PTRule`/`PTRibbon` for a section's word, one hairline and a rounded bar that glides, `PTSolidButton` for
+  a soft white capsule, and `Font.ptSerif`/`ptDisplay`/`ptFolio` for a book's own name (the one serif), the app's rounded
+  titles and its figures. **No sharp corners, no hard rules, no heavy weights, no tracking, no small capitals**: a corner is
+  always rounded and a line is always a suggestion. Covers are `BookCoverView` (jacket in one of twelve cloths —
+  `Library/BookJacket.swift`, the web app's own hash and palette, Linux-checked), and the shelf names each book **on its own
+  art** in white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
+  `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `ptAnimation`
+  (a spring), the one place Reduce Motion is honoured.
+- Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,
+  BookMaster), each a wall of covers. The library's shelves are **one** strip across the top of the wall
+  (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. Ticking books puts those actions in the select bar for the whole selection — Shelves,
   Status ▸ (Want to Read and Reading with BookMaster linked, Finished here; the rules are `BulkStatus`, Linux-checked),
   Find Details, Download for the books still in Google Drive, and Remove… (one dialog). Every entry is 84 pt wide; the bar is
   centred while they fit and scrolls sideways when they do not, with the row faded into the glass at its trailing edge and a
@@ -140,8 +156,8 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   the same, with Edit and Share in its bar. **A `.toolbar` must go inside the `NavigationStack`** (on its content): Book Info's was
   put on the stack from a modifier outside it, so its Edit and Share were never drawn and a book's details could not be edited at all.
   Edit Details has the series name and number (the Series shelf and next-in-series go by them). Book Info's author shows
-  that author's books in the library as a lit chip at the front of the filter row (`LibraryView.authorFilter`,
-  `BMShelf.sameAuthor`); ✕ or any other chip goes back. It used to fill the search field, and iOS hides the field's clear
+  that author's books in the library as the strip's lit shelf (`LibraryView.authorFilter`,
+  `BMShelf.sameAuthor`); ✕ or any other shelf goes back. It used to fill the search field, and iOS hides the field's clear
   button once it isn't being edited: no way back to all the books. In the reader the selection menu is iOS's own + Highlight + More… (`SelectionChoicesSheet`,
   `ReaderModel.act(_:on:)`: the choices take the selection they were given, it is cleared before the sheet); search is a Contents tab;
   the Reading sheet is one short screen with More Options (`ReaderMoreOptions`), and read-aloud's settings open from the read-aloud

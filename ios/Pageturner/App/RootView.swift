@@ -360,10 +360,10 @@ struct RootView: View {
     private var modernShell: some View {
         @Bindable var r = router
         return TabView(selection: $r.tab) {
-            Tab("Reading", systemImage: "book", value: AppTab.reading) {
+            Tab("Read", systemImage: "book.fill", value: AppTab.reading) {
                 ReadingTabView()
             }
-            Tab("Library", systemImage: "books.vertical", value: AppTab.library) {
+            Tab("Library", systemImage: "square.grid.3x3.fill", value: AppTab.library) {
                 LibraryView()
             }
             Tab("BookMaster", systemImage: "person.2.fill", value: AppTab.bookmaster) {
@@ -379,10 +379,10 @@ struct RootView: View {
         @Bindable var r = router
         return TabView(selection: $r.tab) {
             withMiniPlayer(ReadingTabView())
-                .tabItem { Label("Reading", systemImage: "book") }
+                .tabItem { Label("Read", systemImage: "book.fill") }
                 .tag(AppTab.reading)
             withMiniPlayer(LibraryView())
-                .tabItem { Label("Library", systemImage: "books.vertical") }
+                .tabItem { Label("Library", systemImage: "square.grid.3x3.fill") }
                 .tag(AppTab.library)
             withMiniPlayer(BookMasterTabView())
                 .tabItem { Label("BookMaster", systemImage: "person.2.fill") }

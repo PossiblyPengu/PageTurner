@@ -38,6 +38,7 @@ struct HandsFreeBar: View {
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 10)
+        // a soft capsule of glass over the page — the app's floating chrome, rounded
         .ptGlassCapsule()
         .padding(.horizontal, 12)
     }

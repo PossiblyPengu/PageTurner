@@ -209,6 +209,10 @@ extension BookMaster {
     @discardableResult
     func pullShelf(into library: LibraryStore) async -> Bool {
         guard let user else { return false }
+        #if DEBUG
+        // a made-up link has nothing to pull: the fake shelf is the shelf
+        if isFake { return true }
+        #endif
         guard let (data, status) = try? await get("library", query: ["username": user.username]),
               (200..<300).contains(status),
               let reply = try? JSONDecoder().decode(BMShelfReply.self, from: data),

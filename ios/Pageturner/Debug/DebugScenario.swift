@@ -48,30 +48,12 @@ enum DebugScenario {
         }
     }
 
-    /// A reader linked to a made-up BookMaster: a shelf (one book of which is in the seeded library) and a partner.
+    /// A made-up BookMaster link for the simulator (`BMFake`): a whole shelf (one book of which is in the seeded
+    /// library), a partner with a suggestion waiting and notices from the rest of the suite, and a thread on a book's
+    /// notes. With it the app is *linked* — the BookMaster tab, the shelf, the partner strip, the chat dot, the settings
+    /// rows and every push work — and no request ever leaves the phone (`BookMaster.isFake`, DEBUG only).
     private static func linkForPhotos() {
-        func decode<T: Decodable>(_ json: String) -> T? { try? JSONDecoder().decode(T.self, from: Data(json.utf8)) }
-        let shelf: [BMShelfRow] = decode("""
-        [{"userBookId":"u1","bookId":"b1","title":"Moby-Dick","author":"Herman Melville","status":"reading","percent":18},
-         {"userBookId":"u2","bookId":"b2","title":"Piranesi","author":"Susanna Clarke","status":"want_to_read","upNext":1,"isbn":"9781635575637"},
-         {"userBookId":"u3","bookId":"b3","title":"The Dispossessed","author":"Ursula K. Le Guin","status":"want_to_read","upNext":2},
-         {"userBookId":"u4","bookId":"b4","title":"Hyperion","author":"Dan Simmons","status":"reading","percent":64,"format":"paper"},
-         {"userBookId":"u5","bookId":"b5","title":"Emma","author":"Jane Austen","status":"read","rating":4},
-         {"userBookId":"u6","bookId":"b6","title":"Walden","author":"Henry David Thoreau","status":"abandoned"},
-         {"userBookId":"u11","bookId":"b11","title":"The Left Hand of Darkness","author":"Ursula K. Le Guin","status":"want_to_read","isbn":"9780441478125"},
-         {"userBookId":"u12","bookId":"b12","title":"Neuromancer","author":"William Gibson","status":"want_to_read","isbn":"9780441569595"},
-         {"userBookId":"u13","bookId":"b13","title":"Foundation","author":"Isaac Asimov","status":"want_to_read","isbn":"9780553293357"},
-         {"userBookId":"u14","bookId":"b14","title":"The Name of the Wind","author":"Patrick Rothfuss","status":"want_to_read","isbn":"9780756404741"}]
-        """) ?? []
-        let together: BMTogether? = decode("""
-        {"partner":{"name":"Sam","online":true,"reading":{"title":"Dune","author":"Frank Herbert","percent":41}},
-         "nudges":[{"id":"n1","note":"You would love this one","fromName":"Sam","title":"Piranesi","author":"Susanna Clarke"}],
-         "sent":[{"id":"s1","status":"pending","note":"Your turn","title":"Emma","toName":"Sam"}],
-         "notices":[{"id":"bookmaster:chat:3","app":"bookmaster","text":"Sam: how is it?","path":"/chat"},
-                    {"id":"quest-log:1","app":"quest-log","text":"Something new for you","path":"/quest-log"},
-                    {"id":"kindred:ask:a1","app":"kindred","text":"Sam asked you a question","path":"/ask"}]}
-        """)
-        BookMaster.shared.debugLink(shelf: shelf, together: together)
+        BookMaster.shared.debugLink(shelf: BMFake.shelf, together: BMFake.together, thread: BMFake.thread)
     }
 
     /// The matches `45-lookup` shows: real Open Library jackets (the sim is online), one pinned to the
@@ -198,6 +180,13 @@ enum DebugScenario {
     }
 
     // MARK: Sample data
+
+    /// ISBNs for the sample books, so the simulator can be photographed with their real jackets.
+    private static let seedCoverISBNs: [String: String] = [
+        "Moby-Dick": "9781503280786",
+        "Pride and Prejudice": "9780141439518",
+        "Alice’s Adventures in Wonderland": "9780141439761",
+    ]
 
     private struct Sample {
         var title: String
@@ -346,6 +335,18 @@ enum DebugScenario {
         writeCBZ(to: cbz)
         urls += [pdf, cbz]
         await library.importFiles(urls)
+
+        // real jackets for the sample books, so a screenshot shows actual cover art rather than twelve cloth jackets:
+        // Open Library by ISBN, and a fetch that fails (offline, no jacket for it) leaves that book's jacket as it was
+        for book in library.books {
+            guard let isbn = seedCoverISBNs[book.title],
+                  let url = URL(string: "https://covers.openlibrary.org/b/isbn/\(isbn)-L.jpg"),
+                  let image = await CoverFetch.firstImage(in: [url]),
+                  let jpeg = image.jpegData(compressionQuality: 0.85)
+            else { continue }
+            try? jpeg.write(to: library.coverURL(for: book))
+        }
+        library.coverChanged()
 
         // some state to look at: one book part-read, one nearly done, shelves, history
         let books = library.books
