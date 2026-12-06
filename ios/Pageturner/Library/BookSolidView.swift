@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A big cover as a book standing in the light: BookMaster's solid cover (`BookCover solid`, `.book-solid` in its
 /// src/styles/app.css) — the front board, the page block set in from the boards with its fore-edge and head showing,
-/// the edges of both boards, the strip of the back board past the pages, and the spine, turned on the spine and seen
-/// from a little above. `BookSolid` is the geometry; each face here is drawn flat and mapped onto its place. It turns
+/// the edges of both boards, the back board behind it all, and the spine, turned on the spine and seen from a little
+/// above. `BookSolid` is the geometry; each face here is drawn flat and mapped onto its place. It turns
 /// in on its spine as it shows (not under Reduce Motion) and comes to rest where BookMaster's does.
 ///
 /// For the one big cover on a screen (Book Info, the Reading tab's hero); covers in a grid or a list are
@@ -60,7 +60,7 @@ private struct SolidBook: View, Animatable {
                 ForEach(solid.faces, id: \.face.rawValue) { face in
                     if let map = Homography(width: face.width, height: face.height, to: face.corners)?
                         .fitted(scale: 1, dx: placed.dx, dy: placed.dy) {
-                        content(of: face.face, bookWidth: solid.width)
+                        content(of: face.face, in: solid)
                             .frame(width: face.width, height: face.height)
                             .projectionEffect(map.transform)
                     }
@@ -86,7 +86,8 @@ private struct SolidBook: View, Animatable {
     }
 
     @ViewBuilder
-    private func content(of face: BookSolid.Face, bookWidth w: Double) -> some View {
+    private func content(of face: BookSolid.Face, in solid: BookSolid) -> some View {
+        let w = solid.width
         switch face {
         case .front:
             // the solid draws its own page block: the board alone
@@ -109,9 +110,21 @@ private struct SolidBook: View, Animatable {
         case .backBoard:
             ZStack {
                 Color(rgb: backCloth)
-                LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.45)], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.3), location: 0),
+                    .init(color: .black.opacity(0.2), location: 0.7),
+                    .init(color: .black.opacity(0.45), location: 1),
+                ], startPoint: .leading, endPoint: .trailing)
             }
-            .clipShape(UnevenRoundedRectangle(cornerRadii: .init(bottomTrailing: w * 0.016, topTrailing: w * 0.016)))
+            .clipShape(UnevenRoundedRectangle(cornerRadii: .init(topLeading: w * 0.006, bottomLeading: w * 0.006,
+                                                                 bottomTrailing: w * 0.016, topTrailing: w * 0.016)))
+        case .caseTop:
+            // one piece round the head of the pages, lit from above: a shade lighter than the edges along the fore-edge
+            ZStack {
+                Color(rgb: backCloth)
+                LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
+            }
+            .clipShape(CaseTopShape(outline: solid.caseTopOutline))
         case .pages:
             Leaves(across: false, unit: w / 100)
                 .overlay {
@@ -172,6 +185,19 @@ private struct Leaves: View {
                 at += light + dark
             }
         }
+    }
+}
+
+/// The case's edge along the head (`BookSolid.caseTopOutline`, in the flat face's own points): a U round the head of
+/// the pages.
+private struct CaseTopShape: Shape {
+    let outline: [BookSolid.Point]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addLines(outline.map { CGPoint(x: rect.minX + CGFloat($0.x), y: rect.minY + CGFloat($0.y)) })
+        path.closeSubpath()
+        return path
     }
 }
 

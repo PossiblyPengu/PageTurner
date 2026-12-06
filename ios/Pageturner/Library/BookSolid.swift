@@ -1,8 +1,9 @@
 import Foundation
 
 /// A book standing on a table, turned on its spine and seen from a little above: the solid BookMaster's big covers
-/// are (`.book-solid` in its src/styles/app.css — a front board, the page block set in from the boards, the inside of
-/// the back board where it shows past the pages, and the spine). The CSS hands that to the browser's 3D; here each
+/// are (`.book-solid` in its src/styles/app.css — a front board, the page block set in from the boards, the back board
+/// behind them (the whole back), the spine, and the case's edge along the head — front board, spine and back board in
+/// one piece, wrapped round the pages as a real cover is; two loose boards' edges read as boards propped beside them). The CSS hands that to the browser's 3D; here each
 /// face is projected by hand and drawn as a flat view mapped onto its place (`homography` → SwiftUI's
 /// `projectionEffect`), in back-to-front order. Pure, so the Linux checks hold it to its shape.
 struct BookSolid: Equatable {
@@ -19,11 +20,14 @@ struct BookSolid: Equatable {
 
     /// The faces, in the order they are drawn: what is further back first.
     enum Face: String, CaseIterable {
-        /// The inside of the back board, the strip of it that shows past the pages.
+        /// The inside of the back board: the whole back, showing past the pages and above their head.
         case backBoard
         case spine
         /// The page block seen from above.
         case head
+        /// The case's edge along the head, seen from above: the front board's, round the spine, and back along the
+        /// back board's — a U round the head of the pages (`caseTopOutline`).
+        case caseTop
         /// The edges of the back and the front board along the fore-edge.
         case backEdge
         /// The page block's fore-edge.
@@ -86,16 +90,19 @@ struct BookSolid: Equatable {
                      .init(x: w, y: h - edge, z: near - b), .init(x: w, y: h - edge, z: near)],
                     b, h - 2 * edge, .init(x: 1, y: 0, z: 0))
         case .head:
-            // flat, its top edge is the back of the block and its bottom the front, under the front board's head
-            let left = 0.008 * w, right = w - sq
+            // flat, its top edge is the back of the block and its bottom the front, under the front board's head; it runs
+            // in to the spine
+            let left = b, right = w - sq
             return ([.init(x: left, y: sq, z: -inner), .init(x: right, y: sq, z: -inner),
                      .init(x: right, y: sq, z: inner), .init(x: left, y: sq, z: inner)],
                     right - left, 2 * inner, .init(x: 0, y: -1, z: 0))
         case .backBoard:
-            let strip = sq + 0.06 * w
-            return ([.init(x: w - strip, y: 0, z: -front), .init(x: w, y: 0, z: -front),
-                     .init(x: w, y: h, z: -front), .init(x: w - strip, y: h, z: -front)],
-                    strip, h, .init(x: 0, y: 0, z: 1))
+            return ([.init(x: 0, y: 0, z: -front), .init(x: w, y: 0, z: -front),
+                     .init(x: w, y: h, z: -front), .init(x: 0, y: h, z: -front)], w, h, .init(x: 0, y: 0, z: 1))
+        case .caseTop:
+            // flat, its top edge is the back of the book and its bottom the front, as the head's
+            return ([.init(x: 0, y: 0, z: -front), .init(x: w, y: 0, z: -front),
+                     .init(x: w, y: 0, z: front), .init(x: 0, y: 0, z: front)], w, t, .init(x: 0, y: -1, z: 0))
         case .spine:
             return ([.init(x: 0, y: 0, z: -front), .init(x: 0, y: 0, z: front),
                      .init(x: 0, y: h, z: front), .init(x: 0, y: h, z: -front)], t, h, .init(x: -1, y: 0, z: 0))
@@ -138,6 +145,15 @@ struct BookSolid: Equatable {
 
     /// The faces to draw, back to front.
     var faces: [Projected] { Face.allCases.map(project).filter(\.visible) }
+
+    /// The case's edge along the head as it is drawn flat (`caseTop`, `width` × the book's thickness, the back at the
+    /// top): a U open toward the fore-edge — the back board's edge along the top, the spine's down the leading side,
+    /// the front board's along the bottom, each a board thick — with the head of the pages showing inside it.
+    var caseTopOutline: [Point] {
+        let w = width, t = thickness * width, b = board * width
+        return [.init(x: 0, y: 0), .init(x: w, y: 0), .init(x: w, y: b), .init(x: b, y: b),
+                .init(x: b, y: t - b), .init(x: w, y: t - b), .init(x: w, y: t), .init(x: 0, y: t)]
+    }
 
     /// The smallest box holding every face that shows.
     var bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double) {

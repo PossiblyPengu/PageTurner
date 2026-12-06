@@ -19,6 +19,32 @@ func runBookSolidChecks() {
           "\(rest)")
     check("…and both boards' edges along the fore-edge", rest.contains(.frontEdge) && rest.contains(.backEdge), "\(rest)")
     check("…but not the spine, which is turned away", !rest.contains(.spine), "\(rest)")
+    check("from above, the case's edge shows along the head", rest.contains(.caseTop), "\(rest)")
+    let back = book.project(.backBoard), front0 = book.project(.front)
+    check("the back board is the whole back, as wide and tall as the cover (not a strip by the fore-edge)",
+          back.visible && back.width == book.width && back.height == book.height, "\(back.width)×\(back.height)")
+    check("…and stands above the head behind it, the length of the book", back.corners[0].y < front0.corners[0].y
+          && back.corners[1].y < front0.corners[1].y, "\(back.corners) vs \(front0.corners)")
+
+    // the case wraps the pages: along the head, the front board's edge runs round the spine into the back board's
+    let top = book.project(.caseTop), u = book.caseTopOutline
+    let t = book.thickness * book.width, b = book.board * book.width
+    check("the case's edge along the head spans the book: the whole width and the whole thickness",
+          top.width == book.width && abs(top.height - t) < 1e-9, "\(top.width)×\(top.height)")
+    check("…a U, open only at the fore-edge", u.count == 8 && u.filter { $0.x == book.width }.count == 4
+          && u.filter { $0.x == 0 }.count == 2, "\(u)")
+    check("…its spine side a board thick, joining the back board's edge to the front board's",
+          u.contains(.init(x: 0, y: 0)) && u.contains(.init(x: 0, y: t)) && u.contains(.init(x: b, y: b))
+          && u.contains(.init(x: b, y: t - b)), "\(u)")
+    // the shoelace area: the three edges, each a board thick, and nothing across the pages
+    var area = 0.0
+    for i in u.indices { let p = u[i], q = u[(i + 1) % u.count]; area += p.x * q.y - q.x * p.y }
+    let expected = 2 * book.width * b + (t - 2 * b) * b
+    check("…covering the boards' and the spine's edges and none of the pages'", abs(abs(area) / 2 - expected) < 1e-6,
+          "\(abs(area) / 2) vs \(expected)")
+    let head = book.project(.head)
+    check("the head of the pages runs in to the spine's inside, under the case", head.width == book.width - b - book.square * book.width
+          && abs(head.height - (t - 2 * b)) < 1e-9, "\(head.width)")
     check("faces are drawn back to front, the cover last", rest.last == .front
           && rest == BookSolid.Face.allCases.filter(rest.contains), "\(rest)")
 
