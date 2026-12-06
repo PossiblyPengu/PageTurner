@@ -14,15 +14,24 @@ pids() { ps -eo pid,args | awk -v pat="$1" '$0 ~ pat && $0 !~ /awk/ {print $1}';
 # the servers' own executables, not the bare word "wrangler" (any shell whose command mentions it would match)
 SERVERS='node_modules/[.]bin/wrangler|wrangler-dist/cli[.]js|workerd-linux-64/bin/workerd|@esbuild/linux-x64/bin/esbuild'
 
+# Run a server as its own session, holding no descriptor of the caller's past stdin, stdout and stderr. The live check
+# starts servers through Foundation's Process, which on Linux learns that the shell it ran has exited only when every
+# copy of a descriptor it handed that shell is closed: a server that inherited one kept the check waiting for good.
+# (perl closes them: sh's own `exec N>&-` takes single-digit descriptors only, and Foundation's are higher)
+detach() {
+  exec perl -MPOSIX -e 'POSIX::close($_) for 3 .. 1023; exec { $ARGV[0] } @ARGV or die "detach: $ARGV[0]: $!\n"' \
+    setsid nohup "$@"
+}
+
 case "$1" in
 start-bm)
   # a throwaway signing key and the bridge secret; removed again by `stop`
   printf 'JWT_SECRET=local-check-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAPP_URL=http://localhost:8788\nPAGETURNER_SECRET=%s\n' "$SECRET" > "$BOOKMASTER_REPO/.dev.vars"
-  cd "$BOOKMASTER_REPO" && setsid nohup "$WRANGLER" pages dev --port 8788 --ip 127.0.0.1 </dev/null >"$WORK/bm.log" 2>&1 &
+  (cd "$BOOKMASTER_REPO" && detach "$WRANGLER" pages dev --port 8788 --ip 127.0.0.1) </dev/null >"$WORK/bm.log" 2>&1 &
   ;;
 start-pt)
-  cd "$PT_ROOT" && setsid nohup "$WRANGLER" pages dev docs --port 8789 --ip 127.0.0.1 \
-    --binding BOOKMASTER_URL=http://127.0.0.1:8788 --binding PAGETURNER_SECRET="$SECRET" </dev/null >"$WORK/pt.log" 2>&1 &
+  (cd "$PT_ROOT" && detach "$WRANGLER" pages dev docs --port 8789 --ip 127.0.0.1 \
+    --binding BOOKMASTER_URL=http://127.0.0.1:8788 --binding PAGETURNER_SECRET="$SECRET") </dev/null >"$WORK/pt.log" 2>&1 &
   ;;
 stop-bm-only)
   # take BookMaster down mid-run (the outage check); workerd goes too, so the caller restarts the bridge
@@ -50,12 +59,14 @@ reset)
   "$0" start-pt
   for i in $(seq 1 40); do
     a=$(curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8788/api/auth/me)
-    b=$(curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8789/)
-    [ "$a" = 401 ] && [ "$b" = 200 ] && break; sleep 2
+    # the bridge function itself, not the site's front page (which only forwards to the install page): a route it
+    # does not carry is answered by the function, in its own words
+    b=$(curl -s -m 2 http://127.0.0.1:8789/api/bookmaster/- | grep -c 'Unknown bridge route')
+    [ "$a" = 401 ] && [ "$b" = 1 ] && break; sleep 2
   done
   # not up is not ready: say so, rather than let the checks fail one by one on a stack that never started
-  if ! { [ "$a" = 401 ] && [ "$b" = 200 ]; }; then
-    echo "stack did not start (BookMaster answered $a, the bridge $b) — see $WORK/bm.log and $WORK/pt.log" >&2
+  if ! { [ "$a" = 401 ] && [ "$b" = 1 ]; }; then
+    echo "stack did not start (BookMaster answered $a, the bridge function up: $b) — see $WORK/bm.log and $WORK/pt.log" >&2
     exit 1
   fi
   B=http://127.0.0.1:8788

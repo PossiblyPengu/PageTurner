@@ -55,7 +55,7 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   sent, and a launch without the flag is unlinked again.
 - `ios/Checks/bookmaster/` compiles the app's **real** pure-logic sources (BookMaster client and
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
-  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock and the page-curl geometry) on Linux or macOS with a Swift 6 toolchain and runs them: against a
+  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock, the page-curl geometry and the standing book's) on Linux or macOS with a Swift 6 toolchain and runs them: against a
   live local BookMaster (`run.sh`, needs a BookMaster checkout, `wrangler`, `python3`) or alone
   (`run.sh data`, ~1,400 checks, no servers). Anything that can be written without UIKit/Readium should
   be, so it can be checked there; `assemble.sh` lists the files it copies. `run.sh` stops if the target fails to
@@ -140,7 +140,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   glides; `PTRoom`/`ptPage` the page's wash; `PTList`/`PTForm` instead of bare `List`/`Form`; and `Font.ptDisplay` (the
   display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
   `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured terracotta is white** — small
-  text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are `BookCoverView` (jacket in one of twelve cloths — `Library/BookJacket.swift`, the same
+  text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are books, as BookMaster draws them: `BookCoverView` bound by `ptBound` (`Design/BookBinding.swift`:
+  near-square corners, spine, hinge, the page block past the fore-edge — never a `corner` of the call site's), and the one big
+  cover on a screen standing turned on its spine (`BookSolidView`, geometry in `Library/BookSolid.swift`, Linux-checked) —
+  with a jacket in one of twelve cloths where there is no art (`Library/BookJacket.swift`, the same
   hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in
   white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
@@ -338,13 +341,35 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   trip and the offline path): saving Edit Details on a book that is on the shelf (pinned, and the pin not changed by the edit) sends what
   changed — title, author, pages, year, ISBN — to the bridge's `edit-book`. A push (progress, session…) never did this: it only fills blanks
   in the row (`fillBookGaps`), so an edit stopped at the phone. `edit-book` writes BookMaster's **shared** catalogue row (the web's own
-  book edit does the same, for both readers) and **clears what it isn't sent** — the genres and the cover link — so the app reads the row
+  book edit does the same, for both readers) and **clears what it isn't sent** — the genres (the cover is not `edit-book`'s: it goes by its own
+  route and rule, below) — so the app reads the row
   (`GET book?ub=<pin>`) at send time and lays the change over it (`BookMaster.completeEdit`, `BMCatalogueEdit.merged`): a field the reader
-  did not change keeps BookMaster's value (a title edited there since is not written over), and genres and cover are sent back as they
+  did not change keeps BookMaster's value (a title edited there since is not written over), and genres are sent back as they
   are. The edit rides the offline queue as a diff (`kind: "edit-book"`, merged with another parked for the same row); a row that is gone
-  (404) is dropped, a struggling server waits. The description and the series have no place on BookMaster's page, so they stay here. A
-  jacket the reader picks is sent again (`BookMaster.coverChosen`): covers are otherwise sent once per book, and a changed one never arrived.
-  A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
+  (404) is dropped, a struggling server waits. The description and the series have no place on BookMaster's page, so they stay here.
+- Covers follow **one rule in both apps** (`Library/CoverRule.swift`; BookMaster's `shared/covers.ts`), held to the same cases in
+  `contracts/covers.json` (BookMaster's file, copied byte for byte; `CoverRuleChecks` runs it on Linux, BookMaster's vitest runs it there).
+  Every cover is a kind and a time: `pick` (the reader chose it, in either app), `file` (the art inside the book's own file), `found` (a
+  lookup's). A pick beats everything but a later pick; a file's art beats a lookup's; between two of a kind the one already there stays;
+  square art (an audiobook's) loses to any book-shaped cover that is not a pick. The kind lives on the book (`coverSource`/`coverAt`/
+  `coverSquare`; a cover from before the rule counts as `file` at 0) and is written only with the image — `LibraryStore.setCover` (with
+  `ifStill:`, a compare-and-set: a download takes seconds), `offerCover` (lands only where it beats the one there — a Drive book's art
+  when its file arrives), `markFileCover` (an import's moved or copied file), `removeCover`; `update()` keeps the stored kind.
+- Cover sync (`BookMaster/BookMasterCovers.swift`): every shelf pull starts `syncCovers`, and a pick starts it at once (`coverChosen`).
+  Each shelved book is weighed by `CoverRule.move` against its row's cover (`BMShelfRow.coverState`; a row from an older BookMaster with
+  no kind reads as BookMaster reads its own: its `/api/covers/` jacket a `file`, any other link `found`) and the plan
+  (`BMCoverPlan`, Linux-checked) says push, pull or guess. A push sends the cover at up to 1200px with its kind
+  (`BMCoverPush` → `POST cover`), BookMaster applies the same rule and answers with the cover the book wears there now, which goes
+  into the cached row (`noteRowCover`); what was sent is remembered per reader (`bm-cover-sent-<user>`) so a cover not taken is not
+  sent again until it changes here. A pull downloads the row's cover and writes it with the row's kind and time, only if the book's
+  cover is still what the plan saw. A book neither side has a cover for tries the row's ISBN/work guesses as `found`; a download that
+  came to nothing waits six hours (`noteCoverMiss`). "Send my covers" off stops pushes, never pulls. The live run pushes real covers
+  through the bridge and checks what BookMaster kept.
+- A book added without a cover gets one (`Library/CoverFinder.swift`, after every import batch; Drive adds do the same through
+  `enrichDriveBooks`): BookMaster's shelf first (the same `syncCovers`, narrowed to the new books), then the catalogues —
+  `MetadataLookup.sureMatch`, the agreement `autoApply` uses, so only a match that is the book — with Apple's publisher art first
+  (`CatalogueSearch` puts it over Open Library's, at 1200px) as BookMaster's add does, written as `found`. Forty books a batch, three
+  at a time. A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
   there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
   made before it started, let a fetched cover land on one the reader picked while it ran.
 - Linking: `BookMasterLinkSheet` (a `WKWebView` on the shared default data store, so the sign-in it ends with is also the one BookMaster's tabs use) opens

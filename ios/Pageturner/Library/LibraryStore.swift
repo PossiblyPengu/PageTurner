@@ -151,6 +151,12 @@ struct Book: Identifiable, Codable, Hashable {
     /// highlights, notes, rating — and is read again when its file is given back (`LibraryStore.relink`). Without
     /// it, a book with no file looks like one whose file went missing.
     var fileRemoved: Bool = false
+    /// What kind of cover the book wears and since when (`CoverRule`): `pick` for one the reader chose, `file` for the
+    /// art in its own file, `found` for a lookup's. Nil on a cover from before the rule, which counts as the file's.
+    /// `coverSquare` is nil until the cover has been measured.
+    var coverSource: String?
+    var coverAt: Double?
+    var coverSquare: Bool?
 
     var ext: String { fileName.split(separator: ".").last.map(String.init)?.lowercased() ?? "" }
     /// The local name keeps the file's extension, except Drive parts whose Drive name
@@ -330,6 +336,25 @@ extension Book {
         textVersionOf = try c.decodeIfPresent(UUID.self, forKey: .textVersionOf)
         pageSpots = try? c.decodeIfPresent([PDFText.PageSpot].self, forKey: .pageSpots)
         fileRemoved = (try? c.decodeIfPresent(Bool.self, forKey: .fileRemoved)) ?? false
+        coverSource = (try? c.decodeIfPresent(String.self, forKey: .coverSource)).flatMap { $0 }
+            .flatMap { CoverSource(rawValue: $0)?.rawValue }
+        coverAt = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .coverAt), in: 0 ... 1e15)
+        coverSquare = (try? c.decodeIfPresent(Bool.self, forKey: .coverSquare)).flatMap { $0 }
+    }
+
+    /// The cover this book wears, as `CoverRule` weighs it — `hasCover` being whether its cover file is there. A
+    /// cover from before the rule counts as the file's own, set at no particular time.
+    func coverState(hasCover: Bool) -> CoverState {
+        guard hasCover else { return .none }
+        return CoverState(source: coverSource.flatMap(CoverSource.init(rawValue:)) ?? .file,
+                          at: coverAt ?? 0, square: coverSquare ?? false)
+    }
+
+    /// Record what kind of cover the book now wears.
+    mutating func noteCover(_ source: CoverSource?, at: Double? = CoverRule.now(), square: Bool?) {
+        coverSource = source?.rawValue
+        coverAt = source == nil ? nil : at
+        coverSquare = source == nil ? nil : square
     }
 
     /// How a BookMaster push names this book.
@@ -594,6 +619,94 @@ final class LibraryStore: ObservableObject {
         return image
     }
 
+    // MARK: - Covers, by kind (`CoverRule`)
+
+    /// The cover this book wears, as the rule weighs it.
+    func coverState(for book: Book) -> CoverState {
+        book.coverState(hasCover: fm.fileExists(atPath: coverURL(for: book).path))
+    }
+
+    /// Put a cover on a book, saying what kind it is. `ifStill`: only while the book still wears the cover the
+    /// decision was made on — a download takes seconds, and a pick or an import that landed meanwhile wins.
+    @discardableResult
+    func setCover(_ jpeg: Data, on id: UUID, source: CoverSource, at: Double = CoverRule.now(),
+                  ifStill expected: CoverState? = nil) -> Bool {
+        guard let book = books.first(where: { $0.id == id }) else { return false }
+        if let expected, coverState(for: book) != expected { return false }
+        do {
+            try jpeg.write(to: coverURL(for: book), options: .atomic)
+        } catch {
+            Log.error("library", "cover write failed: \(error.localizedDescription)")
+            return false
+        }
+        let square = Self.coverIsSquare(jpeg)
+        mutate(id) { $0.noteCover(source, at: at, square: square) }
+        coverChanged()
+        return true
+    }
+
+    /// Offer a book a cover of some kind: it lands only where it beats the one there (`CoverRule.beats`) — the art
+    /// of a file that finished downloading does not replace a jacket the reader picked meanwhile.
+    @discardableResult
+    func offerCover(_ jpeg: Data, to id: UUID, source: CoverSource) -> Bool {
+        guard let book = books.first(where: { $0.id == id }) else { return false }
+        let current = coverState(for: book)
+        let offer = CoverState(source: source, at: CoverRule.now(), square: Self.coverIsSquare(jpeg) ?? false)
+        guard CoverRule.beats(offer, current) else { return false }
+        return setCover(jpeg, on: id, source: source, at: offer.at ?? CoverRule.now(), ifStill: current)
+    }
+
+    /// A cover file an import has just put in place for a book (moved or copied there): the file's own art.
+    func markFileCover(_ id: UUID) {
+        guard let book = books.first(where: { $0.id == id }) else { return }
+        let square = Self.coverIsSquare(at: coverURL(for: book))
+        mutate(id) { $0.noteCover(.file, square: square) }
+    }
+
+    /// The book's cover taken off.
+    func removeCover(_ id: UUID) {
+        guard let book = books.first(where: { $0.id == id }) else { return }
+        try? fm.removeItem(at: coverURL(for: book))
+        mutate(id) { $0.noteCover(nil, square: nil) }
+        coverChanged()
+    }
+
+    /// The cover as it goes up to BookMaster: at most `CoverRule.uploadPixels` on its long side, as JPEG — a
+    /// shelf's hero is drawn large, and the old 400px send looked soft there. Smaller again when a big, busy jacket
+    /// would be more than BookMaster takes in one request.
+    func coverUpload(for book: Book) -> Data? {
+        let url = coverURL(for: book)
+        guard fm.fileExists(atPath: url.path), let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        for (pixels, quality) in [(CoverRule.uploadPixels, 0.82), (900, 0.72), (600, 0.65)] {
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceThumbnailMaxPixelSize: pixels,
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+            ] as CFDictionary), let jpeg = UIImage(cgImage: cg).jpegData(compressionQuality: quality)
+            else { return nil }
+            // base64 grows it by a third; BookMaster takes up to 1.4 MB of that
+            if jpeg.count * 4 / 3 < 1_350_000 { return jpeg }
+        }
+        return nil
+    }
+
+    /// Whether an image is square (an album's art) — read from the header, never decoded. Nil when it can't be read.
+    nonisolated static func coverIsSquare(_ data: Data) -> Bool? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap(squareness)
+    }
+
+    nonisolated static func coverIsSquare(at url: URL) -> Bool? {
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(squareness)
+    }
+
+    private nonisolated static func squareness(_ source: CGImageSource) -> Bool? {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue
+        else { return nil }
+        return CoverRule.isSquare(width: width, height: height)
+    }
+
     // MARK: - Import
 
     /// Audio files group into audiobooks by what they are, not just where they
@@ -693,8 +806,12 @@ final class LibraryStore: ObservableObject {
             guard !batch.isEmpty else { return }
             var failures: [String] = []
             var duplicates: [String] = []
+            let before = Set(books.map(\.id))
             await importBatch(batch.urls, failures: &failures, duplicates: &duplicates, inArchive: false,
                               owners: batch.owners)
+            // the books that came without a jacket get one — BookMaster's, or a catalogue's (`CoverFinder`)
+            let added = books.map(\.id).filter { !before.contains($0) }
+            if !added.isEmpty { Task { await CoverFinder.run(added, library: self) } }
             // files delivered to Documents/Inbox (AirDrop, Mail, "Open in") are copies the app made its own of. They
             // go whether or not they imported: nothing ever tries one again (it is shared again from where it came),
             // and keeping every copy of a batch with one failure in it — a book already in the library — kept them
@@ -981,6 +1098,8 @@ final class LibraryStore: ObservableObject {
         if fm.fileExists(atPath: coverURL(for: pdf).path), let made = books.first(where: { $0.id == newID }) {
             try? fm.removeItem(at: coverURL(for: made))
             try? fm.copyItem(at: coverURL(for: pdf), to: coverURL(for: made))
+            let kind = coverState(for: pdf)
+            mutate(newID) { $0.noteCover(kind.source, at: kind.at, square: kind.square) }
             coverChanged()
         }
         guard let made = books.first(where: { $0.id == newID }) else { throw ImportError.scannedPDF }
@@ -1073,9 +1192,10 @@ final class LibraryStore: ObservableObject {
         }
         if let data = meta(.commonKeyArtwork)?.dataValue,
            let image = UIImage(data: data),
-           let jpeg = image.jpegData(compressionQuality: 0.85)
+           let jpeg = image.jpegData(compressionQuality: 0.85),
+           (try? jpeg.write(to: coverURL(for: book))) != nil
         {
-            try? jpeg.write(to: coverURL(for: book))
+            book.noteCover(.file, square: Self.coverIsSquare(jpeg))
         }
         // parts of a kept book (deleted to save space, or gone from the Files app) given back: they become that book's —
         // its place, chapters and bookmarks stay — not a second copy, as a single file's do. Sizes cannot be compared
@@ -1108,6 +1228,7 @@ final class LibraryStore: ObservableObject {
                     try? fm.removeItem(at: fresh)
                 } else {
                     try? fm.moveItem(at: fresh, to: coverURL(for: kept))
+                    markFileCover(kept.id)
                     coverChanged()
                 }
             }
@@ -1239,6 +1360,7 @@ final class LibraryStore: ObservableObject {
                 try? fm.removeItem(at: fileCover)
             } else if fm.fileExists(atPath: fileCover.path) {
                 try? fm.moveItem(at: fileCover, to: coverURL(for: kept))
+                markFileCover(kept.id)
                 coverChanged()
             }
             missing.remove(kept.id)
@@ -1268,7 +1390,8 @@ final class LibraryStore: ObservableObject {
 
     /// What Readium finds in a book file: its title, author, blurb, year, ISBN and series go onto `book`, and its cover
     /// is written to the book's cover file. Throws when the file cannot be opened.
-    private func readDetails(of book: inout Book, at url: URL) async throws {
+    @discardableResult
+    private func readDetails(of book: inout Book, at url: URL, writeCover: Bool = true) async throws -> Data? {
         let publication = try await Readium.shared.open(url: url)
         if let title = publication.metadata.title, !title.isEmpty { book.title = title }
         // each person once (a book's details often name one twice), joined by " & " — a comma reads as "Last, First"
@@ -1291,11 +1414,13 @@ final class LibraryStore: ObservableObject {
             book.series = series.name
             book.seriesIndex = series.position
         }
-        if let image = try? await publication.cover().get(),
-           let jpeg = image.jpegData(compressionQuality: 0.85)
-        {
-            try? jpeg.write(to: coverURL(for: book))
+        guard let image = try? await publication.cover().get(),
+              let jpeg = image.jpegData(compressionQuality: 0.85)
+        else { return nil }
+        if writeCover, (try? jpeg.write(to: coverURL(for: book))) != nil {
+            book.noteCover(.file, square: Self.coverIsSquare(jpeg))
         }
+        return jpeg
     }
 
     private static func fileSize(_ url: URL) -> Int? {
@@ -1316,6 +1441,11 @@ final class LibraryStore: ObservableObject {
         incoming.bmRating = books[i].bmRating
         incoming.bmRemotePercent = books[i].bmRemotePercent
         incoming.bmUpNext = books[i].bmUpNext
+        // the cover's kind goes with the cover file, which only `setCover` and `removeCover` change: a sheet's copy
+        // of the book, opened before a cover came down from BookMaster, must not say it is the one before
+        incoming.coverSource = books[i].coverSource
+        incoming.coverAt = books[i].coverAt
+        incoming.coverSquare = books[i].coverSquare
         books[i] = incoming
         save()
     }
@@ -1512,16 +1642,17 @@ final class LibraryStore: ObservableObject {
         // the reader has picked since — the file's own would be written over it
         guard !source.finished else { return }
         var fresh = book
+        // the file's own art, offered by the rule (`offerCover`): it replaces a lookup's jacket from when the book
+        // was only a name, never one the reader picked
+        var art: Data?
         if book.isAudio {
             let tags = await audioTags(at: fileURL(for: book))
             if let album = tags.album { fresh.title = album }
             if let artist = tags.artist { fresh.author = artist }
-            if let data = tags.artwork, let image = UIImage(data: data), let jpeg = image.jpegData(compressionQuality: 0.85) {
-                try? jpeg.write(to: coverURL(for: book))
-            }
+            if let data = tags.artwork, let image = UIImage(data: data) { art = image.jpegData(compressionQuality: 0.85) }
         } else {
             // a file Readium cannot open keeps its name for a title, and says so when it is opened
-            try? await readDetails(of: &fresh, at: fileURL(for: book))
+            art = (try? await readDetails(of: &fresh, at: fileURL(for: book), writeCover: false)) ?? nil
         }
         mutate(id) { b in
             if b.title == source.guessedTitle, !fresh.title.isEmpty { b.title = fresh.title }
@@ -1532,6 +1663,7 @@ final class LibraryStore: ObservableObject {
             if b.series == nil { b.series = fresh.series; b.seriesIndex = fresh.seriesIndex }
             b.drive?.finished = true
         }
+        if let art { offerCover(art, to: id, source: .file) }
         coverChanged()
     }
 

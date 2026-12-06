@@ -78,6 +78,8 @@ cp "$SRC/Notifications/BMInbox.swift" "$OUT/BMInbox.swift"
 cp "$SRC/Settings/AppPrefs.swift" "$OUT/AppPrefs.swift"
 cp "$SRC/Library/AudioGrouping.swift" "$OUT/AudioGrouping.swift"
 cp "$SRC/Library/CoverLinks.swift" "$OUT/CoverLinks.swift"
+cp "$SRC/Library/CoverRule.swift" "$OUT/CoverRule.swift"
+cp "$SRC/Library/BookSolid.swift" "$OUT/BookSolid.swift"
 cp "$SRC/Library/BookMatching.swift" "$OUT/BookMatching.swift"
 cp "$SRC/Library/BookRanking.swift" "$OUT/BookRanking.swift"
 cp "$SRC/Library/HardcoverCore.swift" "$OUT/HardcoverCore.swift"
@@ -136,12 +138,13 @@ import Foundation
     /// Where a downloaded jacket would live — a path is all the pull checks.
     func coverURL(for book: Book) -> URL { URL(fileURLWithPath: "/tmp/\(book.id.uuidString).jpg") }
 }
-/// The real one writes files and needs UIKit; the pull's cover fetch is
-/// network IO the checks never run.
-enum MetadataLookup {
-    @discardableResult
-    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore,
-                           onlyIfMissing: Bool = false) async -> Bool { false }
+/// The real cover sync (BookMasterCovers.swift) moves images and needs UIKit; the checks weigh its plan
+/// (`BMCoverPlan`) directly, and count the pulls that start it.
+@MainActor var coverSyncsStarted = 0
+/// The real one needs UIKit; the checks use only the match type's extension (`dedupe`).
+enum MetadataLookup {}
+extension BookMaster {
+    func syncCoversSoon(_ library: LibraryStore) { coverSyncsStarted += 1 }
 }
 /// The real logger writes Documents/Logs and needs a real home dir; checks
 /// only need its calls to compile.

@@ -297,15 +297,19 @@ final class BookMaster {
         return out.delivery != .failed
     }
 
-    /// A book's jacket, for BookMaster's shelf. True when it was accepted or parked for later.
-    func pushCover(ref: BMBookRef, jpeg: Data) async -> Bool {
-        guard let user, syncEnabled else { return false }
+    /// A book's jacket, for BookMaster's shelf, saying what kind of cover it is. BookMaster's answer when it took the
+    /// push (whether or not the cover beat the one there); nil when it could not be sent. Never parked: the next
+    /// sync works out afresh what to send.
+    func pushCover(ref: BMBookRef, jpeg: Data, state: CoverState) async -> BMCoverReply? {
+        guard let user, syncEnabled else { return nil }
         #if DEBUG
-        if isFake { return true }
+        if isFake { return BMCoverReply(ok: true, applied: true, cover: nil) }
         #endif
-        let payload = BMCoverPush(username: user.username, book: ref, coverB64: jpeg.base64EncodedString(), coverMime: "image/jpeg")
-        guard let body = try? JSONEncoder().encode(payload) else { return false }
-        return await sendRaw(kind: "cover", title: ref.title, body: body, park: false)
+        let payload = BMCoverPush(username: user.username, book: ref, coverB64: jpeg.base64EncodedString(),
+                                  coverMime: "image/jpeg", state: state)
+        guard let body = try? JSONEncoder().encode(payload),
+              let data = await sendNow(kind: "cover", body: body) else { return nil }
+        return (try? JSONDecoder().decode(BMCoverReply.self, from: data)) ?? BMCoverReply(ok: true)
     }
 
     /// Details edited here, on to BookMaster's catalogue row for a book on its shelf (`pin`): the title, author, pages,
@@ -516,6 +520,17 @@ final class BookMaster {
         if let data = try? JSONEncoder().encode(shelfRows) { defaults.set(data, forKey: shelfKey) }
     }
 
+    /// The cover BookMaster says a row wears now (a cover push's answer), into the cached shelf — so the next sync
+    /// weighs the cover there as it is, not as the last pull saw it.
+    func noteRowCover(_ pin: String, _ cover: BMCoverReply.Cover?) {
+        guard let i = shelfRows.firstIndex(where: { $0.userBookId == pin }) else { return }
+        shelfRows[i].coverUrl = cover?.url
+        shelfRows[i].coverSource = cover?.url == nil ? nil : cover?.source
+        shelfRows[i].coverAt = cover?.url == nil ? nil : cover?.at
+        shelfRows[i].coverSquare = cover?.url == nil ? nil : cover?.square
+        if let data = try? JSONEncoder().encode(shelfRows) { defaults.set(data, forKey: shelfKey) }
+    }
+
     private func dropShelfRow(_ pin: String) {
         shelfRows.removeAll { $0.userBookId == pin }
         if let data = try? JSONEncoder().encode(shelfRows) { defaults.set(data, forKey: shelfKey) }
@@ -547,22 +562,22 @@ final class BookMaster {
     ///
     /// `park: false` is for pushes that are worth trying again later but not worth a place in the line (a cover is
     /// large, and many of them would push real entries out): the answer is true only when it went through.
-    private func sendRaw(kind: String, title: String, body: Data, park: Bool = true) async -> Bool {
-        if park { return await submit(kind: kind, title: title, body: body).delivery != .failed }
+    /// Send now, never parked, after whatever is queued — the answer's body when the bridge took it.
+    private func sendNow(kind: String, body: Data) async -> Data? {
         let generation = accountGeneration
         await flush()
         guard generation == accountGeneration, Self.owner(of: body) == user?.username,
-              !queue.contains(where: { syncEnabled || $0.kind == "quote" || $0.manual == true }) else { return false }
+              !queue.contains(where: { syncEnabled || $0.kind == "quote" || $0.manual == true }) else { return nil }
         do {
             let (data, status) = try await postResolving(kind, body: body)
-            guard generation == accountGeneration else { return false }
+            guard generation == accountGeneration else { return nil }
             if !(200..<300).contains(status) {
                 handleRefusal(status: status, data: data)
-                return false
+                return nil
             }
-            return true
+            return data
         } catch {
-            return false
+            return nil
         }
     }
 

@@ -432,8 +432,7 @@ struct ReaderView: View {
     private var openingCover: some View {
         VStack(spacing: 24) {
             Spacer(minLength: 0)
-            BookCoverView(book: model.book, cover: library.coverThumbnail(for: model.book, maxPixels: 720),
-                          showsBadges: false, corner: 16)
+            BookSolidView(book: model.book, cover: library.coverThumbnail(for: model.book, maxPixels: 720), delay: 0.05)
                 .frame(width: 200)
                 .scaleEffect(opening ? 1 : 0.9)
                 .opacity(opening ? 1 : 0)

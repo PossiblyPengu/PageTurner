@@ -1,0 +1,209 @@
+{
+  "about": "Which cover a book wears, when BookMaster and Pageturner both set one. `beats` is coverBeats (shared/covers.ts, CoverRule.swift): does the offer replace the current cover? `moves` is coverMove: what Pageturner does with one book's cover, from its own (`local`) and BookMaster's (`remote`). `push` is the body Pageturner sends to POST /api/pageturner/cover and `reply` what BookMaster answers; `row` is the cover part of a shelf row (GET /api/pageturner/library). Times are ms.",
+  "beats": [
+    {
+      "case": "any cover beats none",
+      "offer": { "source": "found", "at": 5, "square": false },
+      "current": { "source": null, "at": null, "square": false },
+      "beats": true
+    },
+    {
+      "case": "a square cover beats none",
+      "offer": { "source": "file", "at": 5, "square": true },
+      "current": { "source": null, "at": null, "square": false },
+      "beats": true
+    },
+    {
+      "case": "no cover beats nothing",
+      "offer": { "source": null, "at": null, "square": false },
+      "current": { "source": "found", "at": 1, "square": false },
+      "beats": false
+    },
+    {
+      "case": "a pick beats the file's art",
+      "offer": { "source": "pick", "at": 5, "square": false },
+      "current": { "source": "file", "at": 9, "square": false },
+      "beats": true
+    },
+    {
+      "case": "a pick beats a lookup",
+      "offer": { "source": "pick", "at": 5, "square": true },
+      "current": { "source": "found", "at": 1, "square": false },
+      "beats": true
+    },
+    {
+      "case": "a later pick beats an earlier one",
+      "offer": { "source": "pick", "at": 9, "square": false },
+      "current": { "source": "pick", "at": 5, "square": false },
+      "beats": true
+    },
+    {
+      "case": "an earlier pick, arriving late, does not",
+      "offer": { "source": "pick", "at": 5, "square": false },
+      "current": { "source": "pick", "at": 9, "square": false },
+      "beats": false
+    },
+    {
+      "case": "the same pick again does not",
+      "offer": { "source": "pick", "at": 5, "square": false },
+      "current": { "source": "pick", "at": 5, "square": false },
+      "beats": false
+    },
+    {
+      "case": "the file's art does not beat a pick",
+      "offer": { "source": "file", "at": 9, "square": false },
+      "current": { "source": "pick", "at": 5, "square": false },
+      "beats": false
+    },
+    {
+      "case": "the file's art beats a lookup",
+      "offer": { "source": "file", "at": 5, "square": false },
+      "current": { "source": "found", "at": 9, "square": false },
+      "beats": true
+    },
+    {
+      "case": "a lookup does not beat the file's art",
+      "offer": { "source": "found", "at": 9, "square": false },
+      "current": { "source": "file", "at": 5, "square": false },
+      "beats": false
+    },
+    {
+      "case": "two lookups: the first stays",
+      "offer": { "source": "found", "at": 9, "square": false },
+      "current": { "source": "found", "at": 5, "square": false },
+      "beats": false
+    },
+    {
+      "case": "two files: the first stays",
+      "offer": { "source": "file", "at": 9, "square": false },
+      "current": { "source": "file", "at": 5, "square": false },
+      "beats": false
+    },
+    {
+      "case": "a square file does not push out a book-shaped lookup",
+      "offer": { "source": "file", "at": 9, "square": true },
+      "current": { "source": "found", "at": 5, "square": false },
+      "beats": false
+    },
+    {
+      "case": "a book-shaped lookup replaces a square file",
+      "offer": { "source": "found", "at": 9, "square": false },
+      "current": { "source": "file", "at": 5, "square": true },
+      "beats": true
+    },
+    {
+      "case": "a book-shaped file replaces a square one",
+      "offer": { "source": "file", "at": 9, "square": false },
+      "current": { "source": "file", "at": 5, "square": true },
+      "beats": true
+    }
+  ],
+  "moves": [
+    {
+      "case": "neither has one",
+      "local": { "source": null, "at": null, "square": false },
+      "remote": { "source": null, "at": null, "square": false },
+      "move": "none"
+    },
+    {
+      "case": "only the phone has one: it goes up",
+      "local": { "source": "file", "at": 5, "square": false },
+      "remote": { "source": null, "at": null, "square": false },
+      "move": "push"
+    },
+    {
+      "case": "only BookMaster has one: it comes down",
+      "local": { "source": null, "at": null, "square": false },
+      "remote": { "source": "found", "at": 5, "square": false },
+      "move": "pull"
+    },
+    {
+      "case": "the same cover on both",
+      "local": { "source": "file", "at": 5, "square": false },
+      "remote": { "source": "file", "at": 5, "square": false },
+      "move": "none"
+    },
+    {
+      "case": "the file's art goes up over a lookup",
+      "local": { "source": "file", "at": 5, "square": false },
+      "remote": { "source": "found", "at": 9, "square": false },
+      "move": "push"
+    },
+    {
+      "case": "a pick made in BookMaster comes down over the file's art",
+      "local": { "source": "file", "at": 9, "square": false },
+      "remote": { "source": "pick", "at": 5, "square": false },
+      "move": "pull"
+    },
+    {
+      "case": "a pick made on the phone goes up",
+      "local": { "source": "pick", "at": 9, "square": false },
+      "remote": { "source": "pick", "at": 5, "square": false },
+      "move": "push"
+    },
+    {
+      "case": "a later pick in BookMaster comes down",
+      "local": { "source": "pick", "at": 5, "square": false },
+      "remote": { "source": "pick", "at": 9, "square": false },
+      "move": "pull"
+    },
+    {
+      "case": "two lookups: the phone takes BookMaster's",
+      "local": { "source": "found", "at": 5, "square": false },
+      "remote": { "source": "found", "at": 9, "square": false },
+      "move": "pull"
+    },
+    {
+      "case": "the other reader's file: the phone takes it over a lookup",
+      "local": { "source": "found", "at": 5, "square": false },
+      "remote": { "source": "file", "at": 9, "square": false },
+      "move": "pull"
+    },
+    {
+      "case": "two files: each keeps its own",
+      "local": { "source": "file", "at": 5, "square": false },
+      "remote": { "source": "file", "at": 9, "square": false },
+      "move": "none"
+    },
+    {
+      "case": "an audiobook's square art stays on the phone, the print cover on the shelf",
+      "local": { "source": "file", "at": 9, "square": true },
+      "remote": { "source": "found", "at": 5, "square": false },
+      "move": "none"
+    },
+    {
+      "case": "an audiobook's square art goes up where there is none",
+      "local": { "source": "file", "at": 9, "square": true },
+      "remote": { "source": null, "at": null, "square": false },
+      "move": "push"
+    }
+  ],
+  "push": {
+    "username": "pengu",
+    "title": "Dune",
+    "author": "Frank Herbert",
+    "user_book_id": "ub1",
+    "isbn": "9780441172719",
+    "cover_b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==",
+    "cover_mime": "image/jpeg",
+    "cover_source": "file",
+    "cover_at": 1790000030000,
+    "cover_square": false
+  },
+  "reply": {
+    "ok": true,
+    "applied": true,
+    "cover": {
+      "url": "https://bookmaster.pages.dev/api/covers/b1?v=1790000030000",
+      "source": "file",
+      "at": 1790000030000,
+      "square": false
+    }
+  },
+  "row": {
+    "coverUrl": "https://bookmaster.pages.dev/api/covers/b1?v=1790000030000",
+    "coverSource": "file",
+    "coverAt": 1790000030000,
+    "coverSquare": false
+  }
+}

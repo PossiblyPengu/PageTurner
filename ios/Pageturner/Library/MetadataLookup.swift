@@ -493,32 +493,24 @@ enum MetadataLookup {
 
     // MARK: - Applying
 
-    /// Download a candidate's cover into the covers folder for `book`. `urls`
-    /// is the fallback chain: the first that answers with a real image wins.
-    /// True only when an image was fetched and written — callers say so.
+    /// Download a candidate's cover into the covers folder for `book`, as a cover of the kind `source` says
+    /// (`CoverRule`: the reader's `pick`, or a lookup's `found`). `urls` is the fallback chain: the first that answers
+    /// with a real image wins. True only when an image was fetched and written — callers say so.
     ///
     /// `onlyIfMissing` is the lookup's part (fill a gap, do not choose): the cover is asked for again inside the
     /// write, so one the reader picked while the image was downloading is not written over. The reader's own
     /// choices pass false and replace whatever is there.
     @discardableResult
-    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore,
+    static func applyCover(from urls: [URL], to book: Book, library: LibraryStore, source: CoverSource,
                            onlyIfMissing: Bool = false) async -> Bool {
         guard let image = await CoverFetch.firstImage(in: urls),
               let jpeg = image.jpegData(compressionQuality: 0.85)
         else { return false }
         return await MainActor.run {
-            let url = library.coverURL(for: book)
             // asked here, in the same step as the write: the download took seconds, so an answer from before it is
             // stale — and a cover the reader picked meanwhile has landed since
-            guard CoverWrite.mayWrite(to: url.path, onlyIfMissing: onlyIfMissing) else { return false }
-            do {
-                try jpeg.write(to: url)
-                library.coverChanged()
-                return true
-            } catch {
-                Log.error("metadata", "cover write failed: \(error.localizedDescription)")
-                return false
-            }
+            guard CoverWrite.mayWrite(to: library.coverURL(for: book).path, onlyIfMissing: onlyIfMissing) else { return false }
+            return library.setCover(jpeg, on: book.id, source: source)
         }
     }
 
@@ -540,9 +532,10 @@ enum MetadataLookup {
         if book.pages == nil { book.pages = match.pages }
     }
 
+    /// The first online match that really is this book — what is applied without being looked at (`autoApply`, and
+    /// `CoverFinder`'s jacket for a book added without one). Nil when nothing agrees.
     @MainActor
-    static func autoApply(to id: UUID, library: LibraryStore, title: String? = nil, author: String? = nil) async -> Bool {
-        guard let book = library.books.first(where: { $0.id == id }) else { return false }
+    static func sureMatch(for book: Book, title: String? = nil, author: String? = nil) async -> MetadataCandidate? {
         let askTitle = title ?? book.title, askAuthor = author ?? book.author
         let (left, right) = askAuthor.isEmpty ? splitName(askTitle) : (askTitle, "")
         let ownISBN = book.isbn.flatMap(ISBN.normalize)
@@ -565,7 +558,13 @@ enum MetadataLookup {
         let results = await search(title: askTitle, author: askAuthor, isbn: book.isbn,
                                    interactive: false, audio: book.isAudio,
                                    stopWhen: { $0.contains(where: agrees) })
-        guard let match = results.first(where: agrees) else { return false }
+        return results.first(where: agrees)
+    }
+
+    @MainActor
+    static func autoApply(to id: UUID, library: LibraryStore, title: String? = nil, author: String? = nil) async -> Bool {
+        guard let book = library.books.first(where: { $0.id == id }),
+              let match = await sureMatch(for: book, title: title, author: author) else { return false }
 
         // the search took a while: change only these fields on the book as it is
         // now, so a position saved meanwhile is not rolled back
@@ -583,7 +582,7 @@ enum MetadataLookup {
             changed = true
         }
         if !FileManager.default.fileExists(atPath: library.coverURL(for: book).path), !match.coverURLs.isEmpty,
-           await applyCover(from: match.coverURLs, to: book, library: library, onlyIfMissing: true) {
+           await applyCover(from: match.coverURLs, to: book, library: library, source: .found, onlyIfMissing: true) {
             changed = true
         }
         return changed
@@ -599,6 +598,8 @@ extension MetadataLookup {
         // a first sync of a big folder adds hundreds: the first forty are looked up now (the sources limit how often
         // they may be asked), the rest when their page is opened
         let ids = Array(ids.prefix(40))
+        // a book already on the reader's BookMaster shelf takes the jacket shown there before a lookup's
+        await BookMaster.shared.syncCovers(library, only: Set(ids))
         // three at a time: a folder of hundreds is not done one slow answer after another
         var next = 0
         await withTaskGroup(of: Void.self) { group in

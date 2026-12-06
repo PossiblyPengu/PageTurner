@@ -195,14 +195,13 @@ struct ContinueStage: View {
         let lines = [timeLeft, finish].compactMap { $0 }
         VStack(alignment: .leading, spacing: 18) {
             PTEyebrow(book.isAudio ? "Keep listening" : "Continue reading", colour: .white.opacity(0.92))
-            BookCoverView(book: book, cover: cover, showsBadges: false, corner: 10)
+            // the book standing on the pour: it turns in on its spine as the screen opens, and is never quite still after
+            BookSolidView(book: book, cover: cover, delay: 0.2)
                 .frame(height: typeSize.isAccessibilitySize ? 200 : 250)
-                // it turns on its spine to face you as the screen opens, and is never quite still after
-                .ptTiltIn(delay: 0.2)
                 .ptFloat()
                 .frame(maxWidth: .infinity)
-                // standing on the pour, lifted off it
-                .shadow(color: .black.opacity(0.38), radius: 22, y: 16)
+                // lifted off the pour a little, beside its own shadow on it
+                .shadow(color: .black.opacity(0.22), radius: 14, y: 10)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(book.title.trimmingCharacters(in: .whitespaces))

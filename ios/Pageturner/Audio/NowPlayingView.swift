@@ -193,7 +193,7 @@ struct NowPlayingView: View {
                 Image(uiImage: cover).resizable().scaledToFit()
             } else {
                 // no art: the book's own jacket, as on the shelf, with the headphones that say it is heard
-                BookCoverView(book: player.record, cover: nil, showsBadges: false, corner: 12)
+                BookCoverView(book: player.record, cover: nil, showsBadges: false)
             }
         }
         // the art takes the room it can, softly rounded, resting on the colour behind it

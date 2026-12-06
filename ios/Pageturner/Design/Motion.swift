@@ -99,6 +99,28 @@ private struct TiltInModifier: ViewModifier {
     }
 }
 
+/// Something that arrives by a value of its own — a standing book's turn on its spine (`BookSolidView`) — rather than
+/// by a modifier: `content` is drawn with `false` and then, with a spring, `true`, once, the first time it shows. Under
+/// Reduce Motion it is `true` from the start.
+struct PTArrival<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let delay: Double
+    @ViewBuilder let content: (_ arrived: Bool) -> Content
+    @State private var shown = false
+
+    var body: some View {
+        content(shown || reduceMotion)
+            .onAppear {
+                guard !shown else { return }
+                if reduceMotion {
+                    shown = true
+                } else {
+                    withAnimation(.spring(duration: 1.1, bounce: 0.22).delay(delay)) { shown = true }
+                }
+            }
+    }
+}
+
 /// Things in a scrolling column come up to full size as they come into view and ease away as they leave it.
 private struct ScrollRevealModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

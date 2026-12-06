@@ -190,7 +190,7 @@ struct ReadingTile: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
-                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 8)
+                BookCoverView(book: book, cover: cover, showsBadges: false)
                     .frame(maxWidth: .infinity)
                 PTEyebrow(eyebrow)
                     .lineLimit(1)

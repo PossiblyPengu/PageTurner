@@ -201,8 +201,8 @@ struct RootView: View {
                     if let message = await BookMasterLinker.shared.finish(code: code) {
                         bookMaster.notice = "Couldn’t link BookMaster: \(message)"
                     } else {
+                        // the pull settles the covers too (`syncCovers`)
                         await bookMaster.pullShelf(into: library)
-                        await bookMaster.pushCovers(from: library)
                         await bookMaster.beat()
                     }
                 }

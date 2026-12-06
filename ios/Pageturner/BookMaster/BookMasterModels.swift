@@ -112,13 +112,9 @@ struct BMProgressPush: Encodable {
     var format: String
     var status: String?
     var rating: Int?
-    var coverB64: String?
-    var coverMime: String?
 
     enum CodingKeys: String, CodingKey {
         case username, percent, format, status, rating
-        case coverB64 = "cover_b64"
-        case coverMime = "cover_mime"
     }
 
     // The book fields sit at the top level of the JSON, not under "book".
@@ -130,22 +126,25 @@ struct BMProgressPush: Encodable {
         try c.encode(format, forKey: .format)
         try c.encodeIfPresent(status, forKey: .status)
         try c.encodeIfPresent(rating, forKey: .rating)
-        try c.encodeIfPresent(coverB64, forKey: .coverB64)
-        try c.encodeIfPresent(coverMime, forKey: .coverMime)
     }
 }
 
-/// A jacket for BookMaster to show on the shelf: the book fields at the top level, then the image.
+/// A jacket for BookMaster to show on the shelf: the book fields at the top level, then the image and what kind of
+/// cover it is (`CoverRule`) — BookMaster takes it only where it beats the cover the book has there.
 struct BMCoverPush: Encodable {
     var username: String
     var book: BMBookRef
     var coverB64: String
     var coverMime: String
+    var state: CoverState
 
     enum CodingKeys: String, CodingKey {
         case username
         case coverB64 = "cover_b64"
         case coverMime = "cover_mime"
+        case coverSource = "cover_source"
+        case coverAt = "cover_at"
+        case coverSquare = "cover_square"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -154,7 +153,26 @@ struct BMCoverPush: Encodable {
         try c.encode(username, forKey: .username)
         try c.encode(coverB64, forKey: .coverB64)
         try c.encode(coverMime, forKey: .coverMime)
+        try c.encode((state.source ?? .file).rawValue, forKey: .coverSource)
+        // a whole number of ms, as BookMaster keeps it
+        if let at = state.at { try c.encode(Int64(at.rounded()), forKey: .coverAt) }
+        try c.encode(state.square, forKey: .coverSquare)
     }
+}
+
+/// BookMaster's answer to a cover push: whether it took it, and the cover the book wears there now either way.
+/// A BookMaster from before the rule answers only `ok`.
+struct BMCoverReply: Decodable, Equatable {
+    struct Cover: Decodable, Equatable {
+        var url: String?
+        var source: String?
+        var at: Double?
+        var square: Bool?
+    }
+
+    var ok: Bool?
+    var applied: Bool?
+    var cover: Cover?
 }
 
 struct BMSessionPush: Encodable {

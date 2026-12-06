@@ -47,14 +47,21 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
 - **Type.** Titles are the display serif, bold (`Font.ptDisplay`, New York — the web's Fraunces), and so are the
   navigation titles (`PTAppearance.install`). Big figures are `Font.ptFigure`. A section's head and the label over a
   title are **eyebrows** — spaced capitals in the seal (`PTRunningHead`, `PTEyebrow`). Small figures are `ptFolio`.
-- **Covers stay the loudest thing** on a screen that has them (`BookCoverView`, unchanged: a bound book; a book with no
-  art gets a jacket from BookMaster's twelve cloths). Now Playing and Book Info pour the cover's colour in from the top
+- **Covers stay the loudest thing** on a screen that has them, and every cover is a **book**, drawn as BookMaster draws
+  its own (`.book` in its `src/styles/app.css`): `ptBound` (`Design/BookBinding.swift`) gives it nearly square corners
+  (`BookShape`, a hair softer at the fore-edge), the spine's roll and the hinge groove, the light from the top leading
+  corner and the page block past the fore-edge with the boards' edges in its cloth — `BookCoverView` on the shelf, the
+  catalogue's and OPDS's covers alike. A book with no art gets a jacket from BookMaster's twelve cloths. The one big cover
+  on a screen (Book Info, the Reading tab's hero, the reader's opening cover) **stands**: `BookSolidView`, BookMaster's
+  `solid` cover — turned -30° on its spine and seen from above, so the fore-edge, the head of the pages, the boards' edges
+  and its shadow on the table show (`Library/BookSolid.swift` is the geometry, Linux-checked: each face is projected and
+  drawn flat through `projectionEffect`). A corner is never the call site's to choose. Now Playing and Book Info pour the cover's colour in from the top
   (a gradient on Now Playing, `CoverTintBackdrop` on Book Info), lighter under the top fifth so muted text keeps 4.5:1.
 - **Motion** — springs, never linear, and all of it in `Design/Motion.swift`: a screen asks for motion by name and never
   writes its own `withAnimation` or `#available` for it. Reduce Motion is honoured there (entrances fade, nothing moves
   by itself, no paper), and so is Low Power Mode for anything that moves on its own (`PTMotion.ambient`).
   - *Arriving:* a screen fills in from the top — each piece rises out of a soft blur a beat after the one above it
-    (`ptEntrance(order)`); a cover turns on its spine to face you as its page opens (`ptTiltIn`); a figure counts up to
+    (`ptEntrance(order)`); a standing book turns in on its spine as its screen opens (`PTArrival` driving `BookSolidView`'s turn; `ptTiltIn` for a flat cover); a figure counts up to
     its value (`PTCountUp`: the day's minutes, the hero's percent, the week); a ribbon fills from nothing (`PTRibbon`); a
     tile's symbol bounces once (`PTIconTile`); a gem catches a band of light once (`PTGemButtonStyle`).
   - *Alive:* the hero's cover floats — rising, settling, turning a degree (`ptFloat`); the light on the pour wanders and

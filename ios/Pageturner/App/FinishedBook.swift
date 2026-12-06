@@ -118,7 +118,7 @@ struct FinishedBookSheet: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
             // the book as it stands on the shelf: its art, or its jacket
-            BookCoverView(book: current, cover: library.coverThumbnail(for: current, maxPixels: 240), showsBadges: false, corner: 6)
+            BookCoverView(book: current, cover: library.coverThumbnail(for: current, maxPixels: 240), showsBadges: false)
                 .frame(width: 60)
                 .ptTiltIn(delay: 0.1)
             VStack(alignment: .leading, spacing: 3) {
@@ -151,7 +151,7 @@ struct FinishedBookSheet: View {
             router.openAfterDismissing(library.books.first { $0.id == next.id } ?? next, library: library)
         } label: {
             HStack(spacing: 12) {
-                BookCoverView(book: next, cover: library.coverThumbnail(for: next, maxPixels: 180), showsBadges: false, corner: 5)
+                BookCoverView(book: next, cover: library.coverThumbnail(for: next, maxPixels: 180), showsBadges: false)
                     .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)

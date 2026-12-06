@@ -222,9 +222,8 @@ struct LibraryView: View {
                     },
                     onPickCropped: { image in
                         reviewPicked = true
-                        if let jpeg = image.jpegData(compressionQuality: 0.85) {
-                            try? jpeg.write(to: library.coverURL(for: book))
-                            library.coverChanged()
+                        if let jpeg = image.jpegData(compressionQuality: 0.85),
+                           library.setCover(jpeg, on: book.id, source: .pick) {
                             BookMaster.shared.coverChosen(book.id, library: library)
                         }
                     })
@@ -951,7 +950,13 @@ struct LibraryView: View {
         // the jacket is fetched off the pick — the callback itself stays synchronous
         if !candidate.coverURLs.isEmpty,
            !FileManager.default.fileExists(atPath: library.coverURL(for: book).path) {
-            Task { await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library, onlyIfMissing: true) }
+            Task {
+                // the reader chose this match, so its jacket is theirs — and goes on to BookMaster as theirs
+                if await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library,
+                                                   source: .pick, onlyIfMissing: true) {
+                    BookMaster.shared.coverChosen(book.id, library: library)
+                }
+            }
         }
     }
 

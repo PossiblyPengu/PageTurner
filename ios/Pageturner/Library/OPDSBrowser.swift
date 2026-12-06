@@ -331,7 +331,7 @@ struct OPDSFeedView: View {
         HStack(spacing: 12) {
             RemoteCover(url: entry.cover, jacket: (entry.title, entry.author))
             .frame(width: 44, height: 66)
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .ptBound()
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {

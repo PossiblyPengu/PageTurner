@@ -164,6 +164,8 @@ func runData() async {
     runImportQueueChecks()
     runBookEndingChecks()
     runCoverWriteChecks()
+    runCoverRuleChecks()
+    runBookSolidChecks()
     runBMWebNavChecks()
     runCatalogueEditChecks()
     runShelfChecks()
@@ -359,6 +361,51 @@ func run() async {
         check("comments fall back to title when the pin is dead", t.comments.count >= 1, "\(t.comments.count)")
     } catch { check("comments with a dead pin", false, "\(error)") }
 
+    // ---------------------------------------------------------------- covers
+    // the real push, through the bridge, weighed by BookMaster's own rule (shared/covers.ts) — the same cases
+    // contracts/covers.json holds both apps to
+    section("Covers")
+    check("a shelf pull starts the cover sync", coverSyncsStarted > 0, "\(coverSyncsStarted)")
+    let pixel = Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==") ?? Data()
+    let duneCover = "select b.cover_url, b.cover_source, b.cover_at, b.cover_square, (select count(*) from pt_covers p where p.book_id = b.id) n from books b where b.title = 'Dune'"
+    q("update books set cover_url = 'https://covers.openlibrary.org/b/id/7-L.jpg', cover_source = 'found', cover_at = 5, cover_square = 0 where title = 'Dune'")
+    let fileAt = 1790000030000.0
+    let up = await bm.pushCover(ref: ref, jpeg: pixel, state: CoverState(source: .file, at: fileAt, square: false))
+    check("the book's own art beats BookMaster's lookup", up?.applied == true && up?.cover?.source == "file" && up?.cover?.at == fileAt,
+          "\(String(describing: up))")
+    check("…and the answer's link is one the phone can fetch", up?.cover?.url?.hasPrefix("http") == true, up?.cover?.url ?? "nil")
+    var row = q(duneCover).first
+    check("…stored and served by BookMaster", s(row, "cover_source") == "file" && s(row, "cover_at") == "1790000030000"
+            && s(row, "n") == "1" && s(row, "cover_url")?.hasPrefix("/api/covers/") == true, "\(String(describing: row))")
+    let lookup = await bm.pushCover(ref: ref, jpeg: pixel, state: CoverState(source: .found, at: fileAt + 5, square: false))
+    check("a lookup sent up does not replace it, and the answer says what stays",
+          lookup?.applied == false && lookup?.cover?.source == "file" && lookup?.cover?.at == fileAt, "\(String(describing: lookup))")
+
+    // a jacket picked on BookMaster's own book page
+    q("update books set cover_url = 'https://covers.openlibrary.org/b/id/8-L.jpg', cover_source = 'pick', cover_at = 1790000040000 where title = 'Dune'")
+    let coverLib = LibraryStore()
+    var phoneDune = Book(id: UUID(), title: "Dune", author: "Frank Herbert", fileName: "d.epub", fileNames: ["d.epub"], addedAt: Date())
+    phoneDune.bookmasterId = pin
+    coverLib.books = [phoneDune]
+    await bm.pullShelf(into: coverLib)
+    let pulled = bm.shelfRows.first { $0.userBookId == pin }
+    check("a shelf row says what kind of cover it is", pulled?.coverState == CoverState(source: .pick, at: 1790000040000, square: false),
+          "\(String(describing: pulled?.coverState))")
+    let plan = BMCoverPlan.steps(books: coverLib.books, rows: bm.shelfRows,
+                                 local: { _ in CoverState(source: .file, at: fileAt, square: false) }, sent: [:])
+    check("the phone takes the pick down over its file's art",
+          plan.first?.kind == .pull && plan.first?.urls.first?.absoluteString == "https://covers.openlibrary.org/b/id/8-L.jpg",
+          "\(plan)")
+    let early = await bm.pushCover(ref: ref, jpeg: pixel, state: CoverState(source: .pick, at: 1790000035000, square: false))
+    check("an earlier pick on the phone, arriving late, does not replace it", early?.applied == false && early?.cover?.at == 1790000040000,
+          "\(String(describing: early))")
+    let later = await bm.pushCover(ref: ref, jpeg: pixel, state: CoverState(source: .pick, at: 1790000050000, square: true))
+    check("a later one does", later?.applied == true && later?.cover?.source == "pick" && later?.cover?.square == true,
+          "\(String(describing: later))")
+    row = q(duneCover).first
+    check("…stored as the phone's image", s(row, "cover_source") == "pick" && s(row, "n") == "1"
+            && s(row, "cover_url")?.hasPrefix("/api/covers/") == true, "\(String(describing: row))")
+
     // ----------------------------------------------------------- finish read
     section("Finishing")
     await bm.syncProgress(bookKey: "Dune", ref: ref, percent: 1.0, isAudio: false, force: true, pinned: { _ in })
@@ -456,9 +503,11 @@ func run() async {
     _ = sh("'\(harness)/stack.sh' stop-bm-only >/dev/null 2>&1")
     check("BookMaster is down", waitForBookMaster(up: false, seconds: 20))
     // keep the Pageturner bridge alive (it was started with its own workerd) — restart it if the kill took it too
-    if sh("curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8789/").trimmingCharacters(in: .whitespaces) != "200" {
+    // (asked of the bridge function itself: the site's front page only forwards to the install page)
+    let bridgeUp = { sh("curl -s -m 2 http://127.0.0.1:8789/api/bookmaster/-").contains("Unknown bridge route") }
+    if !bridgeUp() {
         _ = sh("'\(harness)/stack.sh' start-pt >/dev/null 2>&1 </dev/null")
-        for _ in 0..<40 { if sh("curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8789/").contains("200") { break }; usleep(1_000_000) }
+        for _ in 0..<40 { if bridgeUp() { break }; usleep(1_000_000) }
     }
     let sessionsBefore = (q("select count(*) c from reading_sessions").first?["c"] as? Int) ?? -1
     let quotesBefore = (q("select count(*) c from quotes").first?["c"] as? Int) ?? -1

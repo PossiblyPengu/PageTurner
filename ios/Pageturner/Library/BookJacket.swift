@@ -27,4 +27,15 @@ enum BookJacket {
     static func colour(title: String, author: String) -> Int {
         cloth[index(title: title, author: author)]
     }
+
+    /// What a book with art is bound in where its boards' edges show past the fore-edge: BookMaster's default cloth
+    /// (`--cloth` unset in its src/styles/app.css). A standing book's spine and back take that file's own fallbacks
+    /// (`BookSolidView`).
+    static let defaultCloth = 0x3A2E25
+
+    /// The edge of a board, a shade darker than its cloth: the web's `color-mix(in srgb, cloth 70%, #000)`.
+    static func boardEdge(_ cloth: Int) -> Int {
+        func channel(_ shift: Int) -> Int { Int((Double((cloth >> shift) & 0xFF) * 0.7).rounded()) << shift }
+        return channel(16) | channel(8) | channel(0)
+    }
 }
