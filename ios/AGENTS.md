@@ -534,9 +534,9 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   Apple Intelligence is off, goes to the server (`Reader/StoryServer.swift` → `functions/api/story.js`, an open model on
   Cloudflare Workers AI through the `AI` binding in `wrangler.toml`, model in `DEFAULT_MODEL` or the `STORY_MODEL`
   variable; vitest in `tests/story-function.test.js`). Its quotas — 120 and 2,000 a window/day per reader, 240 and 4,000 per
-  address (`functions/api/story.js`) — are each isolate's own unless a KV namespace is bound as `STORY_QUOTA` (the block in
-  `wrangler.toml`): then the same windows are counted where every isolate can see them, so the day's limit is the account's and
-  not a multiple of however many isolates the edge runs; unbound, or a KV that fails, it is exactly the memory windows as before.
+  address (`functions/api/story.js`) — are counted in the KV namespace bound as `STORY_QUOTA` (the block in `wrangler.toml`),
+  where every isolate can see them, so the day's limit is the account's and not a multiple of however many isolates the edge
+  runs; unbound, or a KV that fails, each isolate falls back to its own memory windows.
   The server is asked only when Settings → Reading's "Summarize What
   Apple Won’t" is on (default) and BookMaster is linked — the username (`x-pt-user`) and device key (`x-pt-key`) are the credential, checked against BookMaster (its `pageturner/quotes` route, through `PAGETURNER_SECRET`; a good pair is remembered an hour per isolate) before the model is asked; otherwise the sheets
   say what was left out and why (`StoryServerSection.note`). `StoryAI.isAvailable` is either one, and neither sheet is offered
