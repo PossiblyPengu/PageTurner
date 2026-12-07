@@ -2,7 +2,9 @@ import SwiftUI
 
 /// Where the reader is in the book, as one soft track: a round thumb a finger can hold, a small dot where each chapter
 /// begins, and a page either side to step to. Dragged, the thumb says the section it would land in; let go, the book
-/// glides there. A reader who cannot drag is not left with a track they cannot move — the steps are the same two pages.
+/// glides there. A dot tapped goes to its chapter, and an arrow held moves a chapter at a time. A reader who cannot
+/// drag is not left with a track they cannot move — the steps are the same two pages, and the chapters are VoiceOver
+/// actions.
 struct ReaderScrubber: View {
     /// Where the thumb is, 0…1.
     @Binding var progression: Double
@@ -14,6 +16,8 @@ struct ReaderScrubber: View {
     let onChange: (Double, _ editing: Bool) -> Void
     /// A page either way — the reader stepping without a swipe.
     let onStep: (Bool) -> Void
+    /// The start of a section — a dot tapped, or an arrow held.
+    let onChapter: (Double) -> Void
 
     /// The chapter the thumb is nearest, so crossing into another is felt rather than only seen.
     private var nearestChapter: Int? {
@@ -29,9 +33,9 @@ struct ReaderScrubber: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            step("chevron.left", label: "Back a page") { onStep(false) }
+            step("chevron.left", forward: false, label: "Back a page", chapter: "Back a chapter")
             track
-            step("chevron.right", label: "Forward a page") { onStep(true) }
+            step("chevron.right", forward: true, label: "Forward a page", chapter: "Forward a chapter")
         }
         .frame(minHeight: 44)
         .sensoryFeedback(.selection, trigger: nearestChapter)
@@ -70,7 +74,14 @@ struct ReaderScrubber: View {
                         progression = f
                         onChange(f, true)
                     }
-                    .onEnded { _ in onChange(fraction, false) }
+                    .onEnded { value in
+                        // a tap that landed on a dot goes to that chapter, rather than a pixel either side of it
+                        if let dot = dot(near: value, in: width) {
+                            onChapter(dot)
+                        } else {
+                            onChange(fraction, false)
+                        }
+                    }
             )
         }
         .frame(height: 44)
@@ -84,17 +95,50 @@ struct ReaderScrubber: View {
             @unknown default: break
             }
         }
+        // the dots are too small to find by touch, so the chapters are here instead
+        .accessibilityActions {
+            if !chapters.isEmpty {
+                Button("Next chapter") { stepChapter(true) }
+                Button("Previous chapter") { stepChapter(false) }
+            }
+        }
     }
 
-    private func step(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
+    /// The dot a tap landed on — within a finger's reach of the track, and only when the dots are far enough apart
+    /// that one of them is what was meant rather than the one beside it.
+    private func dot(near value: DragGesture.Value, in width: CGFloat) -> Double? {
+        guard width > 0, chapters.count <= 24,
+              hypot(value.translation.width, value.translation.height) < 8
+        else { return nil }
+        return chapters.first { abs(($0.isFinite ? $0 : 0) * width - value.location.x) <= 12 }
+    }
+
+    /// The start of the section before or after the thumb's: from the middle of one, back to its own beginning first.
+    private func stepChapter(_ forward: Bool) {
+        let here = chapters.last { $0 <= fraction + 0.0005 }
+        let target: Double?
+        if forward {
+            target = chapters.first { $0 > fraction + 0.001 }
+        } else if let here, fraction - here > 0.001 {
+            target = here
+        } else {
+            target = chapters.last { $0 < fraction - 0.001 }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .accessibilityLabel(label)
+        guard let target else { return }
+        onChapter(target)
+    }
+
+    /// A page either way: a tap turns it, and held the arrow moves a chapter at a time.
+    private func step(_ symbol: String, forward: Bool, label: String, chapter: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .medium))
+            .frame(width: 32, height: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { onStep(forward) }
+            .onLongPressGesture(minimumDuration: 0.4) { stepChapter(forward) }
+            .foregroundStyle(.primary)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(label)
+            .accessibilityHint(chapter)
     }
 }

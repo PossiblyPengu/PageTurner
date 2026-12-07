@@ -541,7 +541,9 @@ struct ReaderView: View {
                                 await model.turnPage(forward: forward)
                                 model.revealChrome()
                             }
-                        })
+                        },
+                        // a dot tapped, or an arrow held: straight to the beginning of that section
+                        onChapter: { value in go(toSection: value) })
                 }
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity)
@@ -658,6 +660,20 @@ struct ReaderView: View {
         .foregroundStyle(.primary)
         .ptGlassCapsule(interactive: true)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// The start of a section — a dot tapped, or an arrow held — with the thumb left on it until the page catches up.
+    private func go(toSection value: Double) {
+        scrubbing = value
+        dragging = false
+        model.go(toProgression: value)
+        model.revealChrome()
+        // if the page never reports back, let go anyway — unless a newer drag has begun
+        scrubTask?.cancel()
+        scrubTask = Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled, !dragging { scrubbing = nil }
+        }
     }
 
     /// "‹ 3 of 12 ›" — step through the matches of the last search without reopening it.
