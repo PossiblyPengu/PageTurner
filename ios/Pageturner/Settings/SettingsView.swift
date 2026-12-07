@@ -77,7 +77,7 @@ struct SettingsView: View {
             (.library, "Library & import", "books.vertical.fill", .ptSage),
             (.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim),
             (.backup, "Backup", "externaldrive.fill", .ptPlum),
-            (.updates, "Updates", "arrow.down.circle", .ptVerdigris),
+            (.updates, "Updates", "arrow.down.circle", .ptSage),
             (.diagnostics, "Diagnostics", "stethoscope", .secondary),
         ]
         if bookMaster.isLinked {
@@ -118,7 +118,7 @@ struct SettingsView: View {
                 row(.backup, "Backup", "externaldrive.fill", .ptPlum)
             }
             Section {
-                row(.updates, "Updates", "arrow.down.circle", .ptVerdigris, detail: updaterDetail)
+                row(.updates, "Updates", "arrow.down.circle", .ptSage, detail: updaterDetail)
                 row(.diagnostics, "Diagnostics", "stethoscope", .secondary)
                 LabeledContent("Version", value: version)
             } header: {
