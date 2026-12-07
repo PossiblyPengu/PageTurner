@@ -48,9 +48,6 @@ news_url = flags.get("--news-url", f"https://github.com/{repo}/releases")
 source_url = flags.get("--source-url")
 notes_file = flags.get("--notes")
 
-SITE = "https://pageturner.pages.dev"
-SCREENSHOTS = ["ios/library.png", "ios/detail.png", "ios/reader.png"]
-
 with zipfile.ZipFile(ipa) as z:
     damaged = z.testzip()
     if damaged:
@@ -130,7 +127,7 @@ app = {
     "iconURL": f"{raw}/Pageturner/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
     "tintColor": "A0532A",
     "category": "entertainment",
-    "screenshots": [f"{SITE}/{s}" for s in SCREENSHOTS],
+    # no "screenshots": every URL the feed listed pointed at a page the site does not serve
     # SideStore reads these…
     "version": version,
     "versionDate": date,
