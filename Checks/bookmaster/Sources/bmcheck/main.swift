@@ -142,6 +142,8 @@ func runData() async {
     runStatsChecks()
     runTrendChecks()
     runAutoBackupChecks()
+    runChapterTicksChecks()
+    runUpdateChecks()
     runLinkURLChecks()
     runVoiceChecks()
     runSpeechTextChecks()

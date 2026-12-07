@@ -102,11 +102,16 @@ final class Updater: ObservableObject {
                 if failure == nil { failure = error.localizedDescription }
             }
         }
-        // a build the reader skipped is not offered again; the channel they follow is what the row reports, and a build
-        // on the other only says that a newer one is published over there
-        let offered = found.filter { $0.build != skipped }
-        newest = offered.filter { $0.channel == channel }.max { $0.build < $1.build }
-        elsewhere = newest == nil ? offered.max { $0.build < $1.build } : nil
+        // which build the page reports is the rule's own, checked on Linux: a build the reader skipped is not offered
+        // again, the channel they follow is what the row reports, and the other only says a newer one is published there
+        let choice = UpdateRule.choose(found.map { UpdateRule.Build(channel: $0.channel, build: $0.build) },
+                                       channel: channel, skipped: skipped)
+        func update(_ build: UpdateRule.Build?) -> AppUpdate? {
+            guard let build else { return nil }
+            return found.first { $0.channel == build.channel && $0.build == build.build }
+        }
+        newest = update(choice.newest)
+        elsewhere = update(choice.elsewhere)
         checked = Date()
         problem = read == 0 ? (failure ?? UpdateError.feed.localizedDescription) : nil
     }
