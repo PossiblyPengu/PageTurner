@@ -814,9 +814,10 @@ final class AudioPlayer: ObservableObject {
         // asked about once (`FinishedAsk`) — here, or when the last file plays out (`advance`)
         if finishing { IntentRouter.shared.request = .bookFinished(book.id) }
         let ref = book.bookMasterRef
-        Task {
+        let key = book.id.uuidString
+        Task { [weak self] in
             await BookMaster.shared.syncProgress(
-                bookKey: book.id.uuidString, ref: ref, percent: progression, isAudio: true, force: force,
+                bookKey: key, ref: ref, percent: progression, isAudio: true, force: force,
                 pinned: { [weak self] id in self?.pin(id) })
         }
     }

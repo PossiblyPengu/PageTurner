@@ -579,17 +579,20 @@ struct LibraryView: View {
             .sensoryFeedback(.selection, trigger: activeShelfKey)
             // a cover filed: the drop is felt, not only seen in the chip's count
             .sensoryFeedback(.success, trigger: filed)
+            // the chip lifts under a cover dragged over it, and settles when it is let go — the strip's own little spring
+            .ptAnimation(.spring(duration: 0.3, bounce: 0.2), value: hovering)
         }
         .padding(.vertical, -6)
     }
 
     /// Covers dropped on a shelf chip: the books go onto that shelf. One already there is left as it is, so a drop
-    /// never takes a book off a shelf — that is the Shelves sheet's own to do.
+    /// never takes a book off a shelf — that is the Shelves sheet's own to do — and a drop that changes nothing is not
+    /// answered with a tick.
     private func file(_ items: [String], on key: String) -> Bool {
         hovering = nil
         guard library.shelves.contains(key) else { return false }
         let ids = items.compactMap(UUID.init(uuidString:)).filter { id in library.books.contains { $0.id == id } }
-        guard !ids.isEmpty else { return false }
+        guard !ids.isEmpty, library.state(of: key, among: ids) != .all else { return false }
         library.setShelf(key, on: ids, member: true)
         filed += 1
         let name = ids.count == 1

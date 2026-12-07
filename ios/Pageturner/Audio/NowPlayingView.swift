@@ -18,6 +18,8 @@ struct NowPlayingView: View {
     @State private var showClips = false
     /// The length of sleep timer chosen last, kept so the same one is a single tap again (Off leaves it as it was).
     @AppStorage("audio-sleep-min") private var lastSleep = 0.0
+    /// One speed for every book, rather than one kept book by book — the key the player itself reads.
+    @AppStorage(AudioPlayer.rateForEveryBookKey) private var rateEveryBook = false
     /// Taps on each skip, so its arrow turns with a bounce every time.
     @State private var skips = [0, 0, 0, 0]
     @AppStorage("audio-voice-boost") private var voiceBoost = false
@@ -424,9 +426,7 @@ struct NowPlayingView: View {
                             }
                         }
                         // the same speed in every book, rather than one kept book by book
-                        Toggle("For Every Book", isOn: Binding(
-                            get: { AudioPlayer.rateForEveryBook },
-                            set: { AudioPlayer.rateForEveryBook = $0 }))
+                        Toggle("For Every Book", isOn: $rateEveryBook)
                     }
                 } label: {
                     chip(speedLabel(Double(player.rate)), symbol: "speedometer", compact: compact)
@@ -435,13 +435,10 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Playback speed")
 
                 Menu {
-                    // the length last chosen, at the top: the same timer most nights is one tap again
-                    if lastSleep > 0 {
-                        Button("\(Int(lastSleep)) minutes") { setSleep(minutes: Int(lastSleep)) }
-                    }
                     Button("Off") { setSleep(minutes: nil) }
                     ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
                         Button { setSleep(minutes: minutes) } label: {
+                            // the length chosen last is ticked: the same timer most nights is one tap again
                             if minutes == Int(lastSleep) {
                                 Label("\(minutes) minutes", systemImage: "checkmark")
                             } else {

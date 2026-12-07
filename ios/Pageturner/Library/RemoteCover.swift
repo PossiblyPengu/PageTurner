@@ -52,18 +52,12 @@ enum CoverFetch {
     static func image(from url: URL) async -> UIImage? {
         if let hit = memory.object(forKey: url as NSURL) { return hit }
         if isMiss(url) { return nil }
-        lock.lock()
-        if let task = inflight[url] {
-            lock.unlock()
-            return await task.value
-        }
+        // the table is looked in and written only in short turns — never across the await, which Swift 6 refuses
+        if let task = lock.withLock({ inflight[url] }) { return await task.value }
         let task = Task<UIImage?, Never> { await fetch(url) }
-        inflight[url] = task
-        lock.unlock()
+        lock.withLock { inflight[url] = task }
         let image = await task.value
-        lock.lock()
-        inflight[url] = nil
-        lock.unlock()
+        lock.withLock { inflight[url] = nil }
         return image
     }
 

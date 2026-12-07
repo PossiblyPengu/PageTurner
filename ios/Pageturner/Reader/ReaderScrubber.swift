@@ -33,9 +33,9 @@ struct ReaderScrubber: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            step("chevron.left", forward: false, label: "Back a page", chapter: "Back a chapter")
+            step("chevron.left", forward: false, label: "Back a page", chapter: "Held, moves back a chapter")
             track
-            step("chevron.right", forward: true, label: "Forward a page", chapter: "Forward a chapter")
+            step("chevron.right", forward: true, label: "Forward a page", chapter: "Held, moves forward a chapter")
         }
         .frame(minHeight: 44)
         .sensoryFeedback(.selection, trigger: nearestChapter)
@@ -128,14 +128,18 @@ struct ReaderScrubber: View {
         onChapter(target)
     }
 
-    /// A page either way: a tap turns it, and held the arrow moves a chapter at a time.
+    /// A page either way: a tap turns it, and held the arrow moves a chapter at a time — the two are exclusive, so a
+    /// hold never also turns a page on the way up.
     private func step(_ symbol: String, forward: Bool, label: String, chapter: String) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 15, weight: .medium))
             .frame(width: 32, height: 44)
             .contentShape(Rectangle())
-            .onTapGesture { onStep(forward) }
-            .onLongPressGesture(minimumDuration: 0.4) { stepChapter(forward) }
+            .gesture(
+                LongPressGesture(minimumDuration: 0.4)
+                    .onEnded { _ in stepChapter(forward) }
+                    .exclusively(before: TapGesture().onEnded { onStep(forward) })
+            )
             .foregroundStyle(.primary)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(label)

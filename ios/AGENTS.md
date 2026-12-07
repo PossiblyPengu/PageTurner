@@ -192,9 +192,9 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   chapter-end fires exactly on the boundary (a paused player keeps the bell set for `play()` to
   re-aim). A player paused ten minutes gives the audio session back, but only when
   `AudioFocus.soleOwner` says the session is really its own. The length of sleep timer chosen last is kept
-  (`audio-sleep-min`), offered first in the menu and ticked in the list, and the mini player says the time left while it
-  runs — Off leaves the memory alone. A speed can be set for every book (`audio-rate-every-book`): each book then opens at
-  the speed last set, and a change is not written onto the book it was made in (`AudioPlayer.rate`'s didSet skips it).
+  (`audio-sleep-min`) and ticked in the menu, and the mini player says the time left while it runs — Off leaves the
+  memory alone. A speed can be set for every book (`audio-rate-every-book`, the speed menu's own switch): each book then
+  opens at the speed last set, and a change is not written onto the book it was made in (`AudioPlayer.rate`'s didSet skips it).
 - Read-aloud outlives the reader (`Reader/ReadAloudHost.swift`, `Audio/NarrationMiniPlayer.swift`, `Audio/NowPlayingBar.swift`): leaving the
   reader (a tab switch, the Back button) used to stop the voice. Now `ReaderView.onDisappear` hands the `ReaderModel` to `ReadAloudHost`
   while narration is under way (`leave`), so the navigator, the publication and the voice stay alive, and the now-playing strip — the same
@@ -620,9 +620,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   the time, so the foreground run is the reliable one. It checks free space first: a backup is every book file.
 - Backup by hand (`Library/BackupStore.swift`, the format in `docs/backup-format.md`): `exportBackup` answers with an
   `Export` — the archive for the share sheet, how many books went in, whether their files came too and how big it is — and the
-  page says it in one line under the button. `RestoreBackup…`, in Settings → Backup and Settings → Updates, reads the archive
-  first (`contents(of:)`: books, `filesIncluded`, the settings, when it was made) and shows `RestorePreviewSheet`; its own
-  Restore is what puts it back, so picking a file is never half a restore already.
+  page says it in one line under the button. `Restore Backup…` (and `Restore a Backup…` on Settings → Updates) reads the
+  archive first (`contents(of:)`: books, `filesIncluded`, the settings, when it was made) and shows `RestorePreviewSheet`;
+  its own Restore is what puts it back, so picking a file is never half a restore already. The result's settings line is
+  only said when the archive carried them (`RestoreResult.settings`).
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with Pageturner's own **iOS-type client ID, built in**

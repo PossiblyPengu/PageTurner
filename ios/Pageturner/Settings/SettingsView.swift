@@ -183,7 +183,7 @@ struct SettingsView: View {
 
     /// What the last check found — nothing until the Updates page has read the feeds.
     private var updaterDetail: String? {
-        guard let checked = updater.checked, updater.problem == nil else { return nil }
+        guard updater.checked != nil, updater.problem == nil else { return nil }
         return updater.newest == nil ? "Up to date" : "A newer build is published"
     }
 

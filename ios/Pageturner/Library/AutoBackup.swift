@@ -34,7 +34,8 @@ private final class BackupTimeGrant {
 @MainActor
 final class AutoBackup {
     static let shared = AutoBackup()
-    static let taskID = "io.github.possiblypengu.pageturner.backup"
+    /// Read at launch from `register`, which is nonisolated because iOS wants the handler in before launch ends.
+    nonisolated static let taskID = "io.github.possiblypengu.pageturner.backup"
 
     private(set) var folderName: String?
     private(set) var running = false

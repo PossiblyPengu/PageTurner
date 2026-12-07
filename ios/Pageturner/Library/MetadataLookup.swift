@@ -309,10 +309,11 @@ enum MetadataLookup {
         }
         // a search cut short, or one where nothing came back (the network, not the book), is not worth remembering
         // (kept without the shelf pins, which are worked out when the list is handed out)
-        if !stopped, !Task.isCancelled, !deduped.isEmpty, !sourceFailed {
-            await MainActor.run { remember(key, deduped) }
+        let found = deduped
+        if !stopped, !Task.isCancelled, !found.isEmpty, !sourceFailed {
+            await MainActor.run { remember(key, found) }
         }
-        return await MainActor.run { pinToShelf(deduped) }
+        return await MainActor.run { pinToShelf(found) }
     }
 
     // MARK: - The catalogues

@@ -26,12 +26,12 @@ final class BackupStore {
         }
     }
 
-    /// (restored, skipped)
-    typealias RestoreResult = (restored: Int, skipped: Int)
+    /// (restored, skipped, whether the archive's settings came with it)
+    typealias RestoreResult = (restored: Int, skipped: Int, settings: Bool)
 
     /// What a backup just taken holds: the archive for the share sheet, how many books went into it, whether the book
     /// files came too, and how big it is — so the reader is told what they have, not only handed a file.
-    struct Export {
+    struct Export: Sendable {
         let url: URL
         let books: Int
         let files: Bool
@@ -40,7 +40,7 @@ final class BackupStore {
 
     /// What an archive holds, read before anything is restored: the books in it, whether they came with their files, and
     /// whether the settings did. `Identifiable` so the sheet that says it is a presentation of its own.
-    struct Contents: Identifiable {
+    struct Contents: Identifiable, Sendable {
         let id = UUID()
         let books: Int
         let files: Bool
@@ -52,6 +52,25 @@ final class BackupStore {
     private let fm = FileManager.default
 
     init(library: LibraryStore) { self.library = library }
+
+    /// The bytes a chunked read of the archive's `data.json` gathers: `extract` calls its provider off the main thread,
+    /// so they are held in a class rather than a captured `var` (which Swift 6 refuses as concurrent mutation).
+    private final class Bytes: @unchecked Sendable {
+        private var data = Data()
+        private let lock = NSLock()
+
+        func append(_ chunk: Data) {
+            lock.lock()
+            defer { lock.unlock() }
+            data.append(chunk)
+        }
+
+        var value: Data {
+            lock.lock()
+            defer { lock.unlock() }
+            return data
+        }
+    }
 
     /// Whether a backup carries the book files too (Settings → Backup). Off: they are the big part of a library, they
     /// are already in Files or Google Drive, and a backup is small and quick without them.
@@ -215,16 +234,21 @@ final class BackupStore {
 
     /// Reads what a backup holds without restoring anything: its books, whether they came with their files, whether the
     /// settings did, and when it was made. The archive is read again on restore — this is only what the reader is told
-    /// before it replaces anything.
+    /// before it replaces anything. Off the main thread: a big library's index takes a moment to read.
     func contents(of url: URL) async throws -> Contents {
+        try await Task.detached(priority: .userInitiated) { try await Self.read(url) }.value
+    }
+
+    /// The archive's `data.json`, opened and checked the way `stage` does it — on a worker, never on the main thread.
+    private nonisolated static func read(_ url: URL) async throws -> Contents {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let archive = try? await Archive(url: url, accessMode: .read) else { throw BackupError.notAZip }
         guard let entry = try? await archive.get("data.json") else { throw BackupError.missingIndex }
-        var data = Data()
-        let checksum = try await archive.extract(entry, bufferSize: 64 * 1024) { data.append($0) }
+        let bytes = Bytes()
+        let checksum = try await archive.extract(entry, bufferSize: 64 * 1024) { bytes.append($0) }
         guard checksum == entry.checksum else { throw BackupError.damagedIndex }
-        guard let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let index = try? JSONSerialization.jsonObject(with: bytes.value) as? [String: Any],
               (index["app"] as? String) == "pageturner"
         else { throw BackupError.missingIndex }
         if let v = index["v"] as? Int, v > 1 { throw BackupError.futureVersion }
@@ -276,7 +300,7 @@ final class BackupStore {
         if let log = staged.readingLog { ReadingLog.shared.merge(log) }
         // and the settings: goals, theme, voices and the rest, which a new install would otherwise start from nothing
         if let preferences = staged.preferences { Self.applyPreferences(preferences) }
-        return (restored, skipped)
+        return (restored, skipped, staged.preferences != nil)
     }
 
     private struct Staged {
@@ -299,10 +323,10 @@ final class BackupStore {
             throw BackupError.notAZip
         }
         guard let indexEntry = try? await archive.get("data.json") else { throw BackupError.missingIndex }
-        var indexData = Data()
-        let checksum = try await archive.extract(indexEntry, bufferSize: 64 * 1024) { indexData.append($0) }
+        let bytes = Bytes()
+        let checksum = try await archive.extract(indexEntry, bufferSize: 64 * 1024) { bytes.append($0) }
         guard checksum == indexEntry.checksum else { throw BackupError.damagedIndex }
-        guard let index = try? JSONSerialization.jsonObject(with: indexData) as? [String: Any]
+        guard let index = try? JSONSerialization.jsonObject(with: bytes.value) as? [String: Any]
         else { throw BackupError.missingIndex }
         guard (index["app"] as? String) == "pageturner" else { throw BackupError.foreign }
         if let v = index["v"] as? Int, v > 1 { throw BackupError.futureVersion }

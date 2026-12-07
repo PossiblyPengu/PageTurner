@@ -355,10 +355,10 @@ struct UpdatesSettingsPage: View {
         Task {
             defer { backupBusy = false }
             do {
-                let result = try await BackupStore(library: library).importBackup(url)
-                message = "Restored \(result.restored) book\(result.restored == 1 ? "" : "s")"
-                    + (result.skipped > 0 ? " · skipped \(result.skipped)" : "")
-                    + " — the settings are back too."
+                let r = try await BackupStore(library: library).importBackup(url)
+                message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"
+                    + (r.skipped > 0 ? " · skipped \(r.skipped)" : "")
+                    + (r.settings ? " · the settings are back too." : ".")
             } catch {
                 message = error.localizedDescription
                 Log.error("backup", "restore failed: \(error.localizedDescription)")

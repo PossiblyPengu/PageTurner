@@ -1417,14 +1417,14 @@ final class ReaderModel: ObservableObject {
             // Made per chapter, off the main thread, keeping only the text: holding every chapter's HTML until the
             // end is the whole book in memory at once, which a big anthology does not survive (it was collected as
             // Data first and converted afterwards).
-            guard let chapter = await Task.detached { () -> StoryChapter? in
+            guard let chapter = await Task.detached(operation: { () -> StoryChapter? in
                 var text = BookText.plain(fromHTML: String(decoding: data, as: UTF8.self))
                 if let cut { text = StoryRecap.upTo(cut, of: text) }
                 text = StoryRecap.story(in: text)
                 guard text.count >= 200 || cut != nil, !text.isEmpty,
                       !StoryRecap.isFrontMatter(title: title, text: text) else { return nil }
                 return StoryChapter(href: href, title: title, text: text, partial: cut != nil)
-            }.value else { continue }
+            }).value else { continue }
             chapters.append(chapter)
         }
         return chapters
@@ -1850,10 +1850,11 @@ final class ReaderModel: ObservableObject {
             ReadingLog.shared.record(book: book, minutes: minutes, from: max(end - span, 0), to: end, audio: false, at: endedAt)
         }
         let ref = book.bookMasterRef
-        Task {
+        let key = book.id.uuidString
+        Task { [weak self] in
             // wherever the book was left, however it got there
             await BookMaster.shared.syncProgress(
-                bookKey: book.id.uuidString, ref: ref, percent: reported, isAudio: false, force: true,
+                bookKey: key, ref: ref, percent: reported, isAudio: false, force: true,
                 pinned: { [weak self] id in self?.pin(id) })
         }
         // its own task: both are written to the queue before they are sent, but the sitting must not wait
@@ -1931,7 +1932,7 @@ extension ReaderModel: EPUBNavigatorDelegate, PDFNavigatorDelegate {
         currentLocator = locator
         lastActivityAt = Date()
         // how much of the book a page is, for the hands-free turner: a step within one chapter
-        if let before = previousLocator, before.href == locator.href,
+        if let before = previousLocator, before.href.isEquivalentTo(locator.href),
            let from = before.locations.totalProgression, let to = locator.locations.totalProgression {
             pageSteps = HandsFreePace.noting(to - from, in: pageSteps)
         }
@@ -1966,13 +1967,14 @@ extension ReaderModel: EPUBNavigatorDelegate, PDFNavigatorDelegate {
     /// `interval` seconds.
     fileprivate func pushProgress(every interval: TimeInterval = 30) {
         let ref = book.bookMasterRef
+        let key = book.id.uuidString
         let progression = reading.reportable(book.progression ?? 0)
         // the push's own dedup still decides inside the task; this just skips
         // paying for a task the dedup would only throw away
-        if BookMaster.shared.wantsProgress(bookKey: book.id.uuidString, percent: progression, every: interval) {
-            Task {
+        if BookMaster.shared.wantsProgress(bookKey: key, percent: progression, every: interval) {
+            Task { [weak self] in
                 await BookMaster.shared.syncProgress(
-                    bookKey: book.id.uuidString, ref: ref, percent: progression, isAudio: false, every: interval,
+                    bookKey: key, ref: ref, percent: progression, isAudio: false, every: interval,
                     pinned: { [weak self] id in self?.pin(id) })
             }
         }

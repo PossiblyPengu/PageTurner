@@ -392,6 +392,7 @@ struct BackupSettingsPage: View {
                 let r = try await BackupStore(library: library).importBackup(url)
                 message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"
                     + (r.skipped > 0 ? " · skipped \(r.skipped)" : "")
+                    + (r.settings ? " · the settings are back too." : ".")
             } catch {
                 message = (error as? DriveError)?.message ?? error.localizedDescription
                 Log.error("backup", "restore from Drive failed: \(error.localizedDescription)")
@@ -408,6 +409,7 @@ struct BackupSettingsPage: View {
                 let r = try await BackupStore(library: library).importBackup(url)
                 message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"
                     + (r.skipped > 0 ? " · skipped \(r.skipped)" : "")
+                    + (r.settings ? " · the settings are back too." : ".")
             } catch {
                 message = error.localizedDescription
                 Log.error("backup", "restore failed: \(error.localizedDescription)")

@@ -13,6 +13,7 @@ struct RestorePreviewSheet: View {
         NavigationStack {
             PTForm {
                 Section {
+                    LabeledContent("Archive", value: name)
                     LabeledContent("Books", value: "\(contents.books)")
                     LabeledContent("Book files", value: contents.files ? "Included" : "Left out")
                     LabeledContent("Settings", value: contents.preferences ? "Included" : "Not in it")

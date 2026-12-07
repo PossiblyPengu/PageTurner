@@ -967,7 +967,19 @@ final class LibraryStore: ObservableObject {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let metadata = (try? await AVURLAsset(url: url).load(.metadata)) ?? []
-        return metadata.first { $0.commonKey == .commonKeyAlbumName }?.stringValue ?? ""
+        return await Self.text(metadata.first { $0.commonKey == .commonKeyAlbumName }) ?? ""
+    }
+
+    /// A tag's text, read the async way: `stringValue` is deprecated from iOS 16.
+    private static func text(_ item: AVMetadataItem?) async -> String? {
+        guard let item else { return nil }
+        return try? await item.load(.stringValue)
+    }
+
+    /// A tag's bytes, read the async way: `dataValue` is deprecated from iOS 16.
+    private static func bytes(_ item: AVMetadataItem?) async -> Data? {
+        guard let item else { return nil }
+        return try? await item.load(.dataValue)
     }
 
     /// A zip of books — a folder of audiobook parts, a pile of EPUBs — unpacked
@@ -1067,12 +1079,15 @@ final class LibraryStore: ObservableObject {
         defer { textVersionProgress[pdf.id] = nil }
         let source = fileURL(for: pdf)
         let title = pdf.title, author = pdf.author, id = pdf.id
-        let converted = await Task.detached(priority: .userInitiated) { () -> TextBook.Converted? in
-            let lines = PDFTextExtractor.lines(in: source) { fraction in
-                Task { @MainActor [weak self] in
-                    if self?.textVersionProgress[id] != nil { self?.textVersionProgress[id] = fraction }
-                }
+        // the page being laid out, said to the sheet on the main actor: a closure of its own, so the work running off
+        // the main thread captures nothing of this store but weakly
+        let report: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor in
+                if self?.textVersionProgress[id] != nil { self?.textVersionProgress[id] = fraction }
             }
+        }
+        let converted = await Task.detached(priority: .userInitiated) { () -> TextBook.Converted? in
+            let lines = PDFTextExtractor.lines(in: source, progress: report)
             guard let lines, let html = PDFText.html(lines: lines, title: title, author: author, markPages: true) else { return nil }
             return TextBook.convert(Data(html.utf8), format: .html, fallbackTitle: title)
         }.value
@@ -1178,19 +1193,19 @@ final class LibraryStore: ObservableObject {
         }
         // the folder the files sit in (see `AudioGrouping.folderTitle`)
         let dirTitle = AudioGrouping.folderTitle(for: sorted)
-        if let album = meta(.commonKeyAlbumName)?.stringValue, !album.isEmpty {
+        if let album = await Self.text(meta(.commonKeyAlbumName)), !album.isEmpty {
             book.title = album
         } else if let dirTitle {
             book.title = dirTitle
         } else if let stemTitle = AudioGrouping.title(for: sorted) {
             book.title = stemTitle
-        } else if let name = meta(.commonKeyTitle)?.stringValue, !name.isEmpty {
+        } else if let name = await Self.text(meta(.commonKeyTitle)), !name.isEmpty {
             book.title = name
         }
-        if let name = meta(.commonKeyArtist)?.stringValue {
+        if let name = await Self.text(meta(.commonKeyArtist)) {
             book.author = name
         }
-        if let data = meta(.commonKeyArtwork)?.dataValue,
+        if let data = await Self.bytes(meta(.commonKeyArtwork)),
            let image = UIImage(data: data),
            let jpeg = image.jpegData(compressionQuality: 0.85),
            (try? jpeg.write(to: coverURL(for: book))) != nil
@@ -1671,8 +1686,10 @@ final class LibraryStore: ObservableObject {
     private func audioTags(at url: URL) async -> (album: String?, artist: String?, artwork: Data?) {
         let metadata = (try? await AVURLAsset(url: url).load(.metadata)) ?? []
         func item(_ key: AVMetadataKey) -> AVMetadataItem? { metadata.first { $0.commonKey == key } }
-        let album = item(.commonKeyAlbumName)?.stringValue
-        return (album?.isEmpty == false ? album : nil, item(.commonKeyArtist)?.stringValue, item(.commonKeyArtwork)?.dataValue)
+        let album = await Self.text(item(.commonKeyAlbumName))
+        let artist = await Self.text(item(.commonKeyArtist))
+        let artwork = await Self.bytes(item(.commonKeyArtwork))
+        return (album?.isEmpty == false ? album : nil, artist, artwork)
     }
 
     /// Give back the space a Drive book takes: its files go, the book stays in the library (with its place) and
@@ -1806,10 +1823,12 @@ final class LibraryStore: ObservableObject {
         books[i].progression = 1
         save()
         let book = books[i]
-        Task {
+        let key = book.id.uuidString
+        let ref = book.bookMasterRef
+        let audio = book.isAudio
+        Task { [weak self] in
             await BookMaster.shared.syncProgress(
-                bookKey: book.id.uuidString, ref: book.bookMasterRef, percent: 1,
-                isAudio: book.isAudio, force: true,
+                bookKey: key, ref: ref, percent: 1, isAudio: audio, force: true,
                 pinned: { [weak self] pin in self?.updateBookMaster(id) { $0.bookmasterId = pin } })
         }
     }
@@ -1825,10 +1844,12 @@ final class LibraryStore: ObservableObject {
         let place = max(books[i].progression ?? 0, (books[i].bmRemotePercent ?? 0) / 100)
         guard place > 0 else { return }   // BookMaster takes a rating with a place; none yet, keep it here
         let book = books[i]
-        Task {
+        let key = book.id.uuidString
+        let ref = book.bookMasterRef
+        let audio = book.isAudio
+        Task { [weak self] in
             await BookMaster.shared.syncProgress(
-                bookKey: book.id.uuidString, ref: book.bookMasterRef, percent: place,
-                isAudio: book.isAudio, rating: stars, force: true,
+                bookKey: key, ref: ref, percent: place, isAudio: audio, rating: stars, force: true,
                 pinned: { [weak self] pin in self?.updateBookMaster(id) { $0.bookmasterId = pin } })
         }
     }
