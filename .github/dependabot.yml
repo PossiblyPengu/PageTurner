@@ -15,6 +15,6 @@ updates:
       interval: monthly
     open-pull-requests-limit: 0
 
-# Readium (ios/project.yml) is deliberately absent: it is a SwiftPM package declared in the XcodeGen spec and
+# Readium (project.yml) is deliberately absent: it is a SwiftPM package declared in the XcodeGen spec and
 # there is no Package.resolved for Dependabot to follow. Readium upgrades stay manual because of the documented
 # 3.x API drift (see AGENTS.md).

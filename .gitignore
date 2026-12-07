@@ -3,12 +3,12 @@
 /.dev.vars
 
 # iOS — build products are generated. The Xcode project itself is committed (Run, Xcode and the app's
-# build tool all need one); `xcodegen` regenerates it from ios/project.yml, which CI still does.
-/ios/build/
-/ios/.build/
-/ios/xcodebuild.log
-/ios/DerivedData/
-/ios/dist/
+# build tool all need one); `xcodegen` regenerates it from project.yml, which CI still does.
+/build/
+/.build/
+/xcodebuild.log
+/DerivedData/
+/dist/
 __pycache__/
 
 # wrangler's local state (the live check's test servers write it here)

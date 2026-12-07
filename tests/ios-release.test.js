@@ -31,7 +31,7 @@ if (process.env.FAIL_STEP === args[1] + ":" + args[2]) process.exit(1);
 `, { mode: 0o755 });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
-const run = (extra = {}) => spawnSync("bash", [resolve("ios/scripts/publish-release.sh"), dir, "a".repeat(40), "42"], {
+const run = (extra = {}) => spawnSync("bash", [resolve("Tools/publish-release.sh"), dir, "a".repeat(40), "42"], {
   env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, REPO: "owner/repo", RELEASE_LOG: join(dir, "commands"), ROLLING_EXISTS: "1", ...extra }, encoding: "utf8",
 });
 const calls = () => readFileSync(join(dir, "commands"), "utf8").trim().split("\n").map(JSON.parse);

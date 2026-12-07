@@ -5,14 +5,20 @@ on:
     branches:
       - main
     paths:
-      - "ios/**"
+      - "Pageturner/**"
+      - "Pageturner.xcodeproj/**"
+      - "Resources/**"
+      - "project.yml"
       - ".github/workflows/ios.yml"
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
   # a pull request is built too (never published): nothing else compiles the app before main does
   pull_request:
     paths:
-      - "ios/**"
+      - "Pageturner/**"
+      - "Pageturner.xcodeproj/**"
+      - "Resources/**"
+      - "project.yml"
       - ".github/workflows/ios.yml"
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
@@ -52,4 +58,4 @@ jobs:
           path: out
 
       - name: Publish build and update rolling links
-        run: bash ios/scripts/publish-release.sh out "$GITHUB_SHA" "$GITHUB_RUN_ID"
+        run: bash Tools/publish-release.sh out "$GITHUB_SHA" "$GITHUB_RUN_ID"

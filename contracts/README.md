@@ -11,6 +11,6 @@ tests check the copies match.
 
 `covers.json` is also the rule itself, as cases: which cover a book wears when
 both apps set one (`beats`) and what Pageturner does with its own cover and
-BookMaster's (`moves`). `ios/Pageturner/Library/CoverRule.swift` runs every
-case in the Linux checks (`ios/Checks/bookmaster/run.sh data`), as BookMaster's
+BookMaster's (`moves`). `Pageturner/Library/CoverRule.swift` runs every
+case in the Linux checks (`Checks/bookmaster/run.sh data`), as BookMaster's
 `shared/covers.ts` does in its tests.

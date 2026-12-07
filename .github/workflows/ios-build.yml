@@ -28,17 +28,16 @@ jobs:
       - name: iOS build environment
         uses: ./.github/actions/ios-env
 
-      # ios-env runs `xcodegen`, so the project here is regenerated from ios/project.yml. A difference from the
+      # ios-env runs `xcodegen`, so the project here is regenerated from project.yml. A difference from the
       # committed project means a setting was added to one and not the other (see AGENTS.md). This warns
       # rather than fails for now: `brew install xcodegen` is unpinned, so a tool bump alone can rewrite the
       # project. Once a run with the pinned tool shows no diff, this should become `exit 1`.
       - name: Committed Xcode project matches project.yml
         run: |
-          cd ios
           if git diff --quiet -- Pageturner.xcodeproj && [ -z "$(git status --porcelain -- Pageturner.xcodeproj)" ]; then
             echo "Xcode project matches project.yml" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::ios/Pageturner.xcodeproj differs from ios/project.yml after xcodegen — run 'cd ios && xcodegen' and commit the project"
+            echo "::warning::Pageturner.xcodeproj differs from project.yml after xcodegen — run 'xcodegen' and commit the project"
             {
               echo "### Xcode project drift"
               echo '```'
@@ -64,7 +63,6 @@ jobs:
             [ -n "$IFACE" ] && grep -nE "$PAT" "$IFACE" | grep -vE "_opaqueReturnTypeOf|Sendable|_makeToolbar" | head -300 >> sdk-probe.txt || true
           done
           { echo '### SwiftUI SDK probe'; echo '```'; head -120 sdk-probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-        working-directory: ios
 
       - name: Upload SDK probe
         if: always()
@@ -72,7 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sdk-probe
-          path: ios/sdk-probe.txt
+          path: sdk-probe.txt
           if-no-files-found: ignore
 
       # The build number is this run's number, so every build is newer than the last and AltStore / SideStore
@@ -82,7 +80,6 @@ jobs:
           HARDCOVER_API: ${{ secrets.HARDCOVER_API }}
         run: |
           set -o pipefail
-          cd ios
           xcodebuild \
             -project Pageturner.xcodeproj \
             -scheme Pageturner \
@@ -101,7 +98,7 @@ jobs:
       - name: Archive Readium sources
         if: always()
         run: |
-          D=$(find ios/build/SourcePackages/checkouts -maxdepth 1 -name "swift-toolkit" | head -1)
+          D=$(find build/SourcePackages/checkouts -maxdepth 1 -name "swift-toolkit" | head -1)
           if [ -n "$D" ]; then tar czf readium-src.tgz -C "$D" Sources docs; ls -la readium-src.tgz; fi
 
       - name: Upload Readium sources
@@ -119,7 +116,6 @@ jobs:
       - name: Report compiler diagnostics
         if: always()
         run: |
-          cd ios
           {
             echo "### Swift diagnostics"
             echo
@@ -138,22 +134,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log
-          path: ios/xcodebuild.log
+          path: xcodebuild.log
           if-no-files-found: warn
 
       # What the build actually produced, checked rather than assumed: a key missing from the
       # generated Info.plist (background modes, URL scheme, document types) fails quietly on a device.
       - name: Check the built app's Info.plist and bundle
         run: |
-          APP=ios/build/Build/Products/Release-iphoneos/Pageturner.app
-          plutil -p "$APP/Info.plist" | tee ios/info-plist.txt
+          APP=build/Build/Products/Release-iphoneos/Pageturner.app
+          plutil -p "$APP/Info.plist" | tee info-plist.txt
           missing=0
           for key in BGTaskSchedulerPermittedIdentifiers CFBundleURLTypes CFBundleDocumentTypes UTImportedTypeDeclarations UIFileSharingEnabled; do
-            grep -q "\"$key\"" ios/info-plist.txt || { echo "::error::Info.plist is missing $key"; missing=1; }
+            grep -q "\"$key\"" info-plist.txt || { echo "::error::Info.plist is missing $key"; missing=1; }
           done
-          grep -q '=> "fetch"' ios/info-plist.txt || { echo "::error::UIBackgroundModes lacks fetch"; missing=1; }
-          grep -q '=> "audio"' ios/info-plist.txt || { echo "::error::UIBackgroundModes lacks audio"; missing=1; }
-          grep -q 'io.github.possiblypengu.pageturner.refresh' ios/info-plist.txt || { echo "::error::the refresh task id is not permitted"; missing=1; }
+          grep -q '=> "fetch"' info-plist.txt || { echo "::error::UIBackgroundModes lacks fetch"; missing=1; }
+          grep -q '=> "audio"' info-plist.txt || { echo "::error::UIBackgroundModes lacks audio"; missing=1; }
+          grep -q 'io.github.possiblypengu.pageturner.refresh' info-plist.txt || { echo "::error::the refresh task id is not permitted"; missing=1; }
           [ -d "$APP/Metadata.appintents" ] || { echo "::error::no Metadata.appintents (Siri/Shortcuts would not see the intents)"; missing=1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::no compiled asset catalogue (app icon)"; missing=1; }
           [ -f "$APP/espeak-ng-data/phondata" ] || { echo "::error::espeak-ng's phoneme data is not in the app (neural voices could not speak)"; missing=1; }
@@ -164,7 +160,7 @@ jobs:
 
       - name: Package IPA
         run: |
-          cd ios/build/Build/Products/Release-iphoneos
+          cd build/Build/Products/Release-iphoneos
           mkdir -p Payload
           cp -r Pageturner.app Payload/
           # The build's debug map (stabs: the object-file paths dsymutil reads) was 20 MB of the 78 MB binary and is
@@ -180,5 +176,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Pageturner-ipa
-          path: ios/build/Build/Products/Release-iphoneos/Pageturner.ipa
+          path: build/Build/Products/Release-iphoneos/Pageturner.ipa
           if-no-files-found: error

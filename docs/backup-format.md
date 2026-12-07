@@ -2,7 +2,7 @@
 
 A Pageturner backup is one zip holding `data.json` plus every book file and
 cover. The web app (`docs/js/backup.js`) and the iOS app
-(`ios/Pageturner/Library/BackupStore.swift`) write and read the same v1
+(`Pageturner/Library/BackupStore.swift`) write and read the same v1
 container, so a library moves between them. `tests/backup-contract.test.js`
 pins the format with a checked-in golden archive,
 `tests/fixtures/backup-v1.zip`.

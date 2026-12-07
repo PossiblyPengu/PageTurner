@@ -134,7 +134,7 @@ jobs:
           TURL="https://github.com/$REPO/releases/download/$TAG/Pageturner.ipa"
           FEED="https://github.com/$REPO/releases/download/ios-stable/altstore.json"
           curl -sfL "$FEED" -o out/altstore-prev.json 2>/dev/null || rm -f out/altstore-prev.json
-          python3 ios/scripts/make-altstore-source.py out/Pageturner.ipa "$REPO" "$TURL" out/altstore.json stable \
+          python3 Tools/make-altstore-source.py out/Pageturner.ipa "$REPO" "$TURL" out/altstore.json stable \
             --alias-url "$SURL" --source-url "$FEED" --news-url "https://github.com/$REPO/releases/tag/$TAG" \
             $([ -s notes.md ] && printf '%s' "--notes notes.md") \
             $([ -f out/altstore-prev.json ] && printf '%s' "--previous out/altstore-prev.json")

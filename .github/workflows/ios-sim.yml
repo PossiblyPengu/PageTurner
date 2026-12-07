@@ -5,7 +5,7 @@ name: iOS Simulator
 # the only way to look at the UI without a Mac — read them from the artifact.
 on:
   # Run workflow with "Pin the screens" ticked photographs every screen and opens a pull request that
-  # copies the shots into ios/screens-baseline — the diff in the pull request is the review.
+  # copies the shots into screens-baseline — the diff in the pull request is the review.
   workflow_dispatch:
     inputs:
       baselines:
@@ -16,7 +16,11 @@ on:
     branches:
       - main
     paths:
-      - "ios/**"
+      - "Pageturner/**"
+      - "Pageturner.xcodeproj/**"
+      - "Resources/**"
+      - "project.yml"
+      - "Tools/simulator-shots.sh"
       - ".github/workflows/ios-sim.yml"
       - ".github/actions/ios-env/**"
 
@@ -74,7 +78,6 @@ jobs:
       - name: Build for the simulator (Debug)
         run: |
           set -o pipefail
-          cd ios
           xcodebuild \
             -project Pageturner.xcodeproj \
             -scheme Pageturner \
@@ -89,7 +92,6 @@ jobs:
       - name: Report compiler diagnostics
         if: always()
         run: |
-          cd ios
           { echo "### Swift diagnostics (simulator build)"; echo '```';
             grep -E "(error|warning): " xcodebuild-sim.log | sort -u | head -60 || true;
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -98,8 +100,8 @@ jobs:
       - name: Run and photograph every screen
         run: |
           mkdir -p shots
-          bash ios/scripts/simulator-shots.sh "${{ steps.sim.outputs.udid }}" \
-            "$PWD/ios/build-sim/Build/Products/Debug-iphonesimulator/Pageturner.app" "$PWD/shots" "${{ matrix.set }}"
+          bash Tools/simulator-shots.sh "${{ steps.sim.outputs.udid }}" \
+            "$PWD/build-sim/Build/Products/Debug-iphonesimulator/Pageturner.app" "$PWD/shots" "${{ matrix.set }}"
 
       # A baseline is a screen someone looked at and decided is right, so this run never commits to main
       # itself: it copies the shots in and opens a pull request, where the PNG diff is the review. Only on
@@ -109,8 +111,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp shots/*.png ios/screens-baseline/
-          if git diff --quiet -- ios/screens-baseline; then
+          cp shots/*.png screens-baseline/
+          if git diff --quiet -- screens-baseline; then
             echo "The screens already match the pinned baselines." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -118,25 +120,25 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --create "$BRANCH"
-          git add ios/screens-baseline
+          git add screens-baseline
           git commit -m "Pin the simulator screens from run ${{ github.run_number }}"
           git push origin "$BRANCH"
           gh pr create --base "${{ github.ref_name }}" --head "$BRANCH" \
             --title "Pin the simulator screens" \
-            --body "The screens photographed by run ${{ github.run_number }} (${{ github.sha }}), pinned as the baselines the simulator workflow compares against (\`ios/screens-baseline/README.md\`). Look at the PNG diff: what changed on purpose stays, anything else is a regression to fix before merging."
+            --body "The screens photographed by run ${{ github.run_number }} (${{ github.sha }}), pinned as the baselines the simulator workflow compares against (\`screens-baseline/README.md\`). Look at the PNG diff: what changed on purpose stays, anything else is a regression to fix before merging."
 
-      # Pinned screenshots (ios/screens-baseline/): a screen that changed fails the run instead of
+      # Pinned screenshots (screens-baseline/): a screen that changed fails the run instead of
       # waiting for someone to notice it in the artifact. Skipped until at least one baseline PNG is
       # committed, so this step cannot break a build before there is something to compare against.
       # Only the `screens` half: the halves photograph different sets, and the baselines come from
       # the `simulator-screens-screens` artifact, so the voices half would report them all missing.
       - name: Compare screenshots with the pinned baselines
-        if: matrix.set == 'screens' && hashFiles('ios/screens-baseline/*.png') != ''
+        if: matrix.set == 'screens' && hashFiles('screens-baseline/*.png') != ''
         run: |
           # the runner's bash runs with -e: turn it off around the pipeline so the
           # comparison's own status is captured and the summary is written even on failure
           set +e
-          node ios/scripts/compare-shots.mjs shots ios/screens-baseline \
+          node Tools/compare-shots.mjs shots screens-baseline \
             --threshold 0.005 --diff-dir shots/diff 2>&1 | tee compare-shots.log
           status=${PIPESTATUS[0]}
           set -e

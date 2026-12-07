@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(here, "..", "ios", "Pageturner", "Assets.xcassets", "AppIcon.appiconset");
+const OUT = path.join(here, "..", "Pageturner", "Assets.xcassets", "AppIcon.appiconset");
 
 // lucide "book-open-text" (24×24 grid, ISC licence), centred and scaled to ~58% of the icon
 const SCALE = 29;
@@ -38,9 +38,9 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" 
 `;
 
 fs.mkdirSync(OUT, { recursive: true });
-fs.writeFileSync(path.join(here, "..", "ios", "app-icon.svg"), svg);
+fs.writeFileSync(path.join(here, "..", "app-icon.svg"), svg);
 fs.writeFileSync(
   path.join(OUT, "icon-1024.png"),
   new Resvg(svg, { fitTo: { mode: "width", value: 1024 } }).render().asPng(),
 );
-console.log("wrote ios/app-icon.svg and AppIcon.appiconset/icon-1024.png");
+console.log("wrote app-icon.svg and AppIcon.appiconset/icon-1024.png");

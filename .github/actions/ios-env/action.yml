@@ -14,7 +14,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/Library/Caches/org.swift.swiftpm
-        key: spm-${{ hashFiles('ios/project.yml') }}
+        key: spm-${{ hashFiles('project.yml') }}
         restore-keys: spm-
 
     - name: Install XcodeGen
@@ -22,5 +22,5 @@ runs:
       shell: bash
 
     - name: Generate Xcode project
-      run: cd ios && xcodegen
+      run: xcodegen
       shell: bash

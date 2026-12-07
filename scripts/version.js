@@ -5,8 +5,8 @@
  * `build` (the iOS build number, bumped on every release so the app offers it as
  * an update). Everything else is written from it:
  *
- *   ios/project.yml      MARKETING_VERSION / CURRENT_PROJECT_VERSION
- *   ios/Pageturner.xcodeproj/project.pbxproj   the same pair, for the project Run and Xcode open
+ *   project.yml      MARKETING_VERSION / CURRENT_PROJECT_VERSION
+ *   Pageturner.xcodeproj/project.pbxproj   the same pair, for the project Run and Xcode open
  *
  * Usage:
  *   node scripts/version.js              sync the targets from package.json
@@ -33,7 +33,7 @@ const TARGETS = [
     ],
   },
   {
-    file: "ios/project.yml",
+    file: "project.yml",
     rules: [
       { re: /(MARKETING_VERSION: ")([^"]*)(")/, val: ({ version }) => version },
       { re: /(CURRENT_PROJECT_VERSION: ")([^"]*)(")/, val: ({ build }) => build },
@@ -41,7 +41,7 @@ const TARGETS = [
   },
   {
     // the committed Xcode project (Debug and Release both carry the pair — `g` writes every one)
-    file: "ios/Pageturner.xcodeproj/project.pbxproj",
+    file: "Pageturner.xcodeproj/project.pbxproj",
     rules: [
       { re: /(MARKETING_VERSION = )([^;]*)(;)/g, val: ({ version }) => version },
       { re: /(CURRENT_PROJECT_VERSION = )([^;]*)(;)/g, val: ({ build }) => build },

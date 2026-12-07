@@ -1,0 +1,74 @@
+import Foundation
+
+/// What one result of the library's own search is, how much of it is shown, and how many are kept.
+///
+/// The reader's Contents sheet searches the open book (`Publication.search`); this searches every book in the
+/// library at once, so a half-remembered line is found without knowing which book it was in (`LibraryTextSearch`
+/// asks Readium and opens the book). Pure, so `Checks` runs the snippets and the caps.
+enum LibrarySearch {
+    /// A passage the query was found in.
+    struct Hit: Equatable, Identifiable {
+        let bookID: UUID
+        let title: String
+        /// The chapter the passage is in, as the book names it — nil when it names none.
+        var chapter: String?
+        /// The words either side of the match, cut to a snippet each so a result is a phrase, not the paragraph.
+        var before = ""
+        /// The words that matched, spaces closed up.
+        var match = ""
+        var after = ""
+        /// The place, as Readium writes it (JSON) — what `OpenAt` opens the book at.
+        let locatorJSON: String
+        /// 0…1 through the book.
+        let progression: Double
+        /// A place in a book is one result: the same query cannot find it twice.
+        var id: String { "\(bookID.uuidString)|\(locatorJSON)" }
+    }
+
+    /// The most results one book brings, and in all: "the" in a long book is thousands, and a list that long is
+    /// no answer. The first books looked through fill the list — those most recently opened come first.
+    static let perBook = 3
+    static let total = 60
+    /// How much either side of a match is shown.
+    static let beforeLimit = 48
+    static let afterLimit = 96
+
+    /// The end of `text`, cut to `limit` letters — the words before a match, marked where they were cut off.
+    /// The window's first word goes whether or not the cut fell between words: a window of the last so many letters
+    /// rarely starts on one, and half a word reads worse than one fewer. A limit of none is no cut at all.
+    static func before(_ text: String, limit: Int = beforeLimit) -> String {
+        let closed = flatten(text)
+        guard limit > 0, closed.count > limit else { return closed }
+        let window = String(closed.suffix(limit))
+        guard let space = window.firstIndex(where: \.isWhitespace) else { return "…" + window }
+        return "…" + window[window.index(after: space)...]
+    }
+
+    /// The start of `text`, cut to `limit` letters at a word's end and marked where it runs on.
+    static func after(_ text: String, limit: Int = afterLimit) -> String {
+        let closed = flatten(text)
+        guard limit > 0, closed.count > limit else { return closed }
+        let window = String(closed.prefix(limit))
+        guard let space = window.lastIndex(where: \.isWhitespace) else { return window + "…" }
+        return String(window[..<space]) + "…"
+    }
+
+    /// The results to show, in the order they came: at most `perBook` for one book and `total` in all.
+    static func keeping(_ hits: [Hit], perBook: Int = perBook, total: Int = total) -> [Hit] {
+        var counts: [UUID: Int] = [:]
+        var out: [Hit] = []
+        for hit in hits {
+            guard out.count < max(total, 0) else { break }
+            let taken = counts[hit.bookID, default: 0]
+            guard taken < max(perBook, 0) else { continue }
+            counts[hit.bookID] = taken + 1
+            out.append(hit)
+        }
+        return out
+    }
+
+    /// `text` on one line: a snippet of a paragraph is read as a sentence, not as a page of line breaks.
+    private static func flatten(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}

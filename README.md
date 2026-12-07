@@ -5,7 +5,7 @@ Everything runs on the device — books, covers, positions and the library live 
 
 ## The iOS app
 
-A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolkit. It lives in `ios/`.
+A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolkit. The Xcode project is at the top of this repository.
 
 - **Reading:** EPUB, PDF and CBZ comics, plus FB2/FBZ, RTF, plain text, Markdown and HTML (converted to EPUB on import — an FB2 keeps its chapters, notes, blurb and cover).
   Five page themes (Paper, Sepia, Gray, Night, Black — the chrome follows the page), fonts, sizes, spacing and margins;
@@ -72,14 +72,14 @@ Every green build on `main` publishes the nightly source (the **Publish iOS buil
 
 ### Build
 
-`ios/Pageturner.xcodeproj` is in the repo — open it, or build it with `xcodebuild -scheme Pageturner`.
-It uses Xcode 16's synchronized folders, so a Swift file added under `ios/Pageturner/` joins the target
-with no project file change. `ios/project.yml` is the XcodeGen spec the same project is generated from
-(CI regenerates it before every build; `brew install xcodegen && cd ios && xcodegen` if you would rather
+`Pageturner.xcodeproj` is in the repo — open it, or build it with `xcodebuild -scheme Pageturner`.
+It uses Xcode 16's synchronized folders, so a Swift file added under `Pageturner/` joins the target
+with no project file change. `project.yml` is the XcodeGen spec the same project is generated from
+(CI regenerates it before every build; `brew install xcodegen && xcodegen` if you would rather
 rebuild it from there):
 
 ```bash
-cd ios && xcodegen   # optional: regenerates Pageturner.xcodeproj from project.yml
+xcodegen   # optional: regenerates Pageturner.xcodeproj from project.yml
 ```
 
 On a Mac without signing set up, the CI workflow (`.github/workflows/ios.yml`) is the reference build.
@@ -118,11 +118,11 @@ npm run version      # rewrite the version into every file that carries it
 ```
 
 CI runs `npm run lint`, `npm run version:check` and `npm test`, plus the Linux Swift checks
-(`ios/Checks/bookmaster/run.sh data`). `npm run verify` runs the JavaScript gates in one command; the Swift checks
+(`Checks/bookmaster/run.sh data`). `npm run verify` runs the JavaScript gates in one command; the Swift checks
 need a Swift 6 toolchain and are not part of it. Pushes to `main` deploy the Pages project once CI is green.
 
 Dependabot proposes security updates only. Readium upgrades stay manual: the 3.x API has changed between
-releases, and every call is checked against the toolkit source (see `ios/AGENTS.md`).
+releases, and every call is checked against the toolkit source (see `Pageturner/AGENTS.md`).
 
 ### Releasing
 
@@ -131,8 +131,8 @@ releases, and every call is checked against the toolkit source (see `ios/AGENTS.
 
 | Written to | What it sets |
 | --- | --- |
-| `ios/project.yml` | `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` |
-| `ios/Pageturner.xcodeproj/project.pbxproj` | the same pair, for the project Run and Xcode open |
+| `project.yml` | `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` |
+| `Pageturner.xcodeproj/project.pbxproj` | the same pair, for the project Run and Xcode open |
 | `package-lock.json` | the root package's own version (nothing else in the lockfile) |
 
 ```bash
