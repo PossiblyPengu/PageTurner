@@ -127,6 +127,9 @@ struct Book: Identifiable, Codable, Hashable {
     /// EPUB's print pages. Pushed to BookMaster as `total_pages` so the
     /// percent can be said in pages there.
     var pages: Int?
+    /// Where its chapters begin, learned when it was opened (`ChapterCache`): kept, so a second open reads them back
+    /// instead of locating every contents entry again. The first file's size and date decide whether it still fits.
+    var chapterCache: ChapterCache?
     /// Names of the shelves this book is on.
     var collections: [String] = []
     /// When the "pick up where BookMaster has you" offer was last declined for this book.

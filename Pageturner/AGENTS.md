@@ -62,7 +62,7 @@ design rules.
   sent, and a launch without the flag is unlinked again.
 - `Checks/bookmaster/` compiles the app's **real** pure-logic sources (BookMaster client and
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
-  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock, the page-curl geometry and the standing book's) on Linux or macOS with a Swift 6 toolchain and runs them: against a
+  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock, the page-curl geometry, the standing book's, the chapter cache's stamp and the update rule's) on Linux or macOS with a Swift 6 toolchain and runs them: against a
   live local BookMaster (`run.sh`, needs a BookMaster checkout, `wrangler`, `python3`) or alone
   (`run.sh data`, ~1,400 checks, no servers). Anything that can be written without UIKit/Readium should
   be, so it can be checked there; `assemble.sh` lists the files it copies. `run.sh` stops if the target fails to
@@ -325,6 +325,9 @@ design rules.
   chapter begins and a page either side. A tap that lands on a dot goes to that chapter (only while the dots are far enough
   apart to mean something — 24 at most), an arrow held moves a chapter at a time (`stepChapter`, back to the section's own
   start first), and VoiceOver gets the same as Next/Previous chapter actions while its adjustable action stays a page.
+  Where those dots come from: `learnChapterTicks` locates each top-level contents entry once and keeps the ticks and their
+  marks on the `Book` (`ChapterCache`) with its first file's size and date — a book opened again reads them back instead,
+  and one whose file has changed (restored, imported again) locates again. A cache with no ticks is never written.
   The reader saves only what it changed (`LibraryStore.saveReading(_:since:)`, a three-way merge against `ReaderModel.stored`,
   lists merged by id) and takes in changes made elsewhere (`libraryChanged`, from `library.$books` after the write lands): a
   reader lives for hours, and writing its whole copy back undid Mark as Finished, Start Over and deleted words. A place moved

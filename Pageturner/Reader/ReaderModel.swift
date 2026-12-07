@@ -79,7 +79,7 @@ final class ReaderModel: ObservableObject {
     @Published private(set) var chapterTicks: [Double] = []
     /// The top-level contents entries and where each begins (0…1) — what the scrubber's caption
     /// names while it is dragged. Empty when the outline was too big to locate every entry.
-    @Published private(set) var chapterMarks: [(at: Double, title: String)] = []
+    @Published private(set) var chapterMarks: [ChapterMark] = []
     /// The contents entry the reader is in, to mark it and scroll to it in the Contents sheet.
     @Published private(set) var currentChapterID: String?
     @Published private(set) var searchInFlight = false
@@ -790,19 +790,29 @@ final class ReaderModel: ObservableObject {
     private func learnChapterTicks(publication: Publication) {
         let links = toc
         guard !links.isEmpty else { chapterTicks = []; chapterMarks = []; return }
+        // the same book, opened again: the ticks are kept with it, so every contents entry need not be located again
+        let stamp = fileStamp
+        if let cache = book.chapterCache, let stamp, cache.covers(size: stamp.size, modified: stamp.modified) {
+            chapterTicks = cache.ticks
+            chapterMarks = cache.marks
+            // where the story ends, when acknowledgements and the like close the book
+            storyEnd = BookEnding.storyEnd(cache.marks.map { (title: $0.title, start: $0.at) })
+            return
+        }
         // a book with no real outline ticks every file in it — hundreds would smear the bar (and
         // each one is a locate); sample evenly so the spread stays at a mark's worth of meaning
         let strideBy = max(links.count / 48, 1)
         Task { [weak self] in
             var ticks: [Double] = []
-            var marks: [(at: Double, title: String)] = []
+            var marks: [ChapterMark] = []
             for (i, link) in links.enumerated() where i % strideBy == 0 {
                 guard let at = await publication.locate(link),
                       let progress = at.locations.totalProgression,
                       progress.isFinite else { continue }
                 let clamped = min(max(progress, 0), 1)
                 if !ticks.contains(clamped) { ticks.append(clamped) }
-                marks.append((clamped, (link.title ?? "").isEmpty ? "Section \(i + 1)" : link.title!))
+                let title = (link.title ?? "").isEmpty ? "Section \(i + 1)" : link.title!
+                marks.append(ChapterMark(at: clamped, title: title))
             }
             guard let self, !Task.isCancelled else { return }
             self.chapterTicks = ticks.filter { $0 > 0.001 && $0 < 0.999 }
@@ -812,7 +822,29 @@ final class ReaderModel: ObservableObject {
             self.chapterMarks = strideBy == 1 ? marks.sorted { $0.at < $1.at } : []
             // where the story ends, when acknowledgements and the like close the book
             self.storyEnd = strideBy == 1 ? BookEnding.storyEnd(marks.map { (title: $0.title, start: $0.at) }) : nil
+            self.keepChapterTicks()
         }
+    }
+
+    /// The book's first file's size and when it was last written — what a chapter cache is filed under. Nil for a book
+    /// whose file is not here (a Google Drive book read from the stream), which locates every contents entry each open.
+    private var fileStamp: (size: Int, modified: Date)? {
+        guard let url = library.fileURLs(for: book).first,
+              let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize,
+              let modified = values.contentModificationDate
+        else { return nil }
+        return (size, modified)
+    }
+
+    /// The ticks just located, kept with the book — unless there are none to read back, or the file's stamp has gone.
+    private func keepChapterTicks() {
+        guard let stamp = fileStamp, !chapterTicks.isEmpty else { return }
+        let cache = ChapterCache(size: stamp.size, modified: stamp.modified,
+                                 ticks: chapterTicks, marks: chapterMarks)
+        guard cache != book.chapterCache else { return }
+        library.mutate(book.id) { $0.chapterCache = cache }
+        book.chapterCache = cache
     }
 
     // MARK: The end
