@@ -211,6 +211,8 @@ struct BookGrid: View {
     var selection: Binding<Set<UUID>>?
     /// True for one book per row instead of a wall of covers.
     var listStyle = false
+    /// True on the library's wall, where a cover can be lifted off and dropped on a shelf chip to file it.
+    var dragsToShelves = false
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -275,6 +277,8 @@ struct BookGrid: View {
         .accessibilityHint(selection == nil ? (library.inCloud.contains(book.id) ? "Opens the book’s page, where it can be downloaded" : "Opens the book")
             : (selection?.wrappedValue.contains(book.id) == true ? "Double tap to deselect" : "Double tap to select"))
         .contextMenu { bookMenu(book) }
+        // lifted off the wall and dropped on a shelf chip: the book's id is what travels (LibraryView files it)
+        .modifier(BookDrag(book: book, enabled: dragsToShelves && selection == nil))
         // its dialogs over this cover, not the middle of the screen
         .modifier(BookCellDialogs(book: book, restarting: $restarting, wantToRead: $wantToRead, removing: $removing))
     }
@@ -481,5 +485,34 @@ struct BookGrid: View {
         if library.hasNoFile(book) { parts.append(book.fileRemoved ? "file removed" : "file missing") }
         if library.inCloud.contains(book.id) { parts.append("in Google Drive, not downloaded") }
         return parts.joined(separator: ", ")
+    }
+}
+
+
+/// A cover lifted off the wall: the book's id travels, and its jacket comes up under the finger rather than a blank card
+/// with a number on it. Only the library's wall offers it (`BookGrid.dragsToShelves`); a book ticked in select mode or a
+/// list of search results is not something to pick up.
+private struct BookDrag: ViewModifier {
+    let book: Book
+    let enabled: Bool
+    @EnvironmentObject private var library: LibraryStore
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.draggable(book.id.uuidString) {
+                Group {
+                    if let cover = library.coverThumbnail(for: book, maxPixels: 480) {
+                        Image(uiImage: cover).resizable().scaledToFill()
+                    } else {
+                        JacketView(title: book.title, author: book.author)
+                    }
+                }
+                .frame(width: 132, height: 198)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: .black.opacity(0.22), radius: 12, y: 8)
+            }
+        } else {
+            content
+        }
     }
 }

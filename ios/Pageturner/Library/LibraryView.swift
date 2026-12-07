@@ -43,6 +43,10 @@ struct LibraryView: View {
     @State private var backupSnoozed = false
     /// The shelf strip's gem slides from chip to chip in this.
     @Namespace private var shelfGem
+    /// The shelf chip a cover is being dragged over: it lifts and takes a ring while the finger is above it.
+    @State private var hovering: String?
+    /// Drops filed on a shelf, so each one is felt with a quiet tick.
+    @State private var filed = 0
 
     /// Comics and Markdown have no system type everywhere — match them by extension.
     private static let extraTypes = ["cbz", "md", "markdown", "fb2", "fbz"].compactMap { UTType(filenameExtension: $0) }
@@ -340,12 +344,13 @@ struct LibraryView: View {
                 ForEach(seriesSections(books), id: \.title) { section in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(section.title).font(.ptDisplay(.title3)).padding(.horizontal, 18)
-                        BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView)
+                        BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView,
+                                 dragsToShelves: true)
                     }
                 }
             } else {
                 // the wall keeps a margin from the edges of the screen — a cover cut by the bezel is no cover
-                BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView)
+                BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView, dragsToShelves: true)
                     .padding(.horizontal, 18)
             }
         } else if !searching {
@@ -501,7 +506,7 @@ struct LibraryView: View {
                 .tint(.ptAccent)
                 .accessibilityHint(SeriesShelf.place(of: next) ?? "")
             }
-            BookGrid(books: series.books, selection: selecting ? $selected : nil, listStyle: listView)
+            BookGrid(books: series.books, selection: selecting ? $selected : nil, listStyle: listView, dragsToShelves: true)
         }
     }
 
@@ -546,6 +551,21 @@ struct LibraryView: View {
                         .ptChip(active, in: shelfGem)
                     }
                     .buttonStyle(.plain)
+                    // a cover dragged off the wall and let go here is filed on this shelf
+                    .dropDestination(for: String.self) { items, _ in
+                        file(items, on: key)
+                    } isTargeted: { over in
+                        // only a shelf of the reader's own takes one: Reading, Audiobooks and the rest are views
+                        guard library.shelves.contains(key) else { return }
+                        hovering = over ? key : (hovering == key ? nil : hovering)
+                    }
+                    .overlay {
+                        if hovering == key {
+                            Capsule().strokeBorder(Color.ptAccent, lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .scaleEffect(hovering == key ? 1.05 : 1)
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
@@ -557,8 +577,26 @@ struct LibraryView: View {
             .ptAnimation(.spring(duration: 0.45, bounce: 0.25), value: activeShelfKey)
             .ptAnimation(.spring(duration: 0.45, bounce: 0.25), value: authorFilter)
             .sensoryFeedback(.selection, trigger: activeShelfKey)
+            // a cover filed: the drop is felt, not only seen in the chip's count
+            .sensoryFeedback(.success, trigger: filed)
         }
         .padding(.vertical, -6)
+    }
+
+    /// Covers dropped on a shelf chip: the books go onto that shelf. One already there is left as it is, so a drop
+    /// never takes a book off a shelf — that is the Shelves sheet's own to do.
+    private func file(_ items: [String], on key: String) -> Bool {
+        hovering = nil
+        guard library.shelves.contains(key) else { return false }
+        let ids = items.compactMap(UUID.init(uuidString:)).filter { id in library.books.contains { $0.id == id } }
+        guard !ids.isEmpty else { return false }
+        library.setShelf(key, on: ids, member: true)
+        filed += 1
+        let name = ids.count == 1
+            ? "“\(library.books.first { $0.id == ids[0] }?.title ?? "The book")”"
+            : "\(ids.count) books"
+        AccessibilityNotification.Announcement("Added \(name) to \(key)").post()
+        return true
     }
 
     /// "Added “Dune”", "Added 3 books".
@@ -619,13 +657,8 @@ struct LibraryView: View {
         ContentUnavailableView {
             Label("No Books Yet", systemImage: "books.vertical")
         } description: {
-            VStack(spacing: 10) {
-                Text("Pageturner reads and plays books you already have.")
-                Label("Tap + to pick EPUB, PDF, comic, text or audiobook files from Files", systemImage: "plus.circle")
-                Label("Or AirDrop, or choose Share → Pageturner from another app", systemImage: "square.and.arrow.down")
-                Label("Link BookMaster in Settings to keep your reading in sync", systemImage: "link")
-            }
-            .font(.footnote)
+            Text("Tap + to add books.")
+                .font(.footnote)
         } actions: {
             if library.importing {
                 ProgressView("Adding books…")
