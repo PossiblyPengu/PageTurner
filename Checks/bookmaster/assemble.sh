@@ -103,9 +103,13 @@ s = s.replace("import Foundation\nimport Observation", "import Foundation\n#if c
 s = s.replace('static let bridge = URL(string: "https://pageturner.pages.dev/api/bookmaster")!',
               'static let bridge = URL(string: ProcessInfo.processInfo.environment["BM_BRIDGE"] ?? "https://pageturner.pages.dev/api/bookmaster")!', 1)
 open(f"{out}/BookMasterClient.swift", "w").write(s)
-# the real Book / Bookmark / Highlight types, without the app-only imports
+# the real Book / Bookmark / Highlight types, without the app-only imports: everything above the library's own marker
 t = open(f"{src}/Library/LibraryStore.swift").read()
-body = "\n".join(l for l in t[:t.index("/// The library: book files")].split("\n") if not l.startswith("import "))
+marker = "// MARK: - The library"
+if marker not in t:
+    raise SystemExit(f"assemble.sh: {src}/Library/LibraryStore.swift has no '{marker}' line — the checks read the "
+                     "model from above it, so restore the marker or move the model to a file of its own")
+body = "\n".join(l for l in t[:t.index(marker)].split("\n") if not l.startswith("import "))
 open(f"{out}/BookModel.swift", "w").write("import Foundation\n" + body)
 # the match type and the dedupe fold — everything before the UIKit-bearing enum
 m = open(f"{src}/Library/MetadataLookup.swift").read()

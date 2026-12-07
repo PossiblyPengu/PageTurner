@@ -35,6 +35,14 @@ design rules.
 - Push, then read the run's result before pushing again — the workflow cancels an in-progress run
   on the same branch, so back-to-back pushes never report. Compiler errors are in the job log
   (`grep "error: "`); the job summary also lists diagnostics.
+- Two gates in `ios-build.yml` keep that true: **No warnings in the app's own code** fails the build on any
+  `warning:` whose path is under `Pageturner/` (not `build/SourcePackages`, so a Readium or SDK deprecation
+  cannot break a build the app can't fix), and **Committed Xcode project matches project.yml** *fails* when the
+  project differs from what xcodegen makes — with the pinned `XCODEGEN_PIN` version in that step; another
+  xcodegen only warns, since a tool bump can rewrite the project by itself. Raise the pin when a newer tool is wanted.
+- `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
+  `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
+  `phonindex`, `intonations` and `phondata-manifest` whatever the language). Run it again when a voice is added.
 - AltStore/SideStore feeds: `Tools/make-altstore-source.py` writes `altstore.json` (versions history,
   news, `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys — AltStore refuses a mismatch).
   `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`);
@@ -428,7 +436,8 @@ design rules.
   Settings → Chat & web apps turns it off. Gestures and accessibility go on the small face *before* `.position`, or they stand over the whole screen.
 - Settings (`Settings/SettingsView.swift`) is a short list of topics, each its own page (`SettingsDestination`), not one long form: the
   BookMaster suite (BookMaster account & what is sent, Notifications — banners, the list, notifying when closed, staying connected — and Chat &
-  web apps; unlinked, only the BookMaster row shows), Reading & listening (Reading, Read Aloud, Audiobooks, Appearance), Your library
+  web apps; unlinked, only the BookMaster row shows), Reading & listening (Reading — pages, type and the app's own light or
+  dark — Read Aloud, Audiobooks), Your library
   (Library & import, Backup) and Support (Diagnostics, version). A new setting goes on the page for its topic; a new topic is a case in
   the enum, a row in the list and a view in `SettingsPages.swift` (or beside the feature). The simulator run screenshots the pages
   (`-PTDebugSettingsPush <page>`).

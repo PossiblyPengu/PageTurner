@@ -5,7 +5,7 @@ enum SettingsDestination: String, Hashable {
     // the suite
     case bookmaster, notifications, chat
     // reading and listening
-    case reading, appearance, playback, readaloud
+    case reading, playback, readaloud
     // the library
     case library, drive, backup
     // about
@@ -71,8 +71,7 @@ struct SettingsView: View {
     private var searchableRows: [(page: SettingsDestination, title: String, symbol: String, tint: Color)] {
         var rows: [(SettingsDestination, String, String, Color)] = [
             (.bookmaster, "BookMaster", "link", .ptAccent),
-            (.reading, "Pages & type", "book.fill", .ptDenim),
-            (.appearance, "Appearance", "circle.lefthalf.filled", .ptBrick),
+            (.reading, "Reading", "book.fill", .ptDenim),
             (.playback, "Audiobooks", "headphones", .ptAccent),
             (.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum),
             (.library, "Library & import", "books.vertical.fill", .ptSage),
@@ -106,8 +105,7 @@ struct SettingsView: View {
             } else {
             suite
             Section("Reading") {
-                row(.reading, "Pages & type", "book.fill", .ptDenim)
-                row(.appearance, "Appearance", "circle.lefthalf.filled", .ptBrick)
+                row(.reading, "Reading", "book.fill", .ptDenim)
             }
             Section("Listening") {
                 row(.playback, "Audiobooks", "headphones", .ptAccent)
@@ -203,10 +201,9 @@ struct SettingsView: View {
         case .bookmaster: BookMasterAccountPage()
         case .notifications: NotificationsSettingsPage()
         case .chat: ChatAppsSettingsPage()
-        case .reading: SettingsPageForm("Reading") { ReadingSection(); StoryServerSection() }
+        case .reading: SettingsPageForm("Reading") { ReadingSection(); AppearanceSection(); StoryServerSection() }
         case .readaloud: SettingsPageForm("Read Aloud") { ReadAloudSection() }
         case .playback: SettingsPageForm("Audiobooks") { PlaybackSection() }
-        case .appearance: SettingsPageForm("Appearance") { AppearanceSection() }
         case .library: LibrarySettingsPage()
         case .backup: BackupSettingsPage()
         case .drive: GoogleDriveSettingsPage()

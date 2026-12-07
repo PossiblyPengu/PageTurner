@@ -29,23 +29,33 @@ jobs:
         uses: ./.github/actions/ios-env
 
       # ios-env runs `xcodegen`, so the project here is regenerated from project.yml. A difference from the
-      # committed project means a setting was added to one and not the other (see AGENTS.md). This warns
-      # rather than fails for now: `brew install xcodegen` is unpinned, so a tool bump alone can rewrite the
-      # project. Once a run with the pinned tool shows no diff, this should become `exit 1`.
+      # committed project means a setting was added to one and not the other (see AGENTS.md). With the tool
+      # pinned below a difference FAILS — the committed project is the one Run and Xcode open, so it must be
+      # what the spec makes. With another xcodegen version it only warns: a tool bump can rewrite the project
+      # on its own, and that is not the app's mistake. Raise XCODEGEN_PIN when a newer tool is wanted.
       - name: Committed Xcode project matches project.yml
+        env:
+          XCODEGEN_PIN: "2.43.0"
         run: |
+          version=$(xcodegen --version 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
           if git diff --quiet -- Pageturner.xcodeproj && [ -z "$(git status --porcelain -- Pageturner.xcodeproj)" ]; then
-            echo "Xcode project matches project.yml" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::Pageturner.xcodeproj differs from project.yml after xcodegen — run 'xcodegen' and commit the project"
-            {
-              echo "### Xcode project drift"
-              echo '```'
-              git diff --stat -- Pageturner.xcodeproj
-              git status --porcelain -- Pageturner.xcodeproj
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Xcode project matches project.yml (xcodegen ${version:-unknown})" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          {
+            echo "### Xcode project drift"
+            echo
+            echo "xcodegen ${version:-unknown}, pinned $XCODEGEN_PIN"
+            echo '```'
+            git diff --stat -- Pageturner.xcodeproj
+            git status --porcelain -- Pageturner.xcodeproj
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$version" = "$XCODEGEN_PIN" ]; then
+            echo "::error::Pageturner.xcodeproj differs from project.yml — run 'xcodegen' and commit the project"
+            exit 1
+          fi
+          echo "::warning::Pageturner.xcodeproj differs from project.yml under xcodegen ${version:-unknown} (pinned $XCODEGEN_PIN) — regenerate and commit it if the change is wanted"
 
 
       # Liquid Glass lives in the iOS 26 SDK; dump the real signatures so the
@@ -129,12 +139,35 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           grep -E "error: " xcodebuild.log | sort -u | head -40 || true
 
+      # A warning in the app's own code is a bug waiting: the sweep that took 27 of them to none should not be
+      # undone one deprecation at a time. Only the app's sources count — a Readium or SDK deprecation comes from
+      # `build/SourcePackages`, which the app cannot fix, and the repo's own folder is `PageTurner`, not
+      # `Pageturner`, so the path pattern below names the app and nothing else.
+      - name: No warnings in the app's own code
+        if: always()
+        run: |
+          grep -E '^/.*/Pageturner/[^:]+:[0-9]+:[0-9]+: warning:' xcodebuild.log | sort -u > app-warnings.txt || true
+          if [ -s app-warnings.txt ]; then
+            {
+              echo '### Warnings in the app'
+              echo
+              echo '```'
+              cat app-warnings.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do echo "::error::$line"; done < app-warnings.txt
+            exit 1
+          fi
+          echo "No warnings in the app's sources." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log
-          path: xcodebuild.log
+          path: |
+            xcodebuild.log
+            app-warnings.txt
           if-no-files-found: warn
 
       # What the build actually produced, checked rather than assumed: a key missing from the

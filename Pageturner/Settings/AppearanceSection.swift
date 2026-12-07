@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Appearance: the app's own light or dark. The reader keeps its
+/// The app's own light or dark, on Settings → Reading with the page's type: the reader keeps its
 /// page themes either way — this is the shell around the books.
 struct AppearanceSection: View {
     @AppStorage("app-appearance") private var appearance = "system"

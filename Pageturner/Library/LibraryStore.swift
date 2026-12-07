@@ -406,6 +406,8 @@ extension Book {
     }
 }
 
+// MARK: - The library
+
 /// The library: book files in Documents/Books (visible in the Files app),
 /// covers and the catalogue in Application Support.
 @MainActor

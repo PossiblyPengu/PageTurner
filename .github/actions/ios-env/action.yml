@@ -18,7 +18,11 @@ runs:
         restore-keys: spm-
 
     - name: Install XcodeGen
-      run: brew install xcodegen
+      run: |
+        brew install xcodegen
+        # `brew install` gives whatever is current, so the version is reported and compared with the pin the build
+        # workflow carries: with the pinned tool the committed project must match, with another one it only warns
+        echo "xcodegen $(xcodegen --version 2>&1 | head -1)" | tee -a "$GITHUB_STEP_SUMMARY"
       shell: bash
 
     - name: Generate Xcode project
