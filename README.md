@@ -9,12 +9,14 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
 
 - **Reading:** EPUB, PDF and CBZ comics, plus FB2/FBZ, RTF, plain text, Markdown and HTML (converted to EPUB on import — an FB2 keeps its chapters, notes, blurb and cover).
   Five page themes (Paper, Sepia, Gray, Night, Black — the chrome follows the page), fonts, sizes, spacing and margins;
-  in-book search; a draggable position scrubber; footnotes and endnotes open in a sheet instead of throwing you to the end of the chapter,
+  in-book search; a draggable position scrubber whose chapter dots can be tapped (and an arrow held moves a chapter at a time);
+  footnotes and endnotes open in a sheet instead of throwing you to the end of the chapter,
   and any jump — contents, search hit, link, scrubber — leaves a **Back** chip; a **Page turn** choice — page curl, slide, book flip or fade (a swipe follows your finger; Reduce Motion gets a fade); bookmarks; highlights in five colours with notes (tap one to edit it),
   exported as Markdown; select text → Look Up / Translate / Share like any iOS reader;
   a PDF can be given a **text version** (Book Info → Make a Text Version): its words laid out again to flow like a book's — running heads and page numbers dropped, lines joined into paragraphs, larger lines made chapters — with your fonts, themes and read-aloud
 - **Listening:** multi-file audiobooks (M4B/M4A/MP3/FLAC/OGG/OPUS/WAV) with chapters (an m4b's embedded markers, or a file each), a chapter list,
-  previous/next chapter, time left in the chapter, speed, sleep timer and lock-screen controls. Read-aloud and an audiobook never talk over each other
+  previous/next chapter, time left in the chapter, speed (one for every book, if you would rather), a sleep timer that
+  remembers its last length and shows the time left on the mini player, and lock-screen controls. Read-aloud and an audiobook never talk over each other
 - **Read aloud keeps going when you leave the book:** go to the library or another tab and the voice carries on, with a now-playing strip above the tab bar (the audiobook's place) — previous/play/next sentence, tap to open the book at the sentence being said, hold for the sleep timer or Stop. Your place and BookMaster progress follow the voice.
 - **Read aloud, in your choice of voice:** Settings → Read Aloud (and the voice button on the read-aloud bar) — every voice installed on the iPhone by language with a sample button
   on each (Automatic picks the best Enhanced/Premium voice for the book's language; add them in Settings → Accessibility → Spoken Content), or **neural voices** —
@@ -24,7 +26,7 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
   how far the audio has played, and the next sentence is made while the current one is said so they follow without a gap. Voices are labelled Siri / Enhanced / Premium (iOS decides which of Siri's
   voices apps may use; whatever it offers is listed), and the neural ones cover the rest
 - **Reading tab:** the book you are in — cover, how far along, time left at your pace — one tap back to where you stopped, and the others you have begun.
-- **Library:** All / Books / Audiobooks, a status filter, **shelves** (named collections), an **Up next** shelf from BookMaster, search, sort, a **select mode** for
+- **Library:** All / Books / Audiobooks, a status filter, **shelves** (named collections, and a cover dragged onto one is filed there), an **Up next** shelf from BookMaster, search, sort, a **select mode** for
   bulk shelves / find details / remove, covers (designed jackets when there's no art), book details with description, year and ISBN, metadata lookup
   (Open Library, Google Books and Apple Books — a hit already on the BookMaster shelf is pinned, never duplicated), mark as finished / start over; import from Files, a **zip of books**, or "Open in Pageturner";
   **Watch a Folder…** in Settings auto-imports whatever lands in a Files folder; **Google Drive** (Settings → Google Drive: one tap to sign in) browses My Drive and Shared with me and adds files or whole folders to the library *without downloading them* — each book shows a cloud badge and downloads on its own, in the background and resumably, when you tap Download — watches a Drive folder the same way, and backs the library up to a Drive folder of its own
@@ -62,9 +64,9 @@ Add a source once in AltStore or SideStore (Sources → +) and new builds show u
 
 (Those redirect to the rolling-release feeds, so `releases/download/ios-stable/altstore.json` and `releases/download/ios-latest/altstore.json` work too.) The feed lists recent versions with notes and the permissions the IPA actually declares; a news entry per stable release is what makes the apps badge the update.
 
-Pageturner checks those same feeds itself: **Settings → Updates** says whether a newer build is published, which channel it is from, and what changed — with the source link to copy. It can't install the update (a sideloaded app can't replace itself): AltStore or SideStore does, from the source added once.
+Pageturner checks those same feeds itself: **Settings → Updates** says whether a newer build is published, which channel it is from, and what changed — with the source link to copy. It follows the channel you pick (stable or nightly) and says, quietly, when a newer build is on the other one; a build you skip is not offered again. It can't install the update (a sideloaded app can't replace itself): AltStore or SideStore does, from the source added once.
 
-Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive, and **Restore a Backup…** puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again. (An update over the app keeps your library; a lapsed signature deletes it.)
+Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again. (An update over the app keeps your library; a lapsed signature deletes it.)
 
 Every green build on `main` publishes the nightly source (the **Publish iOS build** workflow does the same by hand for any run you pick); every `v*` tag refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
 

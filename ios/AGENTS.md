@@ -41,7 +41,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   `pageturner.pages.dev/altstore[-nightly].json`; screens are pinned from a simulator run (`ios/screens-baseline/README.md`).
   `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
   `buildVersion` with `CFBundleVersion` (every build number rises, which is what AltStore/SideStore compare) and tells
-  the reader a newer build is published — it never installs one, because a sideloaded app can't replace itself.
+  the reader a newer build is published — it never installs one, because a sideloaded app can't replace itself. The
+  reader follows one channel (`updater-channel`: stable unless chosen): a build on it is what the row reports, and one on
+  the other only says that a newer build is published over there (`Updater.elsewhere`, with the way to switch). A build
+  the reader skipped (`updater-skip-build`, one number, not a watermark) is not offered again; the ones after it are.
 - `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`ios/scripts/simulator-shots.sh`) and photographed; the
   `simulator-screens` artifact holds PNGs, the app's log and any crash report. The launch arguments
@@ -155,7 +158,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   New motion is added there, not as a `withAnimation` or `#available` at a call site.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,
   BookMaster), each a wall of covers. The library's shelves are **one** strip across the top of the wall
-  (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. Ticking books puts those actions in the select bar for the whole selection — Shelves,
+  (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. A cover
+  lifted off the wall and dropped on a chip is filed on that shelf (`BookGrid.dragsToShelves`; `BookDrag` carries the
+  book's id, `LibraryView.file(_:on:)` puts it on) — only a shelf of the reader's own takes one, and a book already there is
+  left as it is, so a drop never takes a book off a shelf. Ticking books puts those actions in the select bar for the whole selection — Shelves,
   Status ▸ (Want to Read and Reading with BookMaster linked, Finished here; the rules are `BulkStatus`, Linux-checked),
   Find Details, Download for the books still in Google Drive, and Remove… (one dialog). Every entry is 84 pt wide; the bar is
   centred while they fit and scrolls sideways when they do not, with the row faded into the glass at its trailing edge and a
@@ -185,7 +191,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   arithmetic, Linux-checked): whatever can move it — a seek, the rate, a resume — re-arms it, and
   chapter-end fires exactly on the boundary (a paused player keeps the bell set for `play()` to
   re-aim). A player paused ten minutes gives the audio session back, but only when
-  `AudioFocus.soleOwner` says the session is really its own.
+  `AudioFocus.soleOwner` says the session is really its own. The length of sleep timer chosen last is kept
+  (`audio-sleep-min`), offered first in the menu and ticked in the list, and the mini player says the time left while it
+  runs — Off leaves the memory alone. A speed can be set for every book (`audio-rate-every-book`): each book then opens at
+  the speed last set, and a change is not written onto the book it was made in (`AudioPlayer.rate`'s didSet skips it).
 - Read-aloud outlives the reader (`Reader/ReadAloudHost.swift`, `Audio/NarrationMiniPlayer.swift`, `Audio/NowPlayingBar.swift`): leaving the
   reader (a tab switch, the Back button) used to stop the voice. Now `ReaderView.onDisappear` hands the `ReaderModel` to `ReadAloudHost`
   while narration is under way (`leave`), so the navigator, the publication and the voice stay alive, and the now-playing strip — the same
@@ -311,6 +320,10 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   stays flat until a small photograph of the navigator (`fingerprint`) differs from the cover's (`waitForNewPage`) — lifted earlier it
   peeled off a copy of itself — a flick that ends first waits for that (`armTask`), and a cancel keeps the cover until the original page is
   painted again. `-PTDebugTurn curl [-PTDebugTurnBack YES]` poses a tap-turn; the log's `PTCurlReveal` lines say how long the paint took.
+  Where the reader is, the footer's one track (`Reader/ReaderScrubber.swift`): a thumb a finger can hold, a dot where each
+  chapter begins and a page either side. A tap that lands on a dot goes to that chapter (only while the dots are far enough
+  apart to mean something — 24 at most), an arrow held moves a chapter at a time (`stepChapter`, back to the section's own
+  start first), and VoiceOver gets the same as Next/Previous chapter actions while its adjustable action stays a page.
   The reader saves only what it changed (`LibraryStore.saveReading(_:since:)`, a three-way merge against `ReaderModel.stored`,
   lists merged by id) and takes in changes made elsewhere (`libraryChanged`, from `library.$books` after the write lands): a
   reader lives for hours, and writing its whole copy back undid Mark as Finished, Start Over and deleted words. A place moved
@@ -605,6 +618,11 @@ Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the 
   export, named by day into a Files folder kept as a bookmark, oldest copies pruned. Made on opening the app when due, and by a
   `BGProcessingTask` (needs `processing` + the identifier in Info.plist; handler registered in `PageturnerApp.init`) — iOS picks
   the time, so the foreground run is the reliable one. It checks free space first: a backup is every book file.
+- Backup by hand (`Library/BackupStore.swift`, the format in `docs/backup-format.md`): `exportBackup` answers with an
+  `Export` — the archive for the share sheet, how many books went in, whether their files came too and how big it is — and the
+  page says it in one line under the button. `RestoreBackup…`, in Settings → Backup and Settings → Updates, reads the archive
+  first (`contents(of:)`: books, `filesIncluded`, the settings, when it was made) and shows `RestorePreviewSheet`; its own
+  Restore is what puts it back, so picking a file is never half a restore already.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with Pageturner's own **iOS-type client ID, built in**

@@ -38,13 +38,39 @@ final class Updater: ObservableObject {
         ("nightly", "https://pageturner.pages.dev/altstore-nightly.json"),
     ]
 
+    /// The channel the reader hears about first, and the last build they would rather not hear about again.
+    static let channelKey = "updater-channel"
+    static let skippedKey = "updater-skip-build"
+
+    /// The channel the reader follows: a build on it is what the Updates row reports, and one on the other only says
+    /// that a newer build is there. Changing it reads the feeds again.
+    @Published var channel: String {
+        didSet {
+            UserDefaults.standard.set(channel, forKey: Self.channelKey)
+            if oldValue != channel { Task { await check() } }
+        }
+    }
+
+    /// A build the reader skipped: it stops being offered, and the ones after it do not.
+    @Published private(set) var skipped: Int
+
+    /// A newer build published on the channel the reader does not follow.
+    @Published private(set) var elsewhere: AppUpdate?
+
     @Published private(set) var checking = false
     /// When the feeds were last read — nil until they have been.
     @Published private(set) var checked: Date?
-    /// The newest build that is newer than this one, from whichever channel has it.
+    /// The newest build that is newer than this one, on the channel the reader follows.
     @Published private(set) var newest: AppUpdate?
     /// Why the check could not read a feed — a feed that answered leaves this nil.
     @Published private(set) var problem: String?
+
+    /// The channel and the build skipped are the reader's own, kept between launches.
+    init() {
+        let saved = UserDefaults.standard.string(forKey: Self.channelKey) ?? "stable"
+        channel = Self.feeds.contains { $0.channel == saved } ? saved : "stable"
+        skipped = UserDefaults.standard.integer(forKey: Self.skippedKey)
+    }
 
     /// The version and build of the app that is running.
     var installed: (version: String, build: Int) {
@@ -76,9 +102,21 @@ final class Updater: ObservableObject {
                 if failure == nil { failure = error.localizedDescription }
             }
         }
-        newest = found.max { $0.build < $1.build }
+        // a build the reader skipped is not offered again; the channel they follow is what the row reports, and a build
+        // on the other only says that a newer one is published over there
+        let offered = found.filter { $0.build != skipped }
+        newest = offered.filter { $0.channel == channel }.max { $0.build < $1.build }
+        elsewhere = newest == nil ? offered.max { $0.build < $1.build } : nil
         checked = Date()
         problem = read == 0 ? (failure ?? UpdateError.feed.localizedDescription) : nil
+    }
+
+    /// Skip a build: it stops being offered, and the ones after it do not.
+    func skip(_ update: AppUpdate) {
+        skipped = update.build
+        UserDefaults.standard.set(update.build, forKey: Self.skippedKey)
+        if newest?.build == update.build { newest = nil }
+        if elsewhere?.build == update.build { elsewhere = nil }
     }
 
     /// The newest build a feed lists: the first row of its `versions`, which is written newest first.
@@ -129,21 +167,46 @@ struct UpdatesSettingsPage: View {
     @State private var backupBusy = false
     @State private var showRestore = false
     @State private var message: String?
+    /// What the last backup taken holds, said under the button that made it.
+    @State private var exportLine: String?
+    /// The backup picked in Files, and what it holds — put back only by the sheet that says so.
+    @State private var picked: URL?
+    @State private var contents: BackupStore.Contents?
 
     var body: some View {
         PTForm {
             Section {
                 LabeledContent("Installed", value: updater.installedLabel)
+                // the channel followed: a build on it is what this page reports
+                Picker("Channel", selection: $updater.channel) {
+                    Text("Stable").tag("stable")
+                    Text("Nightly").tag("nightly")
+                }
                 if let update = updater.newest {
                     LabeledContent("Newer", value: update.title)
                     if !update.date.isEmpty { LabeledContent("Published", value: update.date) }
                 } else if updater.checked != nil, updater.problem == nil {
-                    LabeledContent("Newer", value: "None yet")
+                    LabeledContent("Newer", value: updater.skipped > updater.installed.build
+                        ? "Build \(updater.skipped) skipped" : "None yet")
                 }
             } header: {
                 Text("Pageturner")
             } footer: {
-                Text("Pageturner can’t update itself: AltStore or SideStore does it, from this source added once (Sources → +) — every newer build then shows up there as an update.")
+                Text("Updates come through AltStore or SideStore.")
+            }
+            // a newer build on the channel not followed: said once, so a channel is not a blind spot
+            if let other = updater.elsewhere {
+                Section {
+                    LabeledContent(other.channel == "nightly" ? "Nightly" : "Stable", value: other.title)
+                    Button { updater.channel = other.channel } label: {
+                        Label("Follow \(other.channel == "nightly" ? "Nightly" : "Stable") Instead",
+                              systemImage: "arrow.triangle.2.circlepath")
+                    }
+                } footer: {
+                    Text(other.channel == "nightly"
+                         ? "Nightly builds come from every green build on main."
+                         : "Stable builds come from the tagged releases.")
+                }
             }
             if let update = updater.newest {
                 Section("What’s new") {
@@ -156,6 +219,10 @@ struct UpdatesSettingsPage: View {
                     } label: {
                         Label(copied ? "Source Link Copied" : "Copy the Source Link",
                               systemImage: copied ? "checkmark" : "link")
+                    }
+                    // a build the reader won't take is not announced again; the ones after it still are
+                    Button { updater.skip(update) } label: {
+                        Label("Skip This Build", systemImage: "eye.slash")
                     }
                 }
             }
@@ -179,7 +246,7 @@ struct UpdatesSettingsPage: View {
                 if let checked = updater.checked, updater.problem == nil {
                     Text("Checked \(checked.formatted(date: .abbreviated, time: .shortened)).")
                 } else {
-                    Text("The feeds are the AltStore / SideStore sources this project publishes; a check needs a network.")
+                    Text("A check needs a network.")
                 }
             }
             // An update installs over the app and keeps its library; a lapsed signature deletes it, and then only a copy
@@ -200,10 +267,15 @@ struct UpdatesSettingsPage: View {
                     Label("Restore a Backup…", systemImage: "square.and.arrow.down")
                 }
                 .disabled(backupBusy)
+                if let exportLine {
+                    Text(exportLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Before you update")
             } footer: {
-                Text("Save the backup to Files or iCloud Drive, then update in AltStore or SideStore. Updating over the app keeps your library; when the signing lapses and iOS deletes it, only that copy comes back — books, covers, reading log, goals and settings. Book files are left out unless Settings → Backup → Include book files is on.")
+                Text("Save it to Files or iCloud Drive before updating.")
             }
         }
         .navigationTitle("Updates")
@@ -214,8 +286,19 @@ struct UpdatesSettingsPage: View {
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
         .fileImporter(isPresented: $showRestore, allowedContentTypes: [.zip]) { result in
             switch result {
-            case let .success(url): restore(url)
+            case let .success(url): look(inside: url)
             case let .failure(error): message = error.localizedDescription
+            }
+        }
+        // what the archive holds, before it replaces anything
+        .sheet(item: $contents) { contents in
+            RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
+                self.contents = nil
+                if let url = picked { restore(url) }
+                picked = nil
+            } onCancel: {
+                self.contents = nil
+                picked = nil
             }
         }
         .alert("Backup", isPresented: Binding(
@@ -228,17 +311,39 @@ struct UpdatesSettingsPage: View {
         }
     }
 
-    /// A backup of everything, handed to the share sheet to keep in Files or iCloud Drive.
+    /// A backup of everything, handed to the share sheet to keep in Files or iCloud Drive — and what it holds said in
+    /// one line under the button.
     private func backUp() {
+        message = nil
+        exportLine = nil
+        backupBusy = true
+        Task {
+            defer { backupBusy = false }
+            do {
+                let export = try await BackupStore(library: library).exportBackup()
+                shareItem = ShareItem(url: export.url)
+                exportLine = "\(export.books) book\(export.books == 1 ? "" : "s")"
+                    + (export.files ? " with their files" : " without the book files")
+                    + ", \(export.bytes.formatted(.byteCount(style: .file)))."
+            } catch {
+                message = error.localizedDescription
+                Log.error("backup", "export failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// A backup picked in Files is read first: the sheet says what it holds, and only its Restore puts it back.
+    private func look(inside url: URL) {
         message = nil
         backupBusy = true
         Task {
             defer { backupBusy = false }
             do {
-                shareItem = ShareItem(url: try await BackupStore(library: library).exportBackup())
+                picked = url
+                contents = try await BackupStore(library: library).contents(of: url)
             } catch {
+                picked = nil
                 message = error.localizedDescription
-                Log.error("backup", "export failed: \(error.localizedDescription)")
             }
         }
     }

@@ -89,7 +89,7 @@ struct LibrarySettingsPage: View {
             Section {
                 Button("Find Duplicates…") { showDuplicates = true }
             } footer: {
-                Text("The same book added twice — two files, or a Drive copy and one from Files — side by side, to keep one.")
+                Text("Two copies of one book, side by side, to keep one.")
             }
             hardcover
             searchAndStats
@@ -105,7 +105,7 @@ struct LibrarySettingsPage: View {
         ) {
             Button("Reset Stats", role: .destructive) { ReadingLog.shared.clear() }
         } message: {
-            Text("This clears the reading time and streaks kept on this phone. BookMaster’s own numbers aren’t touched.")
+            Text("Clears the reading time and streaks on this phone.")
         }
         .alert("Auto-import", isPresented: Binding(
             get: { message != nil },
@@ -157,10 +157,9 @@ struct LibrarySettingsPage: View {
         } header: {
             Text("Finished books")
         } footer: {
-            Text("When you finish a book, Pageturner asks for a rating and whether to remove its file — or, with this on, removes it without asking. The book stays in your library either way, with your place and notes. "
-                 + (c.count == 0
+            Text(c.count == 0
                  ? "No finished book holds a file now."
-                 : "Finished books hold \(GoogleDrive.sizeText(c.freed)) across \(c.count) \(c.count == 1 ? "book" : "books")."))
+                 : "Finished books hold \(GoogleDrive.sizeText(c.freed)) across \(c.count) \(c.count == 1 ? "book" : "books").")
         }
     }
 
@@ -177,7 +176,7 @@ struct LibrarySettingsPage: View {
         } header: {
             Text("Auto-import")
         } footer: {
-            Text("New EPUB, PDF, CBZ and audio files that appear in the folder are added to your library whenever Pageturner opens.")
+            Text("New files in the folder are added whenever Pageturner opens.")
         }
         .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
             switch result {
@@ -208,7 +207,7 @@ struct LibrarySettingsPage: View {
         } header: {
             Text("Hardcover")
         } footer: {
-            Text("Hardcover’s catalogue — modern books, series and covers — is part of Find Details. A token is built into the app; if you would rather use your own, get a free one at hardcover.app/account/api and paste it here. It stays in this iPhone’s Keychain and is sent only to Hardcover.")
+            Text("A token is built in — or your own, kept in the Keychain.")
         }
     }
 
@@ -241,7 +240,7 @@ struct LibrarySettingsPage: View {
         } header: {
             Text("Search & stats")
         } footer: {
-            Text("Spotlight lists your titles, authors and covers using iOS’s own on-device index. Reading stats — sittings, streaks and the pace “time left” guesses from — are kept on this phone; switching tracking off keeps what is there and stops new ones, and resetting clears them either way. BookMaster’s own numbers aren’t touched.")
+            Text("Spotlight uses iOS’s index; reading stats stay on this phone.")
         }
     }
 }
@@ -255,6 +254,11 @@ struct BackupSettingsPage: View {
     @State private var showDriveBackups = false
     @State private var driveRestore: GoogleDrive.File?
     @State private var backupBusy = false
+    /// What the last backup taken holds, said under the button that made it.
+    @State private var exportLine: String?
+    /// The backup picked in Files, and what it holds — put back only by the sheet that says so.
+    @State private var picked: URL?
+    @State private var contents: BackupStore.Contents?
     /// Off: a backup is small and quick — the books, covers, places, notes and settings, without their files.
     @AppStorage(BackupStore.includeFilesKey) private var includeFiles = false
 
@@ -265,7 +269,7 @@ struct BackupSettingsPage: View {
             } header: {
                 Text("What a backup holds")
             } footer: {
-                Text("Off, a backup is small and quick: every book, its cover, its place, its highlights and shelves, the reading log and the settings. The files themselves stay where they are — Files or Google Drive. A book restored without its file can be given it again.")
+                Text("Off, the book files stay in Files or Google Drive.")
             }
             AutoBackupSection()
             byHand
@@ -315,23 +319,59 @@ struct BackupSettingsPage: View {
                 }
                 .disabled(backupBusy)
             }
+            if let exportLine {
+                Text(exportLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .fileImporter(isPresented: $showBackupImporter, allowedContentTypes: [.zip]) { result in
             switch result {
-            case let .success(url): restoreBackup(url)
+            case let .success(url): look(inside: url)
             case let .failure(error): message = error.localizedDescription
+            }
+        }
+        // what the archive holds, before it replaces anything
+        .sheet(item: $contents) { contents in
+            RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
+                self.contents = nil
+                if let url = picked { restoreBackup(url) }
+                picked = nil
+            } onCancel: {
+                self.contents = nil
+                picked = nil
+            }
+        }
+    }
+
+    /// A backup picked in Files is read first: the sheet says what it holds, and only its Restore puts it back.
+    private func look(inside url: URL) {
+        message = nil
+        backupBusy = true
+        Task {
+            defer { backupBusy = false }
+            do {
+                picked = url
+                contents = try await BackupStore(library: library).contents(of: url)
+            } catch {
+                picked = nil
+                message = error.localizedDescription
             }
         }
     }
 
     private func exportBackup() {
         message = nil
+        exportLine = nil
         backupBusy = true
         Task {
             defer { backupBusy = false }
             do {
-                let url = try await BackupStore(library: library).exportBackup()
-                shareItem = ShareItem(url: url)
+                let export = try await BackupStore(library: library).exportBackup()
+                shareItem = ShareItem(url: export.url)
+                exportLine = "\(export.books) book\(export.books == 1 ? "" : "s")"
+                    + (export.files ? " with their files" : " without the book files")
+                    + ", \(export.bytes.formatted(.byteCount(style: .file)))."
             } catch {
                 message = error.localizedDescription
                 Log.error("backup", "export failed: \(error.localizedDescription)")
@@ -392,7 +432,7 @@ struct DiagnosticsSettingsPage: View {
                         .foregroundStyle(.orange)
                 }
             } footer: {
-                Text("Diagnostics is one file: this run’s log, the previous one, and any crash record. The same files are in Files ▸ On My iPhone ▸ Pageturner ▸ Logs.")
+                Text("This run’s log, the previous, and any crash record.")
             }
         }
         .navigationTitle("Diagnostics")

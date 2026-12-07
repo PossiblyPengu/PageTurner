@@ -29,6 +29,25 @@ final class BackupStore {
     /// (restored, skipped)
     typealias RestoreResult = (restored: Int, skipped: Int)
 
+    /// What a backup just taken holds: the archive for the share sheet, how many books went into it, whether the book
+    /// files came too, and how big it is — so the reader is told what they have, not only handed a file.
+    struct Export {
+        let url: URL
+        let books: Int
+        let files: Bool
+        let bytes: Int
+    }
+
+    /// What an archive holds, read before anything is restored: the books in it, whether they came with their files, and
+    /// whether the settings did. `Identifiable` so the sheet that says it is a presentation of its own.
+    struct Contents: Identifiable {
+        let id = UUID()
+        let books: Int
+        let files: Bool
+        let preferences: Bool
+        let exportedAt: Date?
+    }
+
     private let library: LibraryStore
     private let fm = FileManager.default
 
@@ -86,9 +105,9 @@ final class BackupStore {
     // MARK: - Export
 
     /// Writes `pageturner-backup-<date>.zip` into the temp directory and
-    /// returns it for the share sheet. Entries are stored, not compressed —
+    /// returns it for the share sheet, with what went into it. Entries are stored, not compressed —
     /// ebooks and audio already are, so deflating buys nothing.
-    func exportBackup() async throws -> URL {
+    func exportBackup() async throws -> Export {
         // snapshot everything the detached worker needs while on MainActor
         let books = library.books
         // the book files only when asked for: they are the big part of a library, and the reader keeps them in Files
@@ -186,8 +205,38 @@ final class BackupStore {
                 try await archive.addEntry(with: name, fileURL: url, compressionMethod: .none)
             }
             AppPrefs.lastBackupAt = Date().timeIntervalSince1970
-            return dest
+            // what it took, for the page that gives the file to the share sheet
+            let bytes = (try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return Export(url: dest, books: bookData.count, files: !entries.isEmpty, bytes: bytes)
         }.value
+    }
+
+    // MARK: - What an archive holds
+
+    /// Reads what a backup holds without restoring anything: its books, whether they came with their files, whether the
+    /// settings did, and when it was made. The archive is read again on restore — this is only what the reader is told
+    /// before it replaces anything.
+    func contents(of url: URL) async throws -> Contents {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let archive = try? await Archive(url: url, accessMode: .read) else { throw BackupError.notAZip }
+        guard let entry = try? await archive.get("data.json") else { throw BackupError.missingIndex }
+        var data = Data()
+        let checksum = try await archive.extract(entry, bufferSize: 64 * 1024) { data.append($0) }
+        guard checksum == entry.checksum else { throw BackupError.damagedIndex }
+        guard let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (index["app"] as? String) == "pageturner"
+        else { throw BackupError.missingIndex }
+        if let v = index["v"] as? Int, v > 1 { throw BackupError.futureVersion }
+        guard (index["v"] as? Int) == 1 else { throw BackupError.damagedIndex }
+        let books = (index["books"] as? [[String: Any]]) ?? []
+        let stamp = (index["exportedAt"] as? Int).map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        return Contents(
+            books: books.count,
+            // a backup made before the book files were an option carries them, as the web app's did
+            files: (index["filesIncluded"] as? Bool) ?? true,
+            preferences: !((index["preferences"] as? String) ?? "").isEmpty,
+            exportedAt: stamp)
     }
 
     // MARK: - Import

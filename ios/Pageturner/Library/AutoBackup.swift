@@ -134,11 +134,11 @@ final class AutoBackup {
         }
         do {
             let zip = try await BackupStore(library: library).exportBackup()
-            defer { try? FileManager.default.removeItem(at: zip) }
+            defer { try? FileManager.default.removeItem(at: zip.url) }
             if toDrive {
-                try await DriveBackup.place(zip, keep: keep)
+                try await DriveBackup.place(zip.url, keep: keep)
             } else if let folder {
-                try await Self.place(zip, in: folder, keep: keep)
+                try await Self.place(zip.url, in: folder, keep: keep)
             }
             defaults.set(Date().timeIntervalSince1970, forKey: lastKey)
             report("Backed up\(toDrive ? " to Google Drive" : "") \(Date().formatted(date: .abbreviated, time: .shortened)).")
