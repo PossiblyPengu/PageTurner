@@ -317,7 +317,7 @@ enum CatalogueSearch {
     /// thumbnail, but the same asset is served at any dimension by rewriting
     /// that segment.
     private static func artwork(_ url: String?) -> String? {
-        url?.replacingOccurrences(of: #"/\d+x\d+bb\."#, with: "/600x600bb.", options: .regularExpression)
+        url?.replacingOccurrences(of: #"/\d+x\d+bb\."#, with: "/1200x1200bb.", options: .regularExpression)
     }
 
     /// Search Apple's ebook catalogue — the second shelf to check when Open

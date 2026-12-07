@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// The pages Settings opens onto — each a topic, so the first screen is a list of them rather than one
 /// long form. (`SettingsView` is the list.)
 
-/// A row in the list: a coloured tile with a symbol, the topic, and — where it helps — where it stands.
+/// A row in the list: a poured tile with a symbol, the topic, and — where it helps — where it stands.
 struct SettingsRow: View {
     let title: String
     let symbol: String
@@ -12,13 +12,9 @@ struct SettingsRow: View {
     var detail: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// The row's colour poured on a tile; a row in the seal's colour takes the suite's own terracotta pour.
     private var icon: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .accessibilityHidden(true)
+        PTIconTile(systemImage: symbol, tint: tint == .ptAccent ? nil : tint, size: 30)
     }
 
     var body: some View {

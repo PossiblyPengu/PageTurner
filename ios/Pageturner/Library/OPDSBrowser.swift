@@ -329,16 +329,16 @@ struct OPDSFeedView: View {
 
     private func bookRow(_ entry: OPDSEntry) -> some View {
         HStack(spacing: 12) {
-            RemoteCover(url: entry.cover)
+            RemoteCover(url: entry.cover, jacket: (entry.title, entry.author))
             .frame(width: 44, height: 66)
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .ptBound()
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title).font(.body.weight(.medium)).lineLimit(2)
                 if !entry.author.isEmpty { Text(entry.author).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if let format = entry.downloads.first?.fileExtension {
-                    Text(format.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    Text(format.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Color.ptMuted)
                 }
             }
             Spacer(minLength: 8)
@@ -348,7 +348,7 @@ struct OPDSFeedView: View {
                 ProgressView()
             } else {
                 Button("Get") { Task { await get(entry) } }
-                    .buttonStyle(.borderedProminent)
+                    .ptButtonStyle(prominent: true)
                     .controlSize(.small)
                     .tint(.ptAccent)
             }

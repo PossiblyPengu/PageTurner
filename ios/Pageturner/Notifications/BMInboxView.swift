@@ -65,7 +65,7 @@ struct BMInboxView: View {
                     .lineLimit(3)
                 Text(BMInbox.ago(item.at, now: now))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
             }
             Spacer(minLength: 0)
         }

@@ -8,7 +8,7 @@ Everything runs on the device — books, covers, positions and the library live 
 A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolkit. It lives in `ios/`.
 
 - **Reading:** EPUB, PDF and CBZ comics, plus FB2/FBZ, RTF, plain text, Markdown and HTML (converted to EPUB on import — an FB2 keeps its chapters, notes, blurb and cover).
-  Five page themes in the web reader's palettes (Paper, Sepia, Gray, Night, Black — the chrome follows the page), fonts, sizes, spacing and margins;
+  Five page themes (Paper, Sepia, Gray, Night, Black — the chrome follows the page), fonts, sizes, spacing and margins;
   in-book search; a draggable position scrubber; footnotes and endnotes open in a sheet instead of throwing you to the end of the chapter,
   and any jump — contents, search hit, link, scrubber — leaves a **Back** chip; a **Page turn** choice — page curl, slide, book flip or fade (a swipe follows your finger; Reduce Motion gets a fade); bookmarks; highlights in five colours with notes (tap one to edit it),
   exported as Markdown; select text → Look Up / Translate / Share like any iOS reader;
@@ -18,7 +18,7 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
 - **Read aloud keeps going when you leave the book:** go to the library or another tab and the voice carries on, with a now-playing strip above the tab bar (the audiobook's place) — previous/play/next sentence, tap to open the book at the sentence being said, hold for the sleep timer or Stop. Your place and BookMaster progress follow the voice.
 - **Read aloud, in your choice of voice:** Settings → Read Aloud (and the voice button on the read-aloud bar) — every voice installed on the iPhone by language with a sample button
   on each (Automatic picks the best Enhanced/Premium voice for the book's language; add them in Settings → Accessibility → Spoken Content), or **neural voices** —
-  Piper's, the same ones as the web app, 170 of them in 50 languages. A neural voice downloads once (20–140 MB, most about 63), is checked, and lives on the iPhone, so it works offline and with the
+  Piper's, 170 of them in 50 languages. A neural voice downloads once (20–140 MB, most about 63), is checked, and lives on the iPhone, so it works offline and with the
   screen locked; **Saved Voices** lists and deletes them. Speed 0.75–3× (0.5× too for neural voices), changeable while it speaks. **Highlight as it reads** — three switches, any mix: the
   **sentence**, the **line** (a soft band across the page at the line the voice is on) and the **word**. Device voices report each word; for a neural voice the word is worked out from
   how far the audio has played, and the next sentence is made while the current one is said so they follow without a gap. Voices are labelled Siri / Enhanced / Premium (iOS decides which of Siri's
@@ -37,10 +37,10 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
 - **BookMaster tab (Shelf, Together, Stats — BookMaster's own pages behind one switch):** time read and listened, streaks and a two-week chart from the phone itself — no account needed; when BookMaster is linked its streaks, goals, achievements, your shelf, the other reader and suggestions are on the same screen
 - **Siri, Shortcuts and Spotlight:** "Continue reading in Pageturner", "Open *Dune* in Pageturner"; every book is a Spotlight result (switch it off in Settings)
 - **Home Screen quick actions:** press and hold the app icon — continue the book you're in, open one of the others you have going, or add books
-- **Backup:** export the whole library to one zip and restore it here — also restores a backup made by the old web app
+- **Backup:** export the whole library to one zip and restore it here — also restores a backup made by the old web app (the format is in `docs/backup-format.md`)
 
 Not in the app, on purpose: a Home Screen widget (it needs an app extension and an App Group, which free-Apple-ID sideloading doesn't reliably provision),
-CarPlay (needs an Apple entitlement), real push notifications (same), MOBI/AZW3/CBR, and the web app's Kokoro "HQ" voice (too large to keep resident).
+CarPlay (needs an Apple entitlement), real push notifications (same), MOBI/AZW3/CBR, and Kokoro's "HQ" voice (too large to keep resident).
 
 ### Install (sideload)
 
@@ -91,89 +91,46 @@ which adds the secret and forwards to BookMaster. Linking opens BookMaster's own
 `https://pageturner.pages.dev/?bm-link=<code>` the app catches that address before it loads, closes the
 sheet and trades the code for a link — so the web site doesn't have to be deployed for it to work.
 
+## What is at pageturner.pages.dev
 
-## The web app (being retired)
+Pageturner used to ship a web app too, a PWA in `docs/`. It is gone: Pageturner is an iPhone app and nothing
+else. The old web app is in git history (the last commit that has it is `f251bbf`). What still deploys to
+Cloudflare Pages, because the app or its installs depend on it:
 
-An offline-capable, installable e-reader and audiobook player PWA. Everything runs locally in the browser — no server required.
-
-## Features
-
-- **Reading:** EPUB, MOBI/AZW3, FB2/FBZ, CBZ and CBR comics, PDF, TXT/Markdown/HTML
-- **Audiobooks:** M4B/M4A/MP3/FLAC/OGG/OPUS/WAV — multi-file books with per-file or embedded chapters, speed control, sleep timer with a live countdown, time left in the chapter, a Now Playing screen tinted from the cover, resume position, lock-screen controls with a scrubbable position
-- **One voice at a time:** read-aloud and the audiobook player yield to each other rather than both playing
-- **Text-to-speech:** read-aloud with device voices (Web Speech API) or on-device neural voices (Piper + ONNX Runtime WASM — no audio leaves the device)
-- **In-book search:** full-text search with live results and highlighted matches, across EPUB-family books, PDFs and plain text
-- **Bookmarks & highlights:** select text to highlight, copy or share it; bookmark any page; both listed alongside the table of contents
-- **Footnotes in place:** note references open in a popover instead of throwing you into the endnotes, and any jump — note, cross-reference or search hit — leaves a Back chip
-- **Metadata:** automatic lookup via Google Books + Open Library, candidate picker when the match is ambiguous, manual editing
-- **Library:** local-first — books, covers, and reading progress persist in IndexedDB; search, sort, and a Books/Audiobooks filter; Continue-reading card resumes in one tap; select mode for bulk delete and bulk metadata lookup
-- **Covers for everything:** books without art get a designed cover (title and author on a book-cloth colour chosen from the title), legible from thumbnail to full screen
-- **Book page:** progress and when you last opened it, the description, a primary action worded for where you are (Read / Continue reading / Read again), and a nudge when details are missing
-- **Backup:** export the whole library (books, covers, positions) to one zip and restore it here or on another device
-- **Installable:** iOS-style design, Add to Home Screen on iOS, generated iOS launch images, standalone display, offline via service worker
-- **OS integration:** share-target import, and file handlers — double-click a book to open it in the installed app
-- **Progress:** mark a book finished or start it over from the library's detail sheet
-- **Keyboard:** arrows/space turn pages, `F` or `/` searches, `T` opens contents, `B` bookmarks, `+`/`−` sets text size, `Esc` steps back out
-
-## Install on iOS
-
-Open the deployed site in **Safari** → Share → **Add to Home Screen**.
-
-> The app is fully self-hosted (vendored parser/TTS engines) and works offline.
-> Neural TTS voices download once (~60 MB per voice) and are cached for offline use.
-
-## Native iOS app
-
-See **The iOS app** above.
-
-The native app is the product now. The web app in `docs/` is still deployed and
-supported with bug fixes, but it is in maintenance: new features land in the iOS
-app. The Cloudflare Pages Functions under `functions/` — the BookMaster bridge
-and `/api/story` — are not legacy; they serve the iOS app and stay deployed with
-it.
-
-## Usage
-
-Serve the `docs/` directory over HTTP(S) — it is a plain static site:
-
-```bash
-npx serve docs
-```
+- **The backend** — `functions/`: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story`. See **The iOS app** above.
+- **Stable addresses** — `docs/_redirects`: `/altstore.json`, `/altstore-nightly.json` and the IPA, which installed
+  AltStore / SideStore sources already point at. They redirect to the rolling GitHub releases.
+- **Two pages** — `docs/about.html` (the install page, also served at `/`) and `docs/privacy.html` (the privacy policy).
+- **`docs/sw.js`** — a service worker that only retires the old web app in a browser that still has it installed:
+  it clears that app's caches and unregisters itself. Delete it once nobody could still have the app installed.
 
 ## Development
 
 ```bash
 npm install          # install dev dependencies
-npm test             # run unit tests (vitest)
-npm run lint         # run ESLint
+npm test             # unit tests (vitest): the functions and the release scripts
+npm run lint         # ESLint
 npm run verify       # lint + version check + tests (the JavaScript gates CI runs)
-npm run smoke        # end-to-end headless-Chrome smoke test (imports a real EPUB into IndexedDB and opens the reader)
-npm run vendor       # rebuild docs/vendor/ from node_modules
-npm run icons        # regenerate PWA/touch icons + iOS launch images from icon.svg
+npm run icons:ios    # regenerate the iOS app icon
 npm run version      # rewrite the version into every file that carries it
 ```
 
-CI runs `npm run lint`, `npm run version:check` and `npm test`, plus
-`npm run smoke` (headless Chrome: imports a real EPUB and opens the reader) and
-the Linux Swift checks (`ios/Checks/bookmaster/run.sh data`). `npm run verify`
-runs the JavaScript gates in one command; the Swift checks need a Swift 6
-toolchain and are not part of it.
+CI runs `npm run lint`, `npm run version:check` and `npm test`, plus the Linux Swift checks
+(`ios/Checks/bookmaster/run.sh data`). `npm run verify` runs the JavaScript gates in one command; the Swift checks
+need a Swift 6 toolchain and are not part of it. Pushes to `main` deploy the Pages project once CI is green.
 
-Dependabot proposes weekly npm and GitHub Actions updates. Readium upgrades stay
-manual: the 3.x API has changed between releases, and every call is checked
-against the toolkit source (see `ios/AGENTS.md`).
+Dependabot proposes security updates only. Readium upgrades stay manual: the 3.x API has changed between
+releases, and every call is checked against the toolkit source (see `ios/AGENTS.md`).
 
 ### Releasing
 
-`package.json` holds the version people see and a `build` number; everything
-else is generated from them by `scripts/version.js`:
+`package.json` holds the version people see and a `build` number; everything else is generated from them by
+`scripts/version.js`:
 
 | Written to | What it sets |
 | --- | --- |
-| `docs/js/version.js` | `VERSION` / `BUILD`, shown in Settings → About |
-| `docs/sw.js` | the `pageturner-cache-v*` / `pageturner-runtime-v*` names |
-| `docs/index.html` | the Settings → Version row |
 | `ios/project.yml` | `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` |
+| `ios/Pageturner.xcodeproj/project.pbxproj` | the same pair, for the project Run and Xcode open |
 | `package-lock.json` | the root package's own version (nothing else in the lockfile) |
 
 ```bash
@@ -181,71 +138,5 @@ npm run version:bump     # build only — ships the same version to installed ap
 node scripts/version.js 2.5.0   # new version, build bumped with it
 npm run version:check    # CI fails if any of them drifted apart
 ```
-Bumping the build is what makes a deploy reach an already-installed PWA: the
-service worker keys its caches on that number, so a new build replaces the
-cached app shell instead of serving last week's copy.
 
-## Architecture
-
-No build step — the app is vanilla ES modules served statically. All heavy
-dependencies are vendored into `docs/vendor/` so the app works offline and
-under a strict CSP (no inline scripts, no CDN).
-
-```text
-docs/
-├── index.html            # app shell (library / reader / player / settings + sheets)
-├── manifest.json         # PWA manifest (standalone, maskable icons)
-├── sw.js                 # service worker: app shell + runtime cache for lazy vendor assets
-├── css/main.css          # the whole stylesheet (themes, sheets, reader chrome)
-├── js/
-│   ├── app.js            # boot, tabs, theme, mini-player
-│   ├── db.js             # IndexedDB (books, file blobs, settings, progress)
-│   ├── detect.js         # format detection (magic bytes + extension)
-│   ├── importer.js       # import pipeline: parse, persist, auto-metadata
-│   ├── library.js        # library grid, detail sheet, metadata picker/edit UI
-│   ├── reader.js         # foliate-js host: EPUB/MOBI/AZW3/FB2/CBZ(+CBR), themes, progress
-│   ├── reader-text.js    # TXT/MD/HTML renderer
-│   ├── reader-pdf.js     # PDF.js renderer
-│   ├── cbr.js            # CBR (RAR) → CBZ repack via unrar WASM + fflate
-│   ├── tts.js            # read-aloud controller: scheduling, pause/resume, skip
-│   ├── tts-engines.js    # speech backends: Web Speech, Piper, Kokoro + settings
-│   ├── tts-voices.js     # voice picker, previews, sleep timer
-│   ├── tts-foliate.js    # read-aloud block/highlight adapter for foliate-view
-│   ├── player.js         # audiobook player: chapters, speed, sleep timer, MediaSession
-│   ├── book-parser.js    # filename/ID3 book+chapter inference for audio imports
-│   ├── metadata.js       # Google Books / Open Library lookup + candidate matching
-│   ├── backup.js         # whole-library zip export / restore
-│   ├── zip.js            # stored-entry ZIP/ZIP64 writer + random-access reader over Blobs
-│   ├── audio-focus.js    # read-aloud and the audiobook player never play at once
-│   ├── util.js           # DOM helpers, toasts, bottom sheets, search helpers
-│   ├── version.js        # generated — VERSION / BUILD
-│   └── sw-register.js    # SW registration, update prompt, offline indicator
-└── vendor/               # vendored engines (rebuilt by npm run vendor)
-    ├── foliate/          # foliate-js reader engine
-    ├── pdfjs/            # PDF.js
-    ├── piper/            # piper-tts-web + phonemize WASM/data
-    ├── kokoro/           # kokoro-js (HQ voice, WebGPU) + ORT JSEP build
-    ├── ort/              # onnxruntime-web (non-threaded WASM)
-    ├── unrar.*           # RAR extraction (CBR support)
-    ├── fflate.mjs        # zip writer
-    └── music-metadata.mjs # audio tag/chapter parser (ESM bundle)
-```
-
-## Notes & limitations
-
-- **CBR** files are unpacked in-browser (RAR WASM) and repacked as CBZ; very large archives are memory-bound.
-- **MOBI/AZW3** support is via foliate-js; DRM-locked files cannot be opened.
-- **Piper TTS** requires `wasm-unsafe-eval` (already in the CSP) and downloads voice models from Hugging Face on first use per voice.
-- **KFX** (Kindle) files are DRM-locked containers and are rejected on import with an explanation rather than a generic failure.
-- **A native iOS app** lives in `ios/` (SwiftUI on the Readium toolkit, built as an unsigned IPA by `.github/workflows/ios.yml`); see `AGENTS.md`. The PWA remains the supported install route.
-- **iCloud Drive**: there is no iCloud web API for PWAs, but the iOS file and folder pickers already browse iCloud Drive natively — Import → Files/Folder, then choose iCloud Drive under Locations. On desktop, an iCloud for Windows/macOS synced folder works through Folder import the same way.
-- **Google Drive**: Import → Google Drive opens a folder browser (My Drive + Shared with me), multi-select, and downloads straight into the import pipeline. It needs an OAuth client ID — Google won't issue tokens without one. Setup: Google Cloud Console → new project → enable *Google Drive API* → Credentials → *OAuth client ID* (Web application) → add `https://pageturner.pages.dev` to Authorized JavaScript origins → paste the ID into `GOOGLE_CLIENT_ID` in `docs/js/gdrive.js`. It's a public identifier, not a secret. Scope is `drive.readonly`; tokens live only in memory.
-- **iOS launch images** are generated per device size (iOS only uses an exactly matching `apple-touch-startup-image`), portrait only. `npm run icons` writes both the PNGs and the `<link>` tags between the `launch-images` markers in `index.html`.
-- **Backups** are plain zips of stored entries (books and audio are already compressed), with ZIP64 for libraries or files over 4 GiB. `docs/js/zip.js` assembles the archive by reference from IndexedDB's Blobs, so exporting never copies the library into memory, and restores through the central directory with `Blob.slice()`. Archives open in any unzip tool; backups from earlier versions (deflated) still restore.
-- **Neural voices stay on the device.** Choosing a voice downloads it once (about 60 MB) with its engine files; Settings → Saved voices lists what's kept, with sizes, and removes voices. Voices are stored in the Cache API — upstream piper-tts-web used OPFS `createWritable()`, which Safari lacks, so on iPhone and iPad nothing was ever saved and the voice re-downloaded every session (patched in `scripts/patch-piper.js`, so it survives `npm run vendor`). The service worker now retires only its own versioned caches, keeps engine binaries in `pageturner-engines` across updates, and re-checks them with a conditional request when a new version activates.
-- **Read-aloud memory on iOS.** The Piper phonemizer is an Emscripten program whose `callMain()` pushes its arguments (the sentence included) onto the WebAssembly stack and never pops them. It's meant to run once, so reusing one instance per session ran `main()` off the end of the stack after ~100 sentences, and iOS closed the page ("A problem repeatedly occurred"). `scripts/patch-piper.js` restores the stack pointer after each call, drops an instance that fails anyway, and adds `TtsSession.release()` so a voice that's switched away from or previewed gives its ONNX memory back (it used to stay resident, ~60–110 MB a voice). `tests/piper-patch.test.js` runs 400 sentences through one phonemizer. The Kokoro HQ voice isn't offered on iPhone and iPad even where WebGPU exists: its ~330 MB fp32 model is more than iOS lets a page hold.
-- **Automatic metadata** only applies a match whose core title is identical (and whose author agrees, when both are known). A title that merely contains yours — "The Salt Road" vs "The Salt Roads" — is left for the manual picker rather than silently giving the book someone else's cover.
-- **Light theme contrast:** the amber accent is used as a fill; text and icons on light surfaces use a deeper amber (`--accent-ink`, ≥4.6:1).
-- **Storage** is the browser's. Settings → About warns when the quota is nearly full or persistent storage wasn't granted; an exported backup is the only copy that survives the browser clearing site data.
-- The manifest has no `screenshots`, so Android/desktop install prompts show the plain variant.
-- **Rotation** re-renders PDF pages (their canvases are sized when drawn) and restores the reading fraction in the text renderer, whose scroll offset is absolute. EPUBs reflow through foliate's own `ResizeObserver`.
+Every build has a higher build number than the one before, which is what makes the app offer it as an update.

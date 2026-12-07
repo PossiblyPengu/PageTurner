@@ -1,7 +1,7 @@
 import Foundation
 
-/// The cloth a book without cover art is bound in. This is the web app's rule, not a lookalike: the
-/// twelve colours and the hash are `COVER_CLOTH` and `hash` in `docs/js/util.js`, so a book that has
+/// The cloth a book without cover art is bound in. This is BookMaster's rule, not a lookalike: the
+/// twelve colours and the hash are the ones in BookMaster's `src/lib/cloth.ts`, so a book that has
 /// no art is one colour in Pageturner and on BookMaster's pages.
 ///
 /// The hash is FNV-1a over the UTF-16 code units of "title|author" — the web reads `charCodeAt`, not
@@ -26,5 +26,16 @@ enum BookJacket {
 
     static func colour(title: String, author: String) -> Int {
         cloth[index(title: title, author: author)]
+    }
+
+    /// What a book with art is bound in where its boards' edges show past the fore-edge: BookMaster's default cloth
+    /// (`--cloth` unset in its src/styles/app.css). A standing book's spine and back take that file's own fallbacks
+    /// (`BookSolidView`).
+    static let defaultCloth = 0x3A2E25
+
+    /// The edge of a board, a shade darker than its cloth: the web's `color-mix(in srgb, cloth 70%, #000)`.
+    static func boardEdge(_ cloth: Int) -> Int {
+        func channel(_ shift: Int) -> Int { Int((Double((cloth >> shift) & 0xFF) * 0.7).rounded()) << shift }
+        return channel(16) | channel(8) | channel(0)
     }
 }

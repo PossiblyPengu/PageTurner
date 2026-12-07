@@ -22,6 +22,11 @@ struct BMShelfRow: Codable, Hashable, Identifiable {
     /// The cover BookMaster actually serves for the row, already absolute —
     /// including jackets this app pushed up (`/api/covers/…`).
     var coverUrl: String?
+    /// What kind of cover that is, since when (ms), and whether it is square (`CoverRule`). A BookMaster from
+    /// before the rule sends none of these; `coverState` reads such a row the way BookMaster reads its own.
+    var coverSource: String?
+    var coverAt: Double?
+    var coverSquare: Bool?
     /// When it was finished, and when the row last moved — the "recently
     /// finished" list a member card draws.
     var finishDate: String?
@@ -40,12 +45,66 @@ struct BMShelfRow: Codable, Hashable, Identifiable {
     }
 
     var coverURL: URL? { coverURLs.first }
+
+    /// The guesses alone — what is tried for a book neither side has a cover for.
+    var coverGuesses: [URL] {
+        CoverLinks.isbn(isbn) + CoverLinks.openLibraryWork(openLibraryId) + CoverLinks.amazon(isbn)
+    }
+
+    /// The row's cover as the rule weighs it.
+    var coverState: CoverState {
+        CoverRule.remote(url: coverUrl, source: coverSource, at: coverAt, square: coverSquare)
+    }
+}
+
+/// One book's cover after a shelf pull: what to do with it (`CoverRule.move`), and what the decision was made on —
+/// the work is done a step at a time, and a step whose book has changed since is skipped.
+struct BMCoverStep: Equatable {
+    enum Kind: String { case push, pull, guess }
+    var book: UUID
+    var kind: Kind
+    var local: CoverState
+    var remote: CoverState
+    /// The shelf row it is.
+    var pin: String
+    /// A pull's: the row's cover. A guess's: Open Library's and Amazon's, for a book neither side has one for.
+    var urls: [URL] = []
+}
+
+enum BMCoverPlan {
+    /// The cover steps for the library's books on the shelf. `local` says what cover a book wears here; `sent` is
+    /// what was last sent up for each book (by id) — a cover sent before and not taken (a BookMaster from before
+    /// the rule keeps its own and does not say so) is not sent again until it changes here. `missed`: books whose
+    /// cover download came to nothing lately, not asked again yet.
+    static func steps(books: [Book], rows: [BMShelfRow], local: (Book) -> CoverState,
+                      sent: [String: CoverState], missed: (UUID) -> Bool = { _ in false }) -> [BMCoverStep] {
+        books.compactMap { book -> BMCoverStep? in
+            guard let row = BMShelf.match(book, in: rows) else { return nil }
+            let mine = local(book), theirs = row.coverState
+            var step = BMCoverStep(book: book.id, kind: .push, local: mine, remote: theirs, pin: row.userBookId)
+            switch CoverRule.move(local: mine, remote: theirs) {
+            case .push:
+                if sent[book.id.uuidString] == mine { return nil }
+            case .pull:
+                guard !missed(book.id), let url = row.coverUrl.flatMap({ URL(string: $0) }) else { return nil }
+                step.kind = .pull
+                step.urls = [url]
+            case .none:
+                guard mine.source == nil, theirs.source == nil, !missed(book.id) else { return nil }
+                let guesses = row.coverGuesses
+                guard !guesses.isEmpty else { return nil }
+                step.kind = .guess
+                step.urls = guesses
+            }
+            return step
+        }
+    }
 }
 
 private struct BMShelfReply: Decodable { var books: [BMShelfRow] }
 
-/// Which shelf row a local book is — the ladder the push side runs, mirrored
-/// from `docs/js/bm-pull.js`: the pin, then a folded title + author match.
+/// Which shelf row a local book is — the ladder the push side runs: the pin,
+/// then a folded title + author match.
 enum BMShelf {
     private static func fold(_ s: String) -> String {
         s.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -220,7 +279,6 @@ extension BookMaster {
         else { return false }
         keepShelf(reply.books)
         var changes: [(UUID, (inout Book) -> Void)] = []
-        var covers: [(Book, [URL])] = []
         for book in library.books {
             guard let row = BMShelf.match(book, in: reply.books) else {
                 // gone from the shelf (removed on BookMaster): the badges, rating and Up next go with it
@@ -253,25 +311,11 @@ extension BookMaster {
                     if let blurb = row.description, !blurb.isEmpty { b.bookDescription = blurb }
                 }
             }))
-            if !row.coverURLs.isEmpty,
-               !FileManager.default.fileExists(atPath: library.coverURL(for: book).path),
-               !Self.recentlyMissedCover(book.id) {
-                covers.append((book, row.coverURLs))
-            }
         }
         library.applyShelf(changes)
-        // and the jackets: a book with none of its own takes BookMaster's
-        // in the background: the refresh spinner should not wait on a string of image downloads
-        if !covers.isEmpty {
-            Task {
-                for (book, urls) in covers where !Task.isCancelled {
-                    await MetadataLookup.applyCover(from: urls, to: book, library: library, onlyIfMissing: true)
-                    if !FileManager.default.fileExists(atPath: library.coverURL(for: book).path) {
-                        Self.noteCoverMiss(book.id)
-                    }
-                }
-            }
-        }
+        // and the covers, settled with the shelf's by the one rule (`syncCovers`) — in the background: the refresh
+        // spinner should not wait on a string of image transfers
+        syncCoversSoon(library)
         return true
     }
 
@@ -310,13 +354,13 @@ extension BookMaster {
     private static let coverMissKey = "bm-cover-miss"
     private static let coverMissHours: Double = 6
 
-    private static func recentlyMissedCover(_ id: UUID) -> Bool {
+    static func recentlyMissedCover(_ id: UUID) -> Bool {
         let misses = UserDefaults.standard.dictionary(forKey: coverMissKey) as? [String: Double] ?? [:]
         guard let at = misses[id.uuidString] else { return false }
         return Date().timeIntervalSince1970 - at < coverMissHours * 3600
     }
 
-    private static func noteCoverMiss(_ id: UUID) {
+    static func noteCoverMiss(_ id: UUID) {
         var misses = UserDefaults.standard.dictionary(forKey: coverMissKey) as? [String: Double] ?? [:]
         let now = Date().timeIntervalSince1970
         misses = misses.filter { now - $0.value < coverMissHours * 3600 }   // old entries expire

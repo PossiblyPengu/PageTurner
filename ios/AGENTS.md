@@ -9,9 +9,9 @@ under `ios/`.
 ## iOS app (`ios/`)
 
 `ios/` contains **Pageturner**, a native SwiftUI reader and audiobook player built on the
-Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaces the PWA in `docs/`
-(which stays deployed until the IPA has been tried on a device). See `README.md` for the feature
-list and `ios/DESIGN.md` for the Liquid Glass design rules.
+Readium Swift toolkit (pinned to 3.11.0), linked to BookMaster. It replaced the web app (a PWA in
+`docs/`), which has been removed — the last commit that has it is `f251bbf`. See
+`README.md` for the feature list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### Building and checking
 
@@ -58,7 +58,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   sent, and a launch without the flag is unlinked again.
 - `ios/Checks/bookmaster/` compiles the app's **real** pure-logic sources (BookMaster client and
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
-  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock and the page-curl geometry) on Linux or macOS with a Swift 6 toolchain and runs them: against a
+  history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock, the page-curl geometry and the standing book's) on Linux or macOS with a Swift 6 toolchain and runs them: against a
   live local BookMaster (`run.sh`, needs a BookMaster checkout, `wrangler`, `python3`) or alone
   (`run.sh data`, ~1,400 checks, no servers). Anything that can be written without UIKit/Readium should
   be, so it can be checked there; `assemble.sh` lists the files it copies. `run.sh` stops if the target fails to
@@ -67,7 +67,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   the background and read its output, not under a short timeout (a stack cut short leaves `wrangler` processes — `stack.sh stop`).
 - **No XCTest target, by decision:** pure logic is covered by `ios/Checks/bookmaster` on Linux (CI's
   `native-logic` job) and the screens by the `ios-sim` workflow's photographs. Do not add a UI test
-  suite; see the testing note in `AUDIT.md`.
+  suite: it would duplicate those checks at much higher flake cost.
 - When touching Readium calls, verify signatures against the toolkit source — the 3.x API changed a lot
   between releases. The `Archive Readium sources` CI step uploads the resolved checkout as the
   `readium-src` artifact.
@@ -133,19 +133,26 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### UI structure (Liquid Glass; see `ios/DESIGN.md`)
 
-- The look is **calm** (`ios/DESIGN.md`, `Design/Theme.swift`; the web's `BookCover`/`PageHeader` match): soft shapes,
-  warm quiet colours and motion that settles — the covers are the loud thing on a screen, and everything drawn around them
-  stays quiet. `ptPage`/`ptCard`/`ptRaised` surfaces, `PTList`/`PTForm` instead of bare `List`/`Form`, `ptCard()` for a
-  card with generous round corners (12–26) washed with the book's colour and a wide faint shadow, `ptLeaf()` the same across
-  the width, `ptStage()` for a faint wash of a book's colour behind a screen, `ptIndexTab()` for the filter being shown,
-  `PTRunningHead`/`PTRule`/`PTRibbon` for a section's word, one hairline and a rounded bar that glides, `PTSolidButton` for
-  a soft white capsule, and `Font.ptSerif`/`ptDisplay`/`ptFolio` for a book's own name (the one serif), the app's rounded
-  titles and its figures. **No sharp corners, no hard rules, no heavy weights, no tracking, no small capitals**: a corner is
-  always rounded and a line is always a suggestion. Covers are `BookCoverView` (jacket in one of twelve cloths —
-  `Library/BookJacket.swift`, the web app's own hash and palette, Linux-checked), and the shelf names each book **on its own
-  art** in white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
-  `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `ptAnimation`
-  (a spring), the one place Reduce Motion is honoured.
+- The look is the suite's **poured** one (`ios/DESIGN.md`, `Design/Theme.swift`; BookMaster's `.hero`/`.tile`/`.eyebrow`
+  are its twin): terracotta poured into a few surfaces, warm paper and ink everywhere else, and the covers stay the loudest
+  thing on a screen that has them. The pieces: `ptHero()` the poured terracotta surface (white ink, grain, two rings) for
+  the one thing a screen is about; `ptCard()` a lit-rim card with round corners (12–26) for everything else; the gem
+  (`PTGemButtonStyle`, what `ptButtonStyle(prominent: true)` gives) and `PTHeroButtonStyle` (white pill, on a hero) for the
+  one button that matters; `ptChip(_:)` for a filter; `PTIconTile` a symbol on a small poured tile; `PTEyebrow` and
+  `PTRunningHead` spaced capitals in the seal for the word over a title and a section's head; `PTRibbon` a rounded bar that
+  glides; `PTRoom`/`ptPage` the page's wash; `PTList`/`PTForm` instead of bare `List`/`Form`; and `Font.ptDisplay` (the
+  display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
+  `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured terracotta is white** — small
+  text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are books, as BookMaster draws them: `BookCoverView` bound by `ptBound` (`Design/BookBinding.swift`:
+  near-square corners, spine, hinge, the page block past the fore-edge — never a `corner` of the call site's), and the one big
+  cover on a screen standing turned on its spine (`BookSolidView`, geometry in `Library/BookSolid.swift`, Linux-checked) —
+  with a jacket in one of twelve cloths where there is no art (`Library/BookJacket.swift`, the same
+  hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in
+  white with a soft shadow, never a block over it (`BookGrid.coverName`). A screen on `List`/`Form` writes
+  `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
+  (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `ios/DESIGN.md` lists
+  them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).
+  New motion is added there, not as a `withAnimation` or `#available` at a call site.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,
   BookMaster), each a wall of covers. The library's shelves are **one** strip across the top of the wall
   (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. Ticking books puts those actions in the select bar for the whole selection — Shelves,
@@ -316,7 +323,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
 
 ### BookMaster link (`ios/Pageturner/BookMaster/`)
 
-- `BookMasterClient` mirrors `docs/js/bookmaster.js`: pushes to
+- `BookMasterClient` pushes to
   `https://pageturner.pages.dev/api/bookmaster/<route>`; the Pages Function holds `PAGETURNER_SECRET`.
   Route names must be in that function's `ROUTES` set. Since BookMaster migration 0024,
   redeem also mints a per-device key (`BMUser.deviceKey`, sent as `x-pt-key` on every call);
@@ -337,21 +344,43 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   trip and the offline path): saving Edit Details on a book that is on the shelf (pinned, and the pin not changed by the edit) sends what
   changed — title, author, pages, year, ISBN — to the bridge's `edit-book`. A push (progress, session…) never did this: it only fills blanks
   in the row (`fillBookGaps`), so an edit stopped at the phone. `edit-book` writes BookMaster's **shared** catalogue row (the web's own
-  book edit does the same, for both readers) and **clears what it isn't sent** — the genres and the cover link — so the app reads the row
+  book edit does the same, for both readers) and **clears what it isn't sent** — the genres (the cover is not `edit-book`'s: it goes by its own
+  route and rule, below) — so the app reads the row
   (`GET book?ub=<pin>`) at send time and lays the change over it (`BookMaster.completeEdit`, `BMCatalogueEdit.merged`): a field the reader
-  did not change keeps BookMaster's value (a title edited there since is not written over), and genres and cover are sent back as they
+  did not change keeps BookMaster's value (a title edited there since is not written over), and genres are sent back as they
   are. The edit rides the offline queue as a diff (`kind: "edit-book"`, merged with another parked for the same row); a row that is gone
-  (404) is dropped, a struggling server waits. The description and the series have no place on BookMaster's page, so they stay here. A
-  jacket the reader picks is sent again (`BookMaster.coverChosen`): covers are otherwise sent once per book, and a changed one never arrived.
-  A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
+  (404) is dropped, a struggling server waits. The description and the series have no place on BookMaster's page, so they stay here.
+- Covers follow **one rule in both apps** (`Library/CoverRule.swift`; BookMaster's `shared/covers.ts`), held to the same cases in
+  `contracts/covers.json` (BookMaster's file, copied byte for byte; `CoverRuleChecks` runs it on Linux, BookMaster's vitest runs it there).
+  Every cover is a kind and a time: `pick` (the reader chose it, in either app), `file` (the art inside the book's own file), `found` (a
+  lookup's). A pick beats everything but a later pick; a file's art beats a lookup's; between two of a kind the one already there stays;
+  square art (an audiobook's) loses to any book-shaped cover that is not a pick. The kind lives on the book (`coverSource`/`coverAt`/
+  `coverSquare`; a cover from before the rule counts as `file` at 0) and is written only with the image — `LibraryStore.setCover` (with
+  `ifStill:`, a compare-and-set: a download takes seconds), `offerCover` (lands only where it beats the one there — a Drive book's art
+  when its file arrives), `markFileCover` (an import's moved or copied file), `removeCover`; `update()` keeps the stored kind.
+- Cover sync (`BookMaster/BookMasterCovers.swift`): every shelf pull starts `syncCovers`, and a pick starts it at once (`coverChosen`).
+  Each shelved book is weighed by `CoverRule.move` against its row's cover (`BMShelfRow.coverState`; a row from an older BookMaster with
+  no kind reads as BookMaster reads its own: its `/api/covers/` jacket a `file`, any other link `found`) and the plan
+  (`BMCoverPlan`, Linux-checked) says push, pull or guess. A push sends the cover at up to 1200px with its kind
+  (`BMCoverPush` → `POST cover`), BookMaster applies the same rule and answers with the cover the book wears there now, which goes
+  into the cached row (`noteRowCover`); what was sent is remembered per reader (`bm-cover-sent-<user>`) so a cover not taken is not
+  sent again until it changes here. A pull downloads the row's cover and writes it with the row's kind and time, only if the book's
+  cover is still what the plan saw. A book neither side has a cover for tries the row's ISBN/work guesses as `found`; a download that
+  came to nothing waits six hours (`noteCoverMiss`). "Send my covers" off stops pushes, never pulls. The live run pushes real covers
+  through the bridge and checks what BookMaster kept.
+- A book added without a cover gets one (`Library/CoverFinder.swift`, after every import batch; Drive adds do the same through
+  `enrichDriveBooks`): BookMaster's shelf first (the same `syncCovers`, narrowed to the new books), then the catalogues —
+  `MetadataLookup.sureMatch`, the agreement `autoApply` uses, so only a match that is the book — with Apple's publisher art first
+  (`CatalogueSearch` puts it over Open Library's, at 1200px) as BookMaster's add does, written as `found`. Forty books a batch, three
+  at a time. A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
   there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
   made before it started, let a fetched cover land on one the reader picked while it ran.
 - Linking: `BookMasterLinkSheet` (a `WKWebView` on the shared default data store, so the sign-in it ends with is also the one BookMaster's tabs use) opens
   bookmaster.pages.dev/link/pageturner?from=https://pageturner.pages.dev; BookMaster signs the user in and
   sends the browser to `pageturner.pages.dev/?bm-link=<code>`, which the sheet's navigation delegate cancels,
   reading the code off the URL (`BMLinkURL.code(fromReturn:)` — only that host, https, a plausible code).
-  Nothing of the web site is involved, so it works whether or not the PWA is deployed. (`pageturner://link?code=`
-  and `docs/js/native-link.js` are the older route and still work; the app handles both.) Why not
+  Nothing of the web site is involved — the address is never loaded. (`pageturner://link?code=`, which the removed
+  web app used to hand over, is the older route; the app still handles both.) Why not
   `ASWebAuthenticationSession`: its callback came from a page that was never deployed, so linking never completed.
 - BookMaster's screens are BookMaster's own pages, not a native copy: the **BookMaster** tab (`BookMasterTabView`; go there with
   `router.showBookMaster(_:)` — Shelf, Together and Stats were three tabs) has **one** way between its pages: the title is a menu of every page,
@@ -469,7 +498,7 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   comes from Readium's state for device voices and from `NeuralTTSEngine` for neural ones, which has no word callbacks:
   `SpokenWords` (pure, Linux-checked) estimates each word's start from its length plus a pause per comma / full stop, spread over
   the audio's speech part, and `NeuralPlayer` reports how far the audio has played (~30×/s). The constants were fitted against
-  ~190 sentences by three Piper voices with an ASR's word timestamps as the reference (about 105 ms mean error; the web app's
+  ~190 sentences by three Piper voices with an ASR's word timestamps as the reference (about 105 ms mean error; a plain
   proportional-by-character estimate scores 136 ms). The ASR lags the sound by ~0.33 s — measured with isolated words.
   Scroll-mode follow centres on the painted mark — in Readium's decorator DOM a group's `> div` is a *static* wrapper
   parked at the end of the document (centring on it throws the page to the chapter's last screen); only the positioned
@@ -508,9 +537,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   Apple Intelligence is off, goes to the server (`Reader/StoryServer.swift` → `functions/api/story.js`, an open model on
   Cloudflare Workers AI through the `AI` binding in `wrangler.toml`, model in `DEFAULT_MODEL` or the `STORY_MODEL`
   variable; vitest in `tests/story-function.test.js`). Its quotas — 120 and 2,000 a window/day per reader, 240 and 4,000 per
-  address (`functions/api/story.js`) — are each isolate's own unless a KV namespace is bound as `STORY_QUOTA` (the block in
-  `wrangler.toml`): then the same windows are counted where every isolate can see them, so the day's limit is the account's and
-  not a multiple of however many isolates the edge runs; unbound, or a KV that fails, it is exactly the memory windows as before.
+  address (`functions/api/story.js`) — are counted in the KV namespace bound as `STORY_QUOTA` (the block in `wrangler.toml`),
+  where every isolate can see them, so the day's limit is the account's and not a multiple of however many isolates the edge
+  runs; unbound, or a KV that fails, each isolate falls back to its own memory windows.
   The server is asked only when Settings → Reading's "Summarize What
   Apple Won’t" is on (default) and BookMaster is linked — the username (`x-pt-user`) and device key (`x-pt-key`) are the credential, checked against BookMaster (its `pageturner/quotes` route, through `PAGETURNER_SECRET`; a good pair is remembered an hour per isolate) before the model is asked; otherwise the sheets
   say what was left out and why (`StoryServerSection.note`). `StoryAI.isAvailable` is either one, and neither sheet is offered

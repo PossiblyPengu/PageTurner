@@ -36,6 +36,8 @@ struct FinishedBookSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Int?
     @State private var confirmRemove = false
+    /// Paper thrown as the sheet opens — a book finished — and again for five stars.
+    @State private var burst = 0
 
     /// The book as the library holds it now (a rating just given, the file just removed).
     private var current: Book { library.books.first { $0.id == book.id } ?? book }
@@ -80,8 +82,8 @@ struct FinishedBookSheet: View {
             ScrollView {
                 // what it is for first — the rating and the file — within the half-height sheet; what to read next after
                 VStack(spacing: 18) {
-                    header
-                    rating
+                    header.ptEntrance(0)
+                    rating.ptEntrance(1)
                     if Self.hasFiles(current, library: library) { fileChoices }
                     if let next = nextInSeries {
                         nextCard(next, caption: "Next in the series", detail: SeriesShelf.place(of: next))
@@ -100,25 +102,25 @@ struct FinishedBookSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        // a book finished is worth a little ceremony: paper over the sheet as it opens
+        .overlay { PTConfetti(trigger: burst, origin: UnitPoint(x: 0.5, y: 0.12)).ignoresSafeArea() }
+        .task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            burst += 1
+        }
+        .onChange(of: picked) { _, stars in
+            if stars == 5 { burst += 1 }
+        }
         .presentationDetents([.medium, .large])
     }
 
     /// The book beside its cover, small: how long it took and what was kept from it.
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
-            Group {
-                if let cover = library.coverThumbnail(for: current, maxPixels: 240) {
-                    Image(uiImage: cover).resizable().scaledToFit()
-                } else {
-                    Image(systemName: current.isAudio ? "headphones" : "book.closed.fill")
-                        .font(.title2)
-                        .frame(width: 60, height: 90)
-                        .background(Color.ptAccent.opacity(0.2))
-                }
-            }
-            .frame(width: 60, height: 90)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .accessibilityHidden(true)
+            // the book as it stands on the shelf: its art, or its jacket
+            BookCoverView(book: current, cover: library.coverThumbnail(for: current, maxPixels: 240), showsBadges: false)
+                .frame(width: 60)
+                .ptTiltIn(delay: 0.1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(current.title)
                     .font(.headline)
@@ -149,17 +151,8 @@ struct FinishedBookSheet: View {
             router.openAfterDismissing(library.books.first { $0.id == next.id } ?? next, library: library)
         } label: {
             HStack(spacing: 12) {
-                Group {
-                    if let cover = library.coverThumbnail(for: next, maxPixels: 180) {
-                        Image(uiImage: cover).resizable().scaledToFit()
-                    } else {
-                        Image(systemName: next.isAudio ? "headphones" : "book.closed.fill")
-                            .frame(width: 40, height: 60)
-                            .background(Color.ptAccent.opacity(0.2))
-                    }
-                }
-                .frame(width: 44, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                BookCoverView(book: next, cover: library.coverThumbnail(for: next, maxPixels: 180), showsBadges: false)
+                    .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Text(next.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
@@ -190,6 +183,9 @@ struct FinishedBookSheet: View {
                         Image(systemName: n <= (picked ?? current.bmRating ?? 0) ? "star.fill" : "star")
                             .foregroundStyle(Color.ptAccent)
                             .font(.title2)
+                            // the stars up to the one picked fill and bounce
+                            .ptSymbolSwap(on: picked)
+                            .ptSymbolBounce(on: (picked ?? 0) >= n ? (picked ?? 0) : -n)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -220,7 +216,7 @@ struct FinishedBookSheet: View {
                       systemImage: drive ? "icloud.and.arrow.up" : "trash")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .ptButtonStyle(prominent: true)
             Text(drive
                  ? "The book stays in your library, with your place and notes, and can be downloaded again from Google Drive."
                  : "The book stays in your library, with your place, highlights and notes. Give it the file again to read it again.")

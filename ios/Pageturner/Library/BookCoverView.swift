@@ -2,12 +2,14 @@ import SwiftUI
 
 /// A book's cover — the real art when there is some, otherwise a designed
 /// jacket in a colour chosen from the title so the shelf isn't a wall of one
-/// gradient. Small badges mark audiobooks and how far you are.
+/// gradient — bound as a book (`ptBound`: nearly square corners, the spine and
+/// hinge, the page block past the fore-edge), as BookMaster draws its covers.
+/// Small badges mark audiobooks and how far you are. The one big cover on a
+/// screen is `BookSolidView`, the same book standing turned in the light.
 struct BookCoverView: View {
     let book: Book
     let cover: UIImage?
     var showsBadges = true
-    var corner: CGFloat = 6
     /// nil outside select mode; true/false draws the tick.
     var selected: Bool?
     /// The book's file has gone from the device.
@@ -30,21 +32,22 @@ struct BookCoverView: View {
                     jacket
                 }
             }
-            // a book, not a picture: the hinge by the spine and a little light across the top
-            .overlay { binding }
+            // a book, not a picture: its corners, spine and hinge, and its pages past the fore-edge — the boards' edges
+            // in the jacket's cloth, or the dark default under art
+            .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth)
             .overlay(alignment: .bottom) {
                 if showsBadges { badges }
             }
             // a cover is artwork with a fixed shape: its lettering and badges don't grow with the text size
             .dynamicTypeSize(...DynamicTypeSize.large)
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            // pale jackets (a white PDF page) still read against the page
-            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
             .overlay(alignment: .topTrailing) {
                 if let selected {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
                         .foregroundStyle(selected ? Color.ptAccent : Color.white)
+                        // ticked, the circle fills with a bounce
+                        .ptSymbolSwap(on: selected)
+                        .ptSymbolBounce(on: selected)
                         .background(Circle().fill(Color.black.opacity(selected ? 0 : 0.25)))
                         .padding(6)
                 }
@@ -55,59 +58,8 @@ struct BookCoverView: View {
             .accessibilityHidden(true)
     }
 
-    /// The hinge a hardback has along its spine, and the sheen of its paper — laid over art and jacket alike.
-    private var binding: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                LinearGradient(colors: [.white.opacity(0.13), .clear], startPoint: .topLeading, endPoint: UnitPoint(x: 0.75, y: 0.5))
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.22), location: 0),
-                        .init(color: .black.opacity(0.03), location: 0.55),
-                        .init(color: .white.opacity(0.16), location: 0.62),
-                        .init(color: .clear, location: 1),
-                    ],
-                    startPoint: .leading, endPoint: .trailing)
-                    .frame(width: max(3, proxy.size.width * 0.085))
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    /// A cloth-bound jacket for a book with no art: a colour chosen from its title and author, a ruled frame, the title in serif
-    /// and the author in small capitals. Lettering is sized to the cover, so a thumbnail is as tidy as a big one.
-    private var jacket: some View {
-        let base = Self.colour(for: book.title, author: book.author)
-        return GeometryReader { proxy in
-            let w = proxy.size.width
-            ZStack {
-                base
-                LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.24)], startPoint: .top, endPoint: .bottom)
-                RoundedRectangle(cornerRadius: max(1, w * 0.02), style: .continuous)
-                    .strokeBorder(.white.opacity(0.24), lineWidth: max(0.5, w * 0.007))
-                    .padding(w * 0.07)
-                VStack(spacing: w * 0.06) {
-                    Text(book.title)
-                        .font(.system(size: max(7, w * 0.125), weight: .semibold, design: .serif))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(5)
-                        .minimumScaleFactor(0.7)
-                    if !book.author.isEmpty, w >= 60 {
-                        Capsule().fill(.white.opacity(0.5)).frame(width: w * 0.2, height: max(0.5, w * 0.008))
-                        Text(book.author.uppercased())
-                            .font(.system(size: max(5.5, w * 0.066), weight: .medium, design: .serif))
-                            .tracking(w * 0.008)
-                            .opacity(0.88)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                    }
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, w * 0.15)
-                .padding(.vertical, w * 0.16)
-            }
-        }
-    }
+    /// A cloth-bound jacket for a book with no art — `JacketView`.
+    private var jacket: some View { JacketView(title: book.title, author: book.author) }
 
     private var badges: some View {
         HStack(alignment: .bottom) {
@@ -151,8 +103,8 @@ struct BookCoverView: View {
 
     /// Book cloth: oxblood, forest, navy, ochre… chosen from the book's title and author, so the same
     /// book always gets the same one and a shelf of plain jackets is a shelf of bound books, not a wall
-    /// of one hue. The colours and the hash are the web app's own (`BookJacket`), so a book that has no
-    /// art is one colour here and on BookMaster's pages.
+    /// of one hue. The colours and the hash are `BookJacket`'s, the same as BookMaster's
+    /// (`src/lib/cloth.ts`), so a book that has no art is one colour here and on BookMaster's pages.
     static func colour(for title: String, author: String) -> Color {
         Color(rgb: BookJacket.colour(title: title, author: author))
     }
@@ -161,6 +113,47 @@ struct BookCoverView: View {
     static func tint(for book: Book, cover: UIImage?) -> Color {
         if let average = cover?.averageColor { return Color(average) }
         return colour(for: book.title, author: book.author)
+    }
+}
+
+/// The cloth a book with no art is bound in: its colour from title and author, a ruled frame, the title in serif and the author
+/// in small capitals. Lettering is sized to what it is given, so a thumbnail is as tidy as a big one — and a search result, a
+/// catalogue entry or a finished book without art looks as bound as one on the shelf.
+struct JacketView: View {
+    let title: String
+    let author: String
+
+    var body: some View {
+        let base = BookCoverView.colour(for: title, author: author)
+        return GeometryReader { proxy in
+            let w = proxy.size.width
+            ZStack {
+                base
+                LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.24)], startPoint: .top, endPoint: .bottom)
+                RoundedRectangle(cornerRadius: max(1, w * 0.02), style: .continuous)
+                    .strokeBorder(.white.opacity(0.24), lineWidth: max(0.5, w * 0.007))
+                    .padding(w * 0.07)
+                VStack(spacing: w * 0.06) {
+                    Text(title)
+                        .font(.system(size: max(7, w * 0.125), weight: .semibold, design: .serif))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(5)
+                        .minimumScaleFactor(0.7)
+                    if !author.isEmpty, w >= 60 {
+                        Capsule().fill(.white.opacity(0.5)).frame(width: w * 0.2, height: max(0.5, w * 0.008))
+                        Text(author.uppercased())
+                            .font(.system(size: max(5.5, w * 0.066), weight: .medium, design: .serif))
+                            .tracking(w * 0.008)
+                            .opacity(0.88)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, w * 0.15)
+                .padding(.vertical, w * 0.16)
+            }
+        }
     }
 }
 
@@ -298,6 +291,8 @@ struct BookGrid: View {
                 missing: library.hasNoFile(book),
                 cloud: cloud,
                 hasTextVersion: hasTextVersion)
+                // the book's page grows out of this cover, and goes back into it (iOS 18)
+                .ptZoomSource(book.id)
             // a real jacket has no name printed on it, so the name goes under the cover where it always reads; a
             // generated jacket already names its book, and is not made to say it twice
             if cover != nil { coverName(book) }
@@ -318,6 +313,8 @@ struct BookGrid: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // the shelf comes up to meet the reader as it scrolls into view
+        .ptScrollReveal()
     }
 
     /// The book's name under its own art, in quiet type — where it always reads, on light jackets and dark alike.
@@ -344,7 +341,8 @@ struct BookGrid: View {
             ZStack(alignment: .topTrailing) {
                 BookCoverView(
                     book: book, cover: library.coverThumbnail(for: book, maxPixels: 128),
-                    showsBadges: false, corner: 6)
+                    showsBadges: false)
+                    .ptZoomSource(book.id)
                 if let selection {
                     Image(systemName: selection.wrappedValue.contains(book.id) ? "checkmark.circle.fill" : "circle")
                         .font(.caption.weight(.bold))

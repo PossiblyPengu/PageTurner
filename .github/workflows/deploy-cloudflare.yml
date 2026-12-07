@@ -3,7 +3,8 @@ name: Deploy to Cloudflare Pages
 # Deploys happen when CI goes green on main — never before. A commit that
 # fails lint/tests/version-check used to ship anyway because this ran on
 # every push in parallel with CI. To redeploy without a push (e.g. to bind a
-# rotated secret), run wrangler locally: wrangler pages deploy docs --branch main.
+# rotated secret), run wrangler locally: wrangler pages deploy docs --branch main,
+# then node scripts/prune-deployments.mjs pageturner.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -34,8 +35,18 @@ jobs:
           command: pages deploy docs --project-name=pageturner --branch=main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # the action installs the project's packages, and onnxruntime-node's CUDA download answers 404 (see ci.yml)
-          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+
+      # Each deployment keeps its own address and runs its own code with today's
+      # secrets, so old ones go: the newest two stay (live + one to roll back to).
+      - name: Delete old deployments
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        continue-on-error: true
+        run: node scripts/prune-deployments.mjs pageturner
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # wrangler-action has put wrangler here; if not, npx fetches it unasked.
+          npm_config_yes: "true"
 
       - name: Note the skipped deploy
         if: env.CLOUDFLARE_API_TOKEN == ''

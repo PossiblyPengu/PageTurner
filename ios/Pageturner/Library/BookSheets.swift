@@ -214,15 +214,26 @@ struct BookDetailSheet: View {
         return parts.isEmpty ? "Starting…" : parts.joined(separator: " · ")
     }
 
+    /// "EPUB  ·  1965  ·  Reading": what the book is, over its name.
+    private var kindLine: String {
+        var parts: [String] = [book.ext.uppercased()]
+        if let year = book.year { parts.append(year) }
+        if let status = book.bmStatus { parts.append(BMShelf.label(forStatus: status)) }
+        return parts.joined(separator: "  ·  ")
+    }
+
     /// The hero: the jacket centred on the page with its name under it, its progress a bar, the stars and the button —
     /// a book on display, with everything about it in the middle where the eye finds it.
     private var heroSection: some View {
         Section {
             VStack(spacing: 16) {
                 heroCover
-                VStack(spacing: 5) {
+                VStack(spacing: 6) {
+                    // what it is, as the eyebrow over its name: "EPUB · 1965 · Reading"
+                    PTEyebrow(kindLine)
+                        .multilineTextAlignment(.center)
                     Text(book.title)
-                        .font(.ptDisplay(.title2))
+                        .font(.ptDisplay(.title))
                         .multilineTextAlignment(.center)
                     if !book.author.isEmpty {
                         Button { router.librarySearch = book.author } label: {
@@ -233,13 +244,6 @@ struct BookDetailSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows this author’s books in the library")
                     }
-                    HStack(spacing: 6) {
-                        Text(book.ext.uppercased())
-                        if let year = book.year { Text("· \(year)") }
-                        if let status = book.bmStatus { Text("· \(BMShelf.label(forStatus: status))") }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity)
                 if let p = book.progression, p > 0.001, !isFinished {
@@ -280,17 +284,18 @@ struct BookDetailSheet: View {
     private var heroCover: some View {
         VStack(spacing: 12) {
             Button { changeCover = true } label: {
-                BookCoverView(book: book, cover: cover, showsBadges: false, corner: 12)
+                // the book standing in the light, turning in on its spine as its page opens, and never quite still after
+                BookSolidView(book: book, cover: cover, delay: 0.2)
                     .frame(width: 200)
                     .ptAnimation(.smooth(duration: 0.25), value: cover.map(ObjectIdentifier.init))
                     .overlay {
                         if coverFetching {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.black.opacity(0.25))
-                                .overlay { ProgressView().tint(.white) }
+                            ProgressView()
+                                .padding(12)
+                                .ptGlass(in: Circle())
                         }
                     }
-                    .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                    .ptFloat(lift: 3, tilt: 1.5, period: 7)
                     .overlay(alignment: .bottomTrailing) {
                         if cover != nil {
                             Image(systemName: "photo.badge.arrow.down")
@@ -398,6 +403,8 @@ struct BookDetailSheet: View {
                             .frame(minWidth: 36, minHeight: 44)
                             .contentShape(Rectangle())
                             .ptSymbolSwap(on: picked)
+                            // the stars up to the one picked bounce as they fill
+                            .ptSymbolBounce(on: (picked ?? 0) >= n ? (picked ?? 0) : -n)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(n == 1 ? "1 star" : "\(n) stars")
@@ -523,7 +530,8 @@ struct BookDetailSheet: View {
                 guard !candidate.coverURLs.isEmpty else { return }
                 coverFetching = true
                 Task {
-                    let ok = await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library)
+                    let ok = await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library,
+                                                             source: .pick)
                     coverFetching = false
                     coverFailed = !ok
                     // the jacket chosen here goes to BookMaster too
@@ -532,12 +540,10 @@ struct BookDetailSheet: View {
             },
             onCoverCropped: { image in
                 // a drawn jacket is already the whole file — written, not fetched
-                guard let jpeg = image.jpegData(compressionQuality: 0.85) else { coverFailed = true; return }
-                do {
-                    try jpeg.write(to: library.coverURL(for: book))
-                    library.coverChanged()
-                    BookMaster.shared.coverChosen(book.id, library: library)
-                } catch { coverFailed = true }
+                guard let jpeg = image.jpegData(compressionQuality: 0.85),
+                      library.setCover(jpeg, on: book.id, source: .pick)
+                else { coverFailed = true; return }
+                BookMaster.shared.coverChosen(book.id, library: library)
             }))
     }
 }
@@ -736,13 +742,13 @@ struct BookEditSheet: View {
                 if !removeCover, pickedImage == nil, !pickedCovers.isEmpty {
                     RemoteCover(urls: pickedCovers)
                         .frame(width: 70, height: 105)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .ptBound()
                 } else {
                     // the thumbnail is cached; cover(for:) would decode the full jacket per redraw
                     BookCoverView(
                         book: original,
                         cover: removeCover ? nil : (pickedImage ?? library.coverThumbnail(for: original, maxPixels: 300)),
-                        showsBadges: false, corner: 8)
+                        showsBadges: false)
                         .frame(width: 70)
                 }
                 if removeCover || pickedImage != nil || !pickedCovers.isEmpty {
@@ -854,15 +860,14 @@ struct BookEditSheet: View {
         book.seriesIndex = named.isEmpty ? nil : Double(typed).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         library.saveEdit(book, openedWith: original)
         if removeCover {
-            try? FileManager.default.removeItem(at: library.coverURL(for: book))
-            library.coverChanged()
+            library.removeCover(book.id)
         } else if let pickedImage, let jpeg = pickedImage.jpegData(compressionQuality: 0.85) {
-            try? jpeg.write(to: library.coverURL(for: book))
-            library.coverChanged()
-            BookMaster.shared.coverChosen(book.id, library: library)
+            if library.setCover(jpeg, on: book.id, source: .pick) {
+                BookMaster.shared.coverChosen(book.id, library: library)
+            }
         } else if !pickedCovers.isEmpty {
             Task {
-                if await MetadataLookup.applyCover(from: pickedCovers, to: book, library: library) {
+                if await MetadataLookup.applyCover(from: pickedCovers, to: book, library: library, source: .pick) {
                     BookMaster.shared.coverChosen(book.id, library: library)
                 }
             }
@@ -1050,14 +1055,14 @@ struct BookLookupSheet: View {
             if coverOnly || set.editions.count > 1 { previewing = set } else { pick(c) }
         } label: {
             VStack(spacing: 6) {
-                RemoteCover(urls: c.coverURLs)
+                RemoteCover(urls: c.coverURLs, jacket: (c.title, c.authors))
                     .frame(maxWidth: .infinity)
                     .aspectRatio(2 / 3, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .ptBound()
                     .overlay {
                         if set.editions.contains(where: isCurrent) {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(Color.ptAccent, lineWidth: 3)
+                            // inside the book's own edge (a stroke straddles it: twice as wide, the outer half cut off)
+                            BookShape().stroke(Color.ptAccent, lineWidth: 6).clipShape(BookShape())
                         }
                     }
                     .overlay(alignment: .topLeading) {
@@ -1099,7 +1104,7 @@ struct BookLookupSheet: View {
                 Text(c.title).font(.caption.weight(.medium)).lineLimit(2)
                 Text(c.authors).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 Text([c.year, c.pages.map { "\($0) pages" } ?? "", sourceKeys(c).joined(separator: " · ")].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                    .font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .top)
         }
@@ -1259,7 +1264,7 @@ private struct CoverPreviewSheet: View {
                         cropView(art)
                     } else {
                         RemoteCover(urls: shown.coverURLs, contentMode: .fit,
-                                    onLoad: { art = $0 })
+                                    jacket: (shown.title, shown.authors), onLoad: { art = $0 })
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -1274,13 +1279,12 @@ private struct CoverPreviewSheet: View {
                                     shown = edition
                                     art = nil
                                 } label: {
-                                    RemoteCover(urls: edition.coverURLs)
+                                    RemoteCover(urls: edition.coverURLs, jacket: (edition.title, edition.authors))
                                         .frame(width: 44, height: 66)
-                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                        .ptBound(pages: false)
                                         .overlay {
                                             if edition.id == shown.id {
-                                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                                    .strokeBorder(Color.ptAccent, lineWidth: 2)
+                                                BookShape().stroke(Color.ptAccent, lineWidth: 4).clipShape(BookShape())
                                             }
                                         }
                                 }
@@ -1304,7 +1308,7 @@ private struct CoverPreviewSheet: View {
                       ([shown.source] + shown.contributors).filter { !$0.contains("BookMaster") }.joined(separator: " · ")]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.ptMuted)
 
                 if cropping {
                     HStack(spacing: 16) {

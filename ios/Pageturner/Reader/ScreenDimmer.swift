@@ -8,8 +8,6 @@ enum ScreenDimmer {
     /// The brightness before it was turned down, and the level it was turned down to; nil when it is not.
     private static var held: (saved: Double, applied: Double)?
 
-    static var isDimmed: Bool { held != nil }
-
     static func dim() {
         guard held == nil else { return }
         let screen = UIScreen.main

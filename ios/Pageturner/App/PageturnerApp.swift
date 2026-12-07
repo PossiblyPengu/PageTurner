@@ -145,10 +145,10 @@ struct PageturnerApp: App {
                     await BookMaster.shared.flush()
                     await FolderWatcher.shared.scan(library: library)
                     await DriveSync.shared.scanIfDue(library: library)
-                    // the shelf pull and cover push are the expensive pair: every few minutes, not every foreground
+                    // the shelf pull (and the cover sync it starts) is the expensive part: every few minutes, not every
+                    // foreground
                     if BookMaster.shared.autoPullDue() {
                         await BookMaster.shared.pullShelf(into: library)
-                        await BookMaster.shared.pushCovers(from: library)
                     }
                     await Notifier.shared.refresh(notify: false)
                     SpotlightIndexer.shared.libraryChanged(library)

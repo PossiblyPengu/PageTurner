@@ -41,6 +41,8 @@ struct LibraryView: View {
     @State private var confirmingWantToRead = false
     /// "Later" on the backup reminder, until the view is next built.
     @State private var backupSnoozed = false
+    /// The shelf strip's gem slides from chip to chip in this.
+    @Namespace private var shelfGem
 
     /// Comics and Markdown have no system type everywhere — match them by extension.
     private static let extraTypes = ["cbz", "md", "markdown", "fb2", "fbz"].compactMap { UTType(filenameExtension: $0) }
@@ -220,9 +222,8 @@ struct LibraryView: View {
                     },
                     onPickCropped: { image in
                         reviewPicked = true
-                        if let jpeg = image.jpegData(compressionQuality: 0.85) {
-                            try? jpeg.write(to: library.coverURL(for: book))
-                            library.coverChanged()
+                        if let jpeg = image.jpegData(compressionQuality: 0.85),
+                           library.setCover(jpeg, on: book.id, source: .pick) {
                             BookMaster.shared.coverChosen(book.id, library: library)
                         }
                     })
@@ -377,6 +378,8 @@ struct LibraryView: View {
         }
         .padding(.top, 40)
         .padding(.horizontal, 18)
+        .ptSymbolBounceOnAppear()
+        .ptEntrance()
     }
 
     // MARK: The words inside the books
@@ -438,7 +441,7 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
             if let chapter = hit.chapter {
-                Text(chapter).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                Text(chapter).font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
             }
         }
         .padding(12)
@@ -518,12 +521,12 @@ struct LibraryView: View {
         authorFilter = nil
     }
 
-    /// The shelves, as a strip across the top of the wall: each one's word and its count, the shelf being shown in the
-    /// app's ink with a bar of the seal under it. The covers below own the page — a strip over them, not a margin beside.
+    /// The shelves, as a strip of chips across the top of the wall: each one's word and its count, the shelf being shown
+    /// poured like a gem. The covers below own the page — a strip over them, not a margin beside.
     @ViewBuilder
     private var shelfStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .center, spacing: 8) {
                 if let authorFilter { authorStripChip(authorFilter) }
                 ForEach(shelfKeys, id: \.self) { key in
                     // an author's books stand in for any shelf: none is shown as being on beside them
@@ -532,21 +535,15 @@ struct LibraryView: View {
                         shelfKey = key
                         authorFilter = nil
                     } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                Text(shelfLabel(key))
-                                    .font(.subheadline.weight(active ? .bold : .medium))
-                                    .foregroundStyle(active ? Color.primary : Color.secondary)
-                                    .lineLimit(1)
-                                Text("\(shelfCount(key))")
-                                    .font(.ptFolio(.caption2))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            Capsule()
-                                .fill(active ? Color.ptAccent : Color.clear)
-                                .frame(height: 3)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(shelfLabel(key))
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            Text("\(shelfCount(key))")
+                                .font(.ptFolio(.caption))
+                                .foregroundStyle(active ? Color.ptOnAccent : Color.ptMuted)
                         }
-                        .contentShape(Rectangle())
+                        .ptChip(active, in: shelfGem)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
@@ -554,8 +551,14 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 2)
+            // room for the shown chip's shadow, which the strip would otherwise clip
+            .padding(.vertical, 8)
+            // the gem slides to the shelf picked, with a little spring
+            .ptAnimation(.spring(duration: 0.45, bounce: 0.25), value: activeShelfKey)
+            .ptAnimation(.spring(duration: 0.45, bounce: 0.25), value: authorFilter)
+            .sensoryFeedback(.selection, trigger: activeShelfKey)
         }
+        .padding(.vertical, -6)
     }
 
     /// "Added “Dune”", "Added 3 books".
@@ -596,20 +599,15 @@ struct LibraryView: View {
     private func authorStripChip(_ author: String) -> some View {
         let count = library.books.filter { BMShelf.sameAuthor(author, $0.author) && $0.textVersionOf == nil }.count
         return Button { showAll() } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Image(systemName: "xmark").font(.caption2.weight(.bold))
-                    Text(author)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
-                    Text("\(count)")
-                        .font(.ptFolio(.caption2))
-                        .foregroundStyle(.tertiary)
-                }
-                Capsule().fill(Color.ptAccent).frame(height: 3)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "xmark").font(.caption2.weight(.bold))
+                Text(author)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text("\(count)")
+                    .font(.ptFolio(.caption))
             }
-            .contentShape(Rectangle())
+            .ptChip(true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Books by \(author), \(count == 1 ? "1 book" : "\(count) books")")
@@ -647,6 +645,8 @@ struct LibraryView: View {
                 Text("Watch a folder in Settings")
             }
         }
+        .ptSymbolBounceOnAppear()
+        .ptEntrance()
     }
 
     // MARK: Toolbar
@@ -950,7 +950,13 @@ struct LibraryView: View {
         // the jacket is fetched off the pick — the callback itself stays synchronous
         if !candidate.coverURLs.isEmpty,
            !FileManager.default.fileExists(atPath: library.coverURL(for: book).path) {
-            Task { await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library, onlyIfMissing: true) }
+            Task {
+                // the reader chose this match, so its jacket is theirs — and goes on to BookMaster as theirs
+                if await MetadataLookup.applyCover(from: candidate.coverURLs, to: book, library: library,
+                                                   source: .pick, onlyIfMissing: true) {
+                    BookMaster.shared.coverChosen(book.id, library: library)
+                }
+            }
         }
     }
 

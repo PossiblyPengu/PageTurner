@@ -7,14 +7,19 @@ struct ReadingStatsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var stats: ReadingStats { log.stats }
+    /// The week's figure on the hero, scaled with the reader's text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var heroFigure: CGFloat = 60
+    /// The fortnight's bars rise from the floor, one after another, as the sheet opens.
+    @State private var risen = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    figures
-                    chart
-                    books
+                    hero.ptEntrance(0)
+                    figures.ptEntrance(1)
+                    chart.ptEntrance(2)
+                    books.ptEntrance(3)
                 }
                 .padding(18)
                 .ptReadableWidth()
@@ -40,6 +45,25 @@ struct ReadingStatsSheet: View {
 
     // MARK: The numbers
 
+    /// The week, on the screen's poured surface: one big figure and the streak under it.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PTEyebrow("This week", colour: .white.opacity(0.92))
+            // the week counts up as the sheet opens
+            PTCountUp(value: stats.minutesLast7Days, format: { ReadingStats.duration(minutes: $0) }, delay: 0.25)
+                .font(.system(size: heroFigure, weight: .bold, design: .serif).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(heroLine)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.92))
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ptHero()
+        .accessibilityElement(children: .combine)
+    }
+
     private var figures: some View {
         VStack(spacing: 0) {
             figure("Today", daily)
@@ -52,7 +76,16 @@ struct ReadingStatsSheet: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 3)
-        .ptCard(cornerRadius: 18)
+        .ptCard(cornerRadius: 22)
+    }
+
+    /// "3-day streak · best 5 days", or the sittings so far before there is a streak.
+    private var heroLine: String {
+        guard stats.currentStreak > 0 else {
+            return "\(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings") in all"
+        }
+        let now = "\(stats.currentStreak)-day streak"
+        return stats.longestStreak > stats.currentStreak ? "\(now) · best \(Self.streak(stats.longestStreak))" : now
     }
 
     private var streakLine: String {
@@ -98,11 +131,14 @@ struct ReadingStatsSheet: View {
         return VStack(alignment: .leading, spacing: 12) {
             PTRunningHead(title: "Last \(days.count) days")
             HStack(alignment: .bottom, spacing: 5) {
-                ForEach(days) { day in
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
                     VStack(spacing: 5) {
                         Capsule()
-                            .fill(day.minutes > 0 ? Color.ptAccent : Color.ptAccent.opacity(0.14))
+                            .fill(day.minutes > 0 ? AnyShapeStyle(LinearGradient.ptGem) : AnyShapeStyle(Color.ptAccent.opacity(0.14)))
                             .frame(height: max(4, 64 * day.minutes / peak))
+                            // each day's bar rises from the floor a beat after the one before it
+                            .scaleEffect(x: 1, y: risen ? 1 : 0.02, anchor: .bottom)
+                            .ptAnimation(.spring(duration: 0.7, bounce: 0.3).delay(0.35 + Double(index) * 0.04), value: risen)
                         Text(day.date.formatted(.dateTime.weekday(.narrow)))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -113,9 +149,10 @@ struct ReadingStatsSheet: View {
                 }
             }
             .frame(height: 84, alignment: .bottom)
+            .onAppear { risen = true }
         }
         .padding(14)
-        .ptCard(cornerRadius: 18)
+        .ptCard(cornerRadius: 22)
     }
 
     // MARK: By book
@@ -146,7 +183,7 @@ struct ReadingStatsSheet: View {
                 }
             }
             .padding(14)
-            .ptCard(cornerRadius: 18)
+            .ptCard(cornerRadius: 22)
         }
     }
 

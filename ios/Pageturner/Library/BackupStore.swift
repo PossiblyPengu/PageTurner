@@ -2,10 +2,10 @@ import Foundation
 import ReadiumZIPFoundation
 import UniformTypeIdentifiers
 
-/// Export/restore the library as a single zip — same container layout as the
-/// PWA (`data.json` + `files/` + `covers/`), so a backup is portable. iOS
-/// records are marked `platform: "ios"`; the restore path also understands
-/// web backups and maps their records onto native `Book`s.
+/// Export/restore the library as a single zip (`data.json` + `files/` + `covers/`; the
+/// layout is in `docs/backup-format.md`). iOS records are marked `platform: "ios"`; the
+/// restore path also understands the backups the old web app made and maps their records
+/// onto native `Book`s.
 @MainActor
 final class BackupStore {
     enum BackupError: LocalizedError {
@@ -106,16 +106,15 @@ final class BackupStore {
             guard let d = try? encoder.encode(b),
                   var o = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
             else { return nil }
-            // Web-compatible fields so this backup also restores into the
-            // PWA: fileKeys point at the files/ entries, dates become ms,
-            // progress is the {fraction, positionSec} shape the web uses.
+            // The documented backup shape: fileKeys point at the files/ entries,
+            // dates become ms, progress is the {fraction, positionSec} shape.
             let names = b.fileNames.isEmpty ? [b.fileName] : b.fileNames
             o["kind"] = b.isAudio ? "audio" : "book"
             o["format"] = b.ext.uppercased()
             o["fileKey"] = b.fileName
             o["fileKeys"] = names
             o["hasCover"] = fm.fileExists(atPath: library.coverURL(for: b).path)
-            // the web app's names for the same details
+            // the backup format's names for the same details
             if let blurb = b.bookDescription { o["desc"] = blurb }
             var identifiers: [String: String] = [:]
             if let isbn = b.isbn { o["isbn"] = isbn; identifiers[isbn.count == 10 ? "isbn10" : "isbn13"] = isbn }
@@ -193,7 +192,7 @@ final class BackupStore {
 
     // MARK: - Import
 
-    /// Restores a backup made by this app or the PWA. Books merge into the
+    /// Restores a backup made by this app or by the old web app. Books merge into the
     /// library — a book already present is skipped, not duplicated.
     func importBackup(_ url: URL) async throws -> RestoreResult {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -394,7 +393,7 @@ final class BackupStore {
         // rather than carry it into a locate() or a percent push
         if let p = book.progression { book.progression = min(max(p, 0), 1) }
         if let pos = book.audioPosition, !pos.isFinite || pos < 0 { book.audioPosition = nil }
-        // the details the web app kept: blurb, year, ISBN, Open Library id, shelves
+        // the details the old web app's backups kept: blurb, year, ISBN, Open Library id, shelves
         if let blurb = rec["desc"] as? String, !blurb.isEmpty { book.bookDescription = blurb }
         if let year = rec["year"] as? String, !year.isEmpty { book.year = year }
         let ids = rec["identifiers"] as? [String: Any] ?? [:]

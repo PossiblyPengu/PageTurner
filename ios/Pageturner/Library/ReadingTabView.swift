@@ -10,14 +10,22 @@ struct ReadingTabView: View {
     private let playback = PlaybackCoordinator.shared
 
     var body: some View {
-        if let book = router.reading {
-            ReaderView(book: book, library: library) { router.leaveReading(library: library) }
-                // a different book needs a new reader, not a reused one
-                .id(book.id)
-        } else if let player = playback.player {
-            NowPlayingView(player: player, onStop: { playback.stop() }) { router.leaveReading(library: library) }
-        } else {
-            ReadingNowView(onBrowse: { router.tab = .library })
+        ZStack {
+            if let book = router.reading {
+                ReaderView(book: book, library: library) { router.leaveReading(library: library) }
+                    // a different book needs a new reader, not a reused one
+                    .id(book.id)
+                    // the reader is shown and taken away at once: its pages are laid out for the screen it opens on
+                    .transition(.identity)
+            } else if let player = playback.player {
+                NowPlayingView(player: player, onStop: { playback.stop() }) { router.leaveReading(library: library) }
+                    // the player rises from the bottom as an audiobook starts, and sinks back when it is stopped
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                ReadingNowView(onBrowse: { router.tab = .library })
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
         }
+        .ptAnimation(.spring(duration: 0.55, bounce: 0.15), value: playback.player.map { ObjectIdentifier($0) })
     }
 }

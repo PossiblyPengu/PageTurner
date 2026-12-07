@@ -4,24 +4,10 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
-/js/*
-  Cache-Control: no-cache
-
-/css/*
-  Cache-Control: no-cache
-
 /icons/*
   Cache-Control: public, max-age=86400, must-revalidate
 
-/fonts/*
-  Cache-Control: public, max-age=604800, must-revalidate
-
-/vendor/*
-  Cache-Control: public, max-age=604800, must-revalidate
-
+# The service worker that retired the old web app: always fetched fresh, so a browser that still has the
+# app installed picks it up and cleans up after itself.
 /sw.js
   Cache-Control: no-cache
-
-/manifest.json
-  Content-Type: application/manifest+json
-  Cache-Control: public, max-age=86400
