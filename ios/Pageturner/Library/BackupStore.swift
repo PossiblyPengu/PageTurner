@@ -34,6 +34,50 @@ final class BackupStore {
 
     init(library: LibraryStore) { self.library = library }
 
+    /// Whether a backup carries the book files too (Settings → Backup). Off: they are the big part of a library, they
+    /// are already in Files or Google Drive, and a backup is small and quick without them.
+    static let includeFilesKey = "backup-include-files"
+
+    static var includesFiles: Bool { UserDefaults.standard.bool(forKey: includeFilesKey) }
+
+    // MARK: - Preferences
+
+    /// Every preference the app keeps — the reader's theme, type, goals, appearance, audio, read-aloud voices — as one
+    /// plist, base64 in the index. What belongs to this phone or to an account stays out: a folder's security-scoped
+    /// bookmark (it means nothing on another phone), BookMaster's own account, shelf and queue, and anything that names
+    /// a credential, which the Keychain holds and a backup never carries.
+    static func preferences() -> String? {
+        var kept: [String: Any] = [:]
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where carries(key) {
+            kept[key] = value
+        }
+        guard !kept.isEmpty,
+              let data = try? PropertyListSerialization.data(fromPropertyList: kept, format: .binary, options: 0)
+        else { return nil }
+        return data.base64EncodedString()
+    }
+
+    /// A preference that can travel.
+    static func carries(_ key: String) -> Bool {
+        guard !key.hasPrefix("Apple"), !key.hasPrefix("NS") else { return false }
+        let lowered = key.lowercased()
+        for word in ["token", "secret", "password", "keychain", "credential", "bookmark",
+                      "bm-user", "bm-shelf", "bm-queue", "account"] where lowered.contains(word) {
+            return false
+        }
+        return true
+    }
+
+    /// Put a backup's preferences back. A value this build doesn't know is kept anyway (a newer build's): the settings
+    /// are read again the next time a book is opened.
+    static func applyPreferences(_ base64: String) {
+        guard let data = Data(base64Encoded: base64),
+              let values = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+        else { return }
+        let defaults = UserDefaults.standard
+        for (key, value) in values where carries(key) { defaults.set(value, forKey: key) }
+    }
+
     private var booksDir: URL {
         fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Books", isDirectory: true)
@@ -47,9 +91,12 @@ final class BackupStore {
     func exportBackup() async throws -> URL {
         // snapshot everything the detached worker needs while on MainActor
         let books = library.books
-        let files: [(name: String, url: URL)] = books.flatMap { b in
-            library.fileURLs(for: b).map { ($0.lastPathComponent, $0) }
-        }
+        // the book files only when asked for: they are the big part of a library, and the reader keeps them in Files
+        // or Google Drive — a book restored without its file comes back whole, and is given it after
+        let withFiles = Self.includesFiles
+        let files: [(name: String, url: URL)] = withFiles
+            ? books.flatMap { b in library.fileURLs(for: b).map { ($0.lastPathComponent, $0) } }
+            : []
         let covers: [(name: String, url: URL)] = books.map {
             ($0.id.uuidString, library.coverURL(for: $0))
         }
@@ -89,6 +136,8 @@ final class BackupStore {
         logEncoder.dateEncodingStrategy = .secondsSince1970
         let readingLog: Any = (try? logEncoder.encode(ReadingLog.shared.sessions))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? []
+        // the settings, read here on the main thread and carried into the archive below
+        let preferences = Self.preferences() ?? ""
         let stamp = ISO8601DateFormatter.string(
             from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         let dest = fm.temporaryDirectory.appendingPathComponent("pageturner-backup-\(stamp).zip")
@@ -119,6 +168,10 @@ final class BackupStore {
                 "books": bookData,
                 "fileMeta": fileMeta,
                 "readingLog": readingLog,
+                // everything a reader had set up — the goals, the theme, the voices — so a new install isn't bare
+                "preferences": preferences,
+                // false when the book files were left out: a restore then keeps each book without its file
+                "filesIncluded": withFiles,
             ]
             let indexData = try JSONSerialization.data(withJSONObject: index, options: .prettyPrinted)
             try await archive.addEntry(
@@ -173,6 +226,8 @@ final class BackupStore {
         if restored > 0 { library.restoreFinished() }
         // the sittings come back too — merged, so restoring onto the same phone counts none twice
         if let log = staged.readingLog { ReadingLog.shared.merge(log) }
+        // and the settings: goals, theme, voices and the rest, which a new install would otherwise start from nothing
+        if let preferences = staged.preferences { Self.applyPreferences(preferences) }
         return (restored, skipped)
     }
 
@@ -184,6 +239,8 @@ final class BackupStore {
         var covers: [String: URL]
         /// The reading log's sittings, as JSON (a backup from before it was kept, or from the web, has none).
         var readingLog: Data?
+        /// The settings the backup carries, base64 (a backup made before they were kept has none).
+        var preferences: String?
     }
 
     /// Reads `data.json` and extracts every `files/`/`covers/` payload into
@@ -209,7 +266,8 @@ final class BackupStore {
             books: rawBooks,
             fileMeta: index["fileMeta"] as? [String: [String: Any]] ?? [:],
             files: [:], covers: [:],
-            readingLog: (index["readingLog"] as? [Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            readingLog: (index["readingLog"] as? [Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) },
+            preferences: index["preferences"] as? String
         )
         for entry in try await archive.entries() where entry.type == .file {
             if entry.path.hasPrefix("files/") {
@@ -263,7 +321,9 @@ final class BackupStore {
                 // (and skip the book), so it counts as restored.
                 if !fm.fileExists(atPath: destination.path) { files.append((src, destination)) }
             } else if book.drive == nil, !book.fileRemoved {
-                throw BackupError.missingPayload
+                // a backup made without the book files: the book comes back whole — place, notes, shelves and cover —
+                // as one kept without its file, which the library offers to give back (`relink`)
+                book.fileRemoved = true
             }
         }
         try BackupFiles.install(files, using: fm)

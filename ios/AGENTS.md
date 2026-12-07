@@ -39,6 +39,9 @@ list and `ios/DESIGN.md` for the Liquid Glass design rules.
   `ios.yml` rolls it onto the `ios-latest` release each green build (`ios/scripts/publish-release.sh`);
   `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes both as
   `pageturner.pages.dev/altstore[-nightly].json`; screens are pinned from a simulator run (`ios/screens-baseline/README.md`).
+  `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
+  `buildVersion` with `CFBundleVersion` (every build number rises, which is what AltStore/SideStore compare) and tells
+  the reader a newer build is published — it never installs one, because a sideloaded app can't replace itself.
 - `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`ios/scripts/simulator-shots.sh`) and photographed; the
   `simulator-screens` artifact holds PNGs, the app's log and any crash report. The launch arguments

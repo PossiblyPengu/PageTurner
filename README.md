@@ -62,6 +62,10 @@ Add a source once in AltStore or SideStore (Sources → +) and new builds show u
 
 (Those redirect to the rolling-release feeds, so `releases/download/ios-stable/altstore.json` and `releases/download/ios-latest/altstore.json` work too.) The feed lists recent versions with notes and the permissions the IPA actually declares; a news entry per stable release is what makes the apps badge the update.
 
+Pageturner checks those same feeds itself: **Settings → Updates** says whether a newer build is published, which channel it is from, and what changed — with the source link to copy. It can't install the update (a sideloaded app can't replace itself): AltStore or SideStore does, from the source added once.
+
+Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive, and **Restore a Backup…** puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again. (An update over the app keeps your library; a lapsed signature deletes it.)
+
 Every green build on `main` publishes the nightly source (the **Publish iOS build** workflow does the same by hand for any run you pick); every `v*` tag refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
 
 ### Build

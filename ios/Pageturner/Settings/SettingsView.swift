@@ -9,7 +9,7 @@ enum SettingsDestination: String, Hashable {
     // the library
     case library, backup, drive
     // support
-    case diagnostics
+    case updates, diagnostics
 }
 
 /// The app's settings, reachable from every tab: a short list of topics, each its own page — the BookMaster
@@ -23,6 +23,8 @@ struct SettingsView: View {
     private let bookMaster = BookMaster.shared
     private let notifier = Notifier.shared
     private let watcher = FolderWatcher.shared
+    /// The last update check, for the Updates row's detail — the page itself does the checking.
+    @ObservedObject private var updater = Updater.shared
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -75,6 +77,7 @@ struct SettingsView: View {
             (.library, "Library & import", "books.vertical.fill", .ptSage),
             (.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim),
             (.backup, "Backup", "externaldrive.fill", .ptPlum),
+            (.updates, "Updates", "arrow.down.circle", .ptVerdigris),
             (.diagnostics, "Diagnostics", "stethoscope", .secondary),
         ]
         if bookMaster.isLinked {
@@ -115,6 +118,7 @@ struct SettingsView: View {
                 row(.backup, "Backup", "externaldrive.fill", .ptPlum)
             }
             Section {
+                row(.updates, "Updates", "arrow.down.circle", .ptVerdigris, detail: updaterDetail)
                 row(.diagnostics, "Diagnostics", "stethoscope", .secondary)
                 LabeledContent("Version", value: version)
             } header: {
@@ -167,6 +171,12 @@ struct SettingsView: View {
         notifier.enabled ? "On" : "Off"
     }
 
+    /// What the last check found — nothing until the Updates page has read the feeds.
+    private var updaterDetail: String? {
+        guard let checked = updater.checked, updater.problem == nil else { return nil }
+        return updater.newest == nil ? "Up to date" : "A newer build is published"
+    }
+
     private func row(
         _ page: SettingsDestination, _ title: String, _ symbol: String, _ tint: Color, detail: String? = nil
     ) -> some View {
@@ -190,6 +200,7 @@ struct SettingsView: View {
         case .library: LibrarySettingsPage()
         case .backup: BackupSettingsPage()
         case .drive: GoogleDriveSettingsPage()
+        case .updates: UpdatesSettingsPage()
         case .diagnostics: DiagnosticsSettingsPage()
         }
     }

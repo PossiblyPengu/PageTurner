@@ -259,9 +259,18 @@ struct BackupSettingsPage: View {
     @State private var showDriveBackups = false
     @State private var driveRestore: GoogleDrive.File?
     @State private var backupBusy = false
+    /// Off: a backup is small and quick — the books, covers, places, notes and settings, without their files.
+    @AppStorage(BackupStore.includeFilesKey) private var includeFiles = false
 
     var body: some View {
         PTForm {
+            Section {
+                Toggle("Include book files", isOn: $includeFiles)
+            } header: {
+                Text("What a backup holds")
+            } footer: {
+                Text("Off, a backup is small and quick: every book, its cover, its place, its highlights and shelves, the reading log and the settings. The files themselves stay where they are — Files or Google Drive. A book restored without its file can be given it again.")
+            }
             AutoBackupSection()
             byHand
         }

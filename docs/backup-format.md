@@ -25,6 +25,11 @@ is.
   are already compressed, and the archive is assembled by reference so a
   multi-gigabyte library is never copied into memory. Readers still inflate old
   deflated backups.
+- `files/` is optional in an iOS backup: with **Settings → Backup → Include book files** off (the default)
+  it is empty, and the backup holds the books' records, covers, reading log and settings only. A book restored
+  without its file comes back as one kept without one (`fileRemoved`), with its place, notes and shelves — its
+  file can be given back afterwards (`relink`, or a download from Google Drive). The web export always includes
+  the files.
 - A file key must decode to a plain name: no `/`, no `..`. iOS drops such an
   entry rather than writing outside its staging directory (zip-slip), and the
   web keys (`file:<id>`, `file:<id>:<n>`) never contain either.
@@ -45,6 +50,8 @@ is.
 | `fileMeta` | object | `{ [fileKey]: { name, size, type } }`. `size` must equal the entry's byte length; `name` is the original file name (iOS uses its extension); `type` is the MIME type. |
 | `kv` | object | Web settings and the shelf list (`collections`), minus `watch:` keys. **Web-only today** — iOS ignores it. |
 | `readingLog` | array | iOS-only: reading sittings for stats and streaks. The web ignores it. |
+| `preferences` | string | iOS-only: the app's own settings — reader theme and type, goals, appearance, audio and read-aloud, voices — as a base64 property list, restored with the books. A credential (the Keychain holds those), a security-scoped folder bookmark and BookMaster's account, shelf and queue are never in it. A backup from before it existed restores without them. The web ignores it. |
+| `filesIncluded` | bool | iOS-only: false when the backup was made without the book files (the default). Informational — a restore works from the entries that are there. The web ignores it. |
 | `platform` | `"ios"` | iOS-only. Present, every record is decoded as a native `Book`; absent, records are web records (detected by `fileKey`/`fileKeys`). The web ignores it. |
 
 ## Book records
