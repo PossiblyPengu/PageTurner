@@ -33,7 +33,7 @@ struct PlaybackSection: View {
         } header: {
             Text("Playback")
         } footer: {
-            Text("The same skips answer the lock screen and your headset. Voice boost evens out quiet and loud speech; trim silence speeds through pauses.")
+            Text("Voice boost evens out speech; trim silence skips the pauses.")
         }
         .onChange(of: rate) { _, r in
             PlaybackCoordinator.shared.player?.rate = Float(r)

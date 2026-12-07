@@ -27,7 +27,7 @@ struct ShelvesSheet: View {
             PTList {
                 Section {
                     if library.shelves.isEmpty {
-                        Text("A shelf is a name you give a group of books — “Holiday reads”, “Next up”.")
+                        Text("A shelf is a name for a group of books.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -69,7 +69,7 @@ struct ShelvesSheet: View {
                         }
                     }
                 } footer: {
-                    if !library.shelves.isEmpty { Text("Swipe a shelf to rename or delete it. Deleting a shelf keeps its books.") }
+                    if !library.shelves.isEmpty { Text("Swipe a shelf to rename or delete it.") }
                 }
                 Section {
                     Button { showNew = true } label: { Label("New Shelf…", systemImage: "plus") }

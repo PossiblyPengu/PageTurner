@@ -237,7 +237,7 @@ struct FinishedBookSheet: View {
                     dismiss()
                 }
             } message: {
-                Text("Your place, highlights and notes go with it. Your BookMaster shelf isn’t touched.")
+                Text("Your place, highlights and notes go with it.")
             }
             Button {
                 dismiss()

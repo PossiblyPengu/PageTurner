@@ -56,7 +56,7 @@ struct PronunciationEditor: View {
                     }
                     .disabled(saidText.isEmpty)
                 } footer: {
-                    Text("Spell it the way it sounds. Hyphens split it into parts and capitals can stress one — try a few spellings and listen. It is used by every voice, from the next sentence.")
+                    Text("Spell it how it sounds: hyphens split, capitals stress.")
                 }
                 if let book {
                     Section {
@@ -128,7 +128,7 @@ struct PronunciationListView: View {
                 ContentUnavailableView(
                     "No Words Taught Yet",
                     systemImage: "character.bubble",
-                    description: Text("Select a word in a book and choose Pronounce to teach the voice how to say it, or add one here."))
+                    description: Text("Select a word and choose Pronounce, or add one here."))
             }
             if !everyBook.isEmpty {
                 Section("Every Book") {

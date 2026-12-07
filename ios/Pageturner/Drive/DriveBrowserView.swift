@@ -219,7 +219,7 @@ private struct SignInPrompt: View {
                 .foregroundStyle(.secondary)
             Text("Sign in to Google Drive")
                 .font(.headline)
-            Text("Pageturner reads the files you pick, and writes only its own backup folder.")
+            Text("Pageturner writes only its own backup folder.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

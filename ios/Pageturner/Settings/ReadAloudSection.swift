@@ -34,7 +34,7 @@ struct ReadAloudSection: View {
         } header: {
             Text("Read Aloud")
         } footer: {
-            Text("Choose a voice from this iPhone, or a neural one — it downloads once (20–140 MB, shown on each voice), sounds more natural and keeps reading with the screen locked. Automatic picks the best installed voice for each book’s language; Enhanced and Premium device voices can be added under Settings → Accessibility → Spoken Content → Voices.")
+            Text("A neural voice downloads once and reads with the screen locked.")
         }
         .onChange(of: rate) { _, _ in save() }
         .onChange(of: voice) { _, _ in save() }

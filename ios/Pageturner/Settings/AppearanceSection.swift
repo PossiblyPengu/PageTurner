@@ -17,7 +17,7 @@ struct AppearanceSection: View {
         } header: {
             Text("Appearance")
         } footer: {
-            Text("The reader keeps its own page themes; this is the app around the books.")
+            Text("The reader keeps its own page themes.")
         }
     }
 }

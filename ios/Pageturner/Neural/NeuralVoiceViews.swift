@@ -33,7 +33,7 @@ struct SavedVoicesView: View {
                             .accessibilityAction(named: "Delete") { remove(voice) }
                     }
                 } footer: {
-                    Text("\(NeuralVoiceSummary.text(for: store)) in all. Deleting a voice frees its space; you can download it again whenever you like. Swipe a voice to delete it.")
+                    Text("\(NeuralVoiceSummary.text(for: store)) in all. Swipe to delete one.")
                 }
                 }
             }

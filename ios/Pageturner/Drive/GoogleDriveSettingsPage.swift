@@ -35,7 +35,7 @@ struct GoogleDriveSettingsPage: View {
         .confirmationDialog("Sign out of Google Drive?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) { Task { await auth.signOut() } }
         } message: {
-            Text("Backups to Drive and the watched folder stop until you sign in again. Nothing in your Drive is touched.")
+            Text("Backups and the watched folder stop until you sign in again.")
         }
         .task { if auth.signedIn { await auth.loadAccount() } }
     }
@@ -57,7 +57,7 @@ struct GoogleDriveSettingsPage: View {
         } header: {
             Text("Sign-in")
         } footer: {
-            Text("Pageturner reads the files you pick, and writes only a “\(GoogleDrive.backupFolderName)” folder of its own. Nothing is sent anywhere but your own Drive.")
+            Text("Pageturner writes only its own backup folder in your Drive.")
         }
     }
 
@@ -73,7 +73,7 @@ struct GoogleDriveSettingsPage: View {
         } header: {
             Text("Account")
         } footer: {
-            Text("Browse to pick books to add to your library. The same sign-in serves the watched folder and Drive backups.")
+            Text("The same sign-in serves the watched folder and backups.")
         }
     }
 
@@ -84,7 +84,7 @@ struct GoogleDriveSettingsPage: View {
         } header: {
             Text("Downloads")
         } footer: {
-            Text("Books from Drive are added to your library without being downloaded: open one and tap Download. Downloads go on with the app closed, and pick up again after a lost connection. Large audiobooks are best on Wi-Fi. A book downloaded from its page opens when it is in, unless you are reading another.")
+            Text("A Drive book arrives without its file: open it and tap Download.")
         }
     }
 
@@ -113,7 +113,7 @@ struct GoogleDriveSettingsPage: View {
         } header: {
             Text("Watch a folder")
         } footer: {
-            Text("New EPUB, PDF, CBZ and audio files that land in the folder — or in a folder inside it — are added to your library when Pageturner opens, at most every ten minutes. They are not downloaded: open a book and tap Download.")
+            Text("New books in the folder are added when Pageturner opens.")
         }
     }
 
@@ -123,7 +123,7 @@ struct GoogleDriveSettingsPage: View {
                 Label("Back up to Google Drive", systemImage: "externaldrive.badge.icloud")
             }
         } footer: {
-            Text("Choose Google Drive under Backup → Back up to. Restoring a backup from Drive is there too.")
+            Text("Choose Google Drive under Backup → Back up to.")
         }
     }
 }
@@ -158,7 +158,7 @@ struct DriveBackupsView: View {
                 if loading { ProgressView() }
                 else if backups.isEmpty, error == nil {
                     ContentUnavailableView("No backups in Google Drive", systemImage: "externaldrive",
-                                           description: Text("Turn on Back up automatically and choose Google Drive, then Back Up Now."))
+                                           description: Text("Turn on Back up automatically and choose Google Drive."))
                 }
             }
             .ptSoftScrollEdges()

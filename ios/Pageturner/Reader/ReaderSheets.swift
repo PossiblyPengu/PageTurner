@@ -63,7 +63,7 @@ struct QuickLightSheet: View {
                     }
                     Toggle("Reading ruler", isOn: $settings.ruler)
                 } footer: {
-                    Text("Dimming and warmth are for this app only; the ruler shades everything but a few lines.")
+                    Text("Dimming and warmth are for this app only.")
                 }
             }
             .navigationTitle("Light")

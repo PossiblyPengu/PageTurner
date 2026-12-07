@@ -222,7 +222,7 @@ struct BMLinkPrompt: View {
                 Text("Your reading life, together")
                     .font(.ptDisplay(.largeTitle))
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Link BookMaster to bring your shelf, streaks, goals, quotes and the other reader into Pageturner.")
+                Text("Link BookMaster to see your shelf, streaks and the other reader.")
                     .font(.body)
                     .foregroundStyle(.white.opacity(0.92))
                     .fixedSize(horizontal: false, vertical: true)

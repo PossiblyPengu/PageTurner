@@ -9,7 +9,6 @@ struct AutoBackupSection: View {
     @AppStorage("backup-auto-keep") private var keep = 3
     @AppStorage("backup-auto-dest") private var destination = "folder"
     @State private var showPicker = false
-    @State private var libraryBytes: Int64?
     @State private var error: String?
     private let backup = AutoBackup.shared
 
@@ -57,7 +56,6 @@ struct AutoBackupSection: View {
         .onChange(of: enabled) { _, _ in backup.scheduleBackground() }
         .onChange(of: destination) { _, _ in backup.scheduleBackground() }
         .onChange(of: intervalRaw) { _, _ in backup.scheduleBackground() }
-        .task { libraryBytes = await AutoBackup.libraryBytes(library) }
     }
 
     @ViewBuilder
@@ -86,13 +84,7 @@ struct AutoBackupSection: View {
     }
 
     private var footer: String {
-        var text = "A backup holds every book file"
-        if let libraryBytes, libraryBytes > 0 {
-            text += ", so each copy is about \(AutoBackup.sizeText(libraryBytes))"
-        }
-        text += ". Pageturner makes one when you open it and a backup is due, and overnight while charging when iOS allows — "
-            + "iOS decides when, so opening the app is the reliable one. A folder in iCloud Drive counts against your iCloud storage; "
-            + "a backup in Google Drive counts against its storage and is sent over Wi-Fi or cellular."
-        return text
+        // short: the destination and the interval above say the rest
+        "A copy is made when Pageturner opens and one is due"
     }
 }

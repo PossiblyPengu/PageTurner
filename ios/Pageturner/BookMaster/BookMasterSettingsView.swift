@@ -55,7 +55,7 @@ struct BookMasterAccountPage: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("The link is forgotten and queued pushes with it. Nothing on BookMaster is deleted.")
+                    Text("The link and queued pushes are forgotten.")
                 }
         }
     }
@@ -76,7 +76,7 @@ struct BookMasterAccountPage: View {
             Toggle("Send my covers", isOn: $sendCovers)
             Toggle("Send new highlights as quotes", isOn: $quotesAuto)
             if quotesAuto {
-                Text("Each passage you highlight is also saved to BookMaster as a quote, once. Quotes are visible to the other reader.")
+                Text("Each highlight is also saved to BookMaster as a quote, once.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -95,7 +95,7 @@ struct BookMasterAccountPage: View {
 
     private var linkSection: some View {
         Section {
-            Text("Link your BookMaster account to log reading sessions, keep progress in sync and see what the other reader is on. Nothing leaves this device until you link.")
+            Text("Link BookMaster to sync progress.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Button {
@@ -164,7 +164,7 @@ struct NotificationsSettingsPage: View {
         } header: {
             Text("In Pageturner")
         } footer: {
-            Text("Everything you are told is kept in the list: suggestions, chat messages, and news from Kindred and Quest Log. A banner says it as it arrives, and is left out while you are reading a book.")
+            Text("Suggestions, chat and news are kept in the list.")
         }
     }
 
@@ -182,7 +182,7 @@ struct NotificationsSettingsPage: View {
                 Button("Open iOS Settings") { openIOSSettings() }
             } else {
                 if notifier.enabled, notifier.backgroundRefreshOff {
-                    Text("Background App Refresh is off, so notifications only appear when you open Pageturner.")
+                    Text("Notifications appear when you open the app.")
                         .font(.footnote)
                         .foregroundStyle(.orange)
                     Button("Open iOS Settings") { openIOSSettings() }
@@ -195,8 +195,8 @@ struct NotificationsSettingsPage: View {
             Text("Outside Pageturner")
         } footer: {
             Text(stayConnected && notifier.enabled
-                ? "Pageturner keeps itself running with a silent sound and looks for news every half minute, so a notification arrives within about a minute. It uses more battery, and iOS may still end the app after some hours — open Pageturner again to start it over."
-                : "A notification is posted by Pageturner itself. Without staying connected, iOS decides when Pageturner may look in the background, so one can take a while — and Background App Refresh has to be on.")
+                ? "A notification arrives within about a minute; it uses more battery."
+                : "iOS decides when Pageturner may look in the background.")
         }
     }
 
@@ -219,7 +219,7 @@ struct ChatAppsSettingsPage: View {
             } header: {
                 Text("Chat")
             } footer: {
-                Text("A round button that opens the chat from anywhere except while you are reading a book. Drag it to the other side, or up and down.")
+                Text("Opens the chat, except in the reader. Drag it to move it.")
             }
             Section {
                 Button("Sign out of BookMaster, Kindred and Quest Log", role: .destructive) { confirmWebSignOut = true }
@@ -227,12 +227,12 @@ struct ChatAppsSettingsPage: View {
                         Button("Sign Out", role: .destructive) { Task { await BMWebPages.shared.clearSignIns() } }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("BookMaster, Kindred and Quest Log opened inside Pageturner forget who you are, and anything they saved here — and Quest Log’s private chat locks again. Your accounts and everything in them are untouched.")
+                        Text("The apps inside Pageturner forget who you are.")
                     }
             } header: {
                 Text("Web apps")
             } footer: {
-                Text("BookMaster’s pages are the Shelf, Together and Stats tabs; Kindred and Quest Log open from the Together tab’s menu. All three are signed in once, and stay signed in until you do this.")
+                Text("Shelf, Together and Stats are BookMaster’s pages.")
             }
         }
         .navigationTitle("Chat & web apps")

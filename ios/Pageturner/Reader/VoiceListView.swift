@@ -153,7 +153,7 @@ struct VoiceListView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Only the basic voices are installed", systemImage: "waveform")
                     .font(.headline)
-                Text("iOS has Premium and Enhanced voices that sound far more natural. To add one, open Settings → Accessibility → Spoken Content → Voices, choose a language and a voice (Premium is the best), and tap the download button. It shows up here when you come back.")
+                Text("Add voices in Settings → Accessibility → Spoken Content.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text("Or choose a Neural voice, which downloads inside Pageturner.")
@@ -171,7 +171,7 @@ struct VoiceListView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("No voices found", systemImage: "waveform.slash")
                     .font(.headline)
-                Text("iOS hasn’t listed any voices yet. Give it a moment and look again — and if there are still none, add one under Settings → Accessibility → Spoken Content → Voices.")
+                Text("iOS hasn’t listed any voices yet. Try again in a moment.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("Look Again") { look() }
@@ -183,7 +183,7 @@ struct VoiceListView: View {
 
     private var more: some View {
         Section {
-            Text("Enhanced and Premium voices sound far more natural. To add one, open Settings → Accessibility → Spoken Content → Voices (Read & Speak on newer iOS), choose a language and voice, and tap the download button. It appears here the next time you come back. iOS decides which of Siri’s voices apps may use; any it offers is marked Siri here. For speech closer to that, choose Neural above — those voices download inside Pageturner and run on this iPhone.")
+            Text("Settings → Accessibility adds voices.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -254,7 +254,7 @@ struct VoiceListView: View {
 
     private var neuralNote: some View {
         Section {
-            Text("Neural voices sound more natural and keep reading with the screen locked. Choosing one downloads it once (the size is shown on each) and keeps it on this iPhone, so it works offline.")
+            Text("A neural voice stays on this iPhone and reads offline.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

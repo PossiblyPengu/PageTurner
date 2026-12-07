@@ -104,13 +104,13 @@ struct StorySoFarSheet: View {
                         }
                     } footer: {
                         Text(teller.skipped == 1
-                             ? "One earlier chapter isn’t recapped yet. Recaps are kept, so this is quicker next time."
-                             : "\(teller.skipped) earlier chapters aren’t recapped yet. That takes a while the first time; recaps are kept, so it is quicker after.")
+                             ? "One earlier chapter isn’t recapped yet."
+                             : "\(teller.skipped) earlier chapters aren’t recapped yet.")
                     }
                 }
                 Section {
                 } footer: {
-                    Text("Made from what you’ve read so far, and nothing after it. It can get things wrong.")
+                    Text("Made from what you’ve read so far. It can be wrong.")
                 }
             }
             // the paragraph being read is kept in view
@@ -232,7 +232,7 @@ struct StorySoFarSheet: View {
             } header: {
                 Text("People So Far")
             } footer: {
-                Text("Tap a name for who they are. Found on this iPhone; a place can slip in.")
+                Text("Names found on this iPhone; a place can slip in.")
             }
         }
     }
@@ -346,7 +346,7 @@ struct WhoSheet: View {
                             // tinted while it is read to the reader
                             .listRowBackground(narrator.speakingID == StoryListen.whoID ? Color.ptAccent.opacity(0.14) : nil)
                     } footer: {
-                        Text("From \(mentions == 1 ? "one passage" : "\(mentions) passages") you’ve read. Nothing past your place is used. It can get things wrong.")
+                        Text("From \(mentions == 1 ? "one passage" : "\(mentions) passages") you’ve read.")
                     }
                 case let .failed(message):
                     Section {

@@ -67,7 +67,7 @@ struct ReaderMoreOptions: View {
                 Toggle("Night theme after dark", isOn: $settings.autoNight)
                 Toggle("Reading ruler", isOn: $settings.ruler)
             } footer: {
-                Text("The ruler shades everything but a few lines; its handle moves it.")
+                Text("The ruler shades everything but a few lines.")
             }
             if adjustsType {
                 Section("Type") {
@@ -145,7 +145,7 @@ struct ReadAloudSheetContent: View {
                 ReadAloudControls(rate: $settings.speechRate, voice: $settings.voiceIdentifier)
                 Toggle("Dim the screen while it reads", isOn: $settings.dimWhileNarrating)
             } footer: {
-                Text("The screen dims a few seconds after the controls are put away. A tap brings it back; the voice carries on.")
+                Text("The screen dims a few seconds after the controls are put away.")
             }
             Section {
                 ReadAloudHighlightRows(highlights: $settings.highlights)

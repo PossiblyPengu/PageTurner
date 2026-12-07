@@ -26,5 +26,5 @@ struct ReadAloudHighlightRows: View {
 
 extension ReadAloudHighlightRows {
     /// The footer under the rows.
-    static let footnote = "Word and line follow the voice as it reads. Neural voices don’t report where they are in a sentence, so for them the position is worked out from the sound, and can be a little off."
+    static let footnote = "A neural voice’s place is worked out from the sound, and can be a little off."
 }

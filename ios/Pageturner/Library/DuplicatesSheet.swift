@@ -46,7 +46,7 @@ struct DuplicatesSheet: View {
                                     Text("\(group.count - 1) extra \(group.count == 2 ? "copy is" : "copies are") removed from this device.")
                                 }
                         } footer: {
-                            Text("Highlights, bookmarks and shelves are kept; the extra files are deleted.")
+                            Text("Highlights, bookmarks and shelves are kept.")
                         }
                     }
                 }
@@ -93,7 +93,7 @@ struct BackupReminder: View {
                     PTIconTile(systemImage: "externaldrive.badge.checkmark", size: 34)
                     Text("Back up your library").font(.ptDisplay(.headline))
                 }
-                Text("A sideloaded app can be wiped when its signing lapses. A backup keeps your books, places and highlights.")
+                Text("A sideloaded app can be wiped when its signing lapses.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
                     Button("Back Up", action: onBackUp).ptButtonStyle(prominent: true)
@@ -107,7 +107,7 @@ struct BackupReminder: View {
                 PTIconTile(systemImage: "externaldrive.badge.checkmark", size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Back up your library").font(.ptDisplay(.headline))
-                    Text("A sideloaded app can be wiped when its signing lapses. A backup keeps your books, places and highlights.")
+                    Text("A sideloaded app can be wiped when its signing lapses.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 18) {

@@ -5,17 +5,18 @@ enum SettingsDestination: String, Hashable {
     // the suite
     case bookmaster, notifications, chat
     // reading and listening
-    case reading, readaloud, playback, appearance
+    case reading, appearance, playback, readaloud
     // the library
-    case library, backup, drive
-    // support
+    case library, drive, backup
+    // about
     case updates, diagnostics
 }
 
-/// The app's settings, reachable from every tab: a short list of topics, each its own page — the BookMaster
-/// suite (account, notifications, chat and the web apps), reading and listening, the library, and support.
+/// The app's settings, reachable from every tab, in five groups: the BookMaster suite, reading, listening, the
+/// library, and about — each a short page of its own.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: LibraryStore
     @State private var path: [SettingsDestination] = []
     /// Where the screen under this sheet said it was — handed back on the way out.
     @State private var prevPlace = "library"
@@ -70,10 +71,10 @@ struct SettingsView: View {
     private var searchableRows: [(page: SettingsDestination, title: String, symbol: String, tint: Color)] {
         var rows: [(SettingsDestination, String, String, Color)] = [
             (.bookmaster, "BookMaster", "link", .ptAccent),
-            (.reading, "Reading", "book.fill", .ptDenim),
-            (.readaloud, "Read Aloud", "speaker.wave.2.fill", .ptPlum),
-            (.playback, "Audiobooks", "headphones", .ptAccent),
+            (.reading, "Pages & type", "book.fill", .ptDenim),
             (.appearance, "Appearance", "circle.lefthalf.filled", .ptBrick),
+            (.playback, "Audiobooks", "headphones", .ptAccent),
+            (.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum),
             (.library, "Library & import", "books.vertical.fill", .ptSage),
             (.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim),
             (.backup, "Backup", "externaldrive.fill", .ptPlum),
@@ -104,27 +105,29 @@ struct SettingsView: View {
                 }
             } else {
             suite
-            Section("Reading & listening") {
-                row(.reading, "Reading", "book.fill", .ptDenim)
-                row(.readaloud, "Read Aloud", "speaker.wave.2.fill", .ptPlum)
-                row(.playback, "Audiobooks", "headphones", .ptAccent)
+            Section("Reading") {
+                row(.reading, "Pages & type", "book.fill", .ptDenim)
                 row(.appearance, "Appearance", "circle.lefthalf.filled", .ptBrick)
+            }
+            Section("Listening") {
+                row(.playback, "Audiobooks", "headphones", .ptAccent)
+                row(.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum)
             }
             Section("Your library") {
                 row(.library, "Library & import", "books.vertical.fill", .ptSage,
-                    detail: watcher.isWatching ? "Watching a folder" : nil)
+                    detail: libraryDetail)
                 row(.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim,
                     detail: driveDetail)
-                row(.backup, "Backup", "externaldrive.fill", .ptPlum)
+                row(.backup, "Backup", "externaldrive.fill", .ptPlum,
+                    detail: AutoBackup.shared.enabled ? "Automatic" : nil)
             }
             Section {
                 row(.updates, "Updates", "arrow.down.circle", .ptSage, detail: updaterDetail)
                 row(.diagnostics, "Diagnostics", "stethoscope", .secondary)
-                LabeledContent("Version", value: version)
             } header: {
-                Text("Support")
+                Text("About")
             } footer: {
-                Text("Reading is built on the Readium toolkit.")
+                Text("Pageturner \(version) · built on Readium")
             }
             }
         }
@@ -151,7 +154,7 @@ struct SettingsView: View {
             Text("BookMaster suite")
         } footer: {
             if !bookMaster.isLinked {
-                Text("Link BookMaster to chat with the other reader, open Kindred and Quest Log inside Pageturner, and get instant notifications.")
+                Text("Link BookMaster to chat and follow the other reader.")
             }
         }
     }
@@ -159,6 +162,13 @@ struct SettingsView: View {
     private var accountDetail: String {
         guard let user = bookMaster.user else { return "Not linked" }
         return user.displayName ?? user.username
+    }
+
+    /// "9 books", or "9 books · watching a folder" while one is watched.
+    private var libraryDetail: String {
+        let count = library.books.count
+        let books = "\(count) \(count == 1 ? "book" : "books")"
+        return watcher.isWatching ? "\(books) · watching a folder" : books
     }
 
     private var driveDetail: String? {

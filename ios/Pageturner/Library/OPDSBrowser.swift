@@ -168,7 +168,7 @@ struct OPDSCatalogsView: View {
         PTList {
             if store.catalogs.isEmpty {
                 Section {
-                    Text("Add a catalogue to browse and download books straight into your library. A Calibre content server on your network (its address ends in /opds) or any OPDS feed works.")
+                    Text("A Calibre server’s /opds address, or any OPDS feed.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

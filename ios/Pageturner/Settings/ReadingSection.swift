@@ -24,7 +24,7 @@ struct ReadingSection: View {
         } header: {
             Text("Reading")
         } footer: {
-            Text("Page turn and keep-awake apply to books opened from now on; the “time left” note — at this reader’s pace — follows the switch at once.")
+            Text("Page turn and keep-awake apply to books opened from now on.")
         }
         .onChange(of: pageTurn) { _, _ in save() }
         .onChange(of: keepAwake) { _, _ in save() }

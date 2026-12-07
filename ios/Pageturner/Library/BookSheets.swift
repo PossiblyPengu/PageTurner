@@ -182,7 +182,7 @@ struct BookDetailSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(made ? "Open Text Version" : "Make a Text Version")
                     if !made {
-                        Text("The words laid out to flow like a book’s, with your fonts, themes and read-aloud. Pictures and the page layout are left out.")
+                        Text("Words flow like a book’s; pictures and the page layout are left out.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -607,7 +607,7 @@ private struct DetailPresented: ViewModifier {
             .alert("Couldn't get that cover", isPresented: $coverFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("None of the jackets for that match could be downloaded. Try another.")
+                Text("No jacket could be downloaded for that match.")
             }
     }
 }
@@ -787,7 +787,7 @@ struct BookEditSheet: View {
         } header: {
             Text("Cover")
         } footer: {
-            Text("A match fills the fields and the cover at once; Cover Only swaps just the jacket.")
+            Text("A match fills the fields and the cover at once.")
         }
         .onChange(of: photo) { _, item in
             guard let item else { return }

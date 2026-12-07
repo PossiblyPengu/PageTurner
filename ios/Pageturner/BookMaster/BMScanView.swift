@@ -22,7 +22,7 @@ struct BMScanView: View {
                     Image(systemName: "camera.fill").font(.largeTitle)
                     Text("Camera access is off")
                         .font(.headline)
-                    Text("Allow the camera in Settings to scan a barcode — or type the ISBN instead.")
+                    Text("Allow the camera, or type the ISBN.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
