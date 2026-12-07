@@ -416,7 +416,7 @@ struct NowPlayingView: View {
                         Toggle("Trim silence", isOn: $trimSilence)
                     }
                     Section("Speed") {
-                        ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
+                        ForEach(PlaybackSection.rates, id: \.self) { rate in
                             Button { player.rate = Float(rate) } label: {
                                 if abs(Double(player.rate) - rate) < 0.01 {
                                     Label(speedLabel(rate), systemImage: "checkmark")

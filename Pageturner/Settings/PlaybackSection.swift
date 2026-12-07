@@ -14,8 +14,9 @@ struct PlaybackSection: View {
     /// 10, 15, 30, 45, 60, 75 and 90. Shared: the player's skip buttons offer the
     /// same list on a long press.
     static let skips = [10.0, 15, 30, 45, 60]
-    /// The same list the player's speed chip offers.
-    private static let rates = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+    /// The speeds the player offers, in one list: Settings' picker and the player's speed menu both read it, so a speed
+    /// added here is in the player too.
+    static let rates = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
 
     var body: some View {
         Section {
