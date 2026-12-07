@@ -19,12 +19,21 @@ final class AudioPlayer: ObservableObject {
     private var pausedAt: Date?
     private var interruptedWhilePlaying: Date?
 
+    /// Whether one speed is set for every book, rather than kept book by book — the speed menu's own switch. On, a book
+    /// opens at the speed last set and a change is no longer written onto the book it was made in.
+    static let rateForEveryBookKey = "audio-rate-every-book"
+
+    static var rateForEveryBook: Bool {
+        get { UserDefaults.standard.bool(forKey: rateForEveryBookKey) }
+        set { UserDefaults.standard.set(newValue, forKey: rateForEveryBookKey) }
+    }
+
     @Published var rate: Float {
         didSet {
             if isPlaying { player?.rate = trimmedRate }
             UserDefaults.standard.set(Double(rate), forKey: "audioPlaybackRate")
-            // and kept with this book: the next one starts at its own speed
-            if abs((book.audioRate ?? 0) - Double(rate)) > 0.001 {
+            // and kept with this book: the next one starts at its own speed — unless one speed is set for every book
+            if !Self.rateForEveryBook, abs((book.audioRate ?? 0) - Double(rate)) > 0.001 {
                 library.mutate(book.id) { $0.audioRate = Double(rate) }
                 book.audioRate = Double(rate)
             }
@@ -106,8 +115,8 @@ final class AudioPlayer: ObservableObject {
             urls = local
         }
         let saved = UserDefaults.standard.double(forKey: "audioPlaybackRate")
-        // this book's own speed if it has one, else the last one used
-        let own = book.audioRate ?? 0
+        // this book's own speed if it has one, else the last one used — or, with one speed for every book, that one
+        let own = Self.rateForEveryBook ? 0 : (book.audioRate ?? 0)
         rate = own > 0 ? Float(own) : (saved > 0 ? Float(saved) : 1.0)
         clips = book.audioClips
         libraryChanges = library.$books.sink { [weak self] books in

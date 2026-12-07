@@ -16,6 +16,8 @@ struct NowPlayingView: View {
     @State private var tint: Color = .ptAccent
     @State private var showChapters = false
     @State private var showClips = false
+    /// The length of sleep timer chosen last, kept so the same one is a single tap again (Off leaves it as it was).
+    @AppStorage("audio-sleep-min") private var lastSleep = 0.0
     /// Taps on each skip, so its arrow turns with a bounce every time.
     @State private var skips = [0, 0, 0, 0]
     @AppStorage("audio-voice-boost") private var voiceBoost = false
@@ -32,6 +34,12 @@ struct NowPlayingView: View {
 
     /// "1x", "1.25x", "1.5x" — `%.2g` would round 1.25 to "1.2".
     private func speedLabel(_ rate: Double) -> String { String(format: "%.3gx", rate) }
+
+    /// A sleep timer set, and its length kept for next time.
+    private func setSleep(minutes: Int?) {
+        if let minutes { lastSleep = Double(minutes) }
+        player.setSleepTimer(minutes: minutes)
+    }
 
     /// Everything under the top bar. When it is taller than the screen (landscape, large text) it scrolls.
     private var stack: some View {
@@ -406,15 +414,19 @@ struct NowPlayingView: View {
                         Toggle("Trim silence", isOn: $trimSilence)
                     }
                     Section("Speed") {
-                    ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
-                        Button { player.rate = Float(rate) } label: {
-                            if abs(Double(player.rate) - rate) < 0.01 {
-                                Label(speedLabel(rate), systemImage: "checkmark")
-                            } else {
-                                Text(speedLabel(rate))
+                        ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
+                            Button { player.rate = Float(rate) } label: {
+                                if abs(Double(player.rate) - rate) < 0.01 {
+                                    Label(speedLabel(rate), systemImage: "checkmark")
+                                } else {
+                                    Text(speedLabel(rate))
+                                }
                             }
                         }
-                    }
+                        // the same speed in every book, rather than one kept book by book
+                        Toggle("For Every Book", isOn: Binding(
+                            get: { AudioPlayer.rateForEveryBook },
+                            set: { AudioPlayer.rateForEveryBook = $0 }))
                     }
                 } label: {
                     chip(speedLabel(Double(player.rate)), symbol: "speedometer", compact: compact)
@@ -423,9 +435,19 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Playback speed")
 
                 Menu {
-                    Button("Off") { player.setSleepTimer(minutes: nil) }
+                    // the length last chosen, at the top: the same timer most nights is one tap again
+                    if lastSleep > 0 {
+                        Button("\(Int(lastSleep)) minutes") { setSleep(minutes: Int(lastSleep)) }
+                    }
+                    Button("Off") { setSleep(minutes: nil) }
                     ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
-                        Button("\(minutes) minutes") { player.setSleepTimer(minutes: minutes) }
+                        Button { setSleep(minutes: minutes) } label: {
+                            if minutes == Int(lastSleep) {
+                                Label("\(minutes) minutes", systemImage: "checkmark")
+                            } else {
+                                Text("\(minutes) minutes")
+                            }
+                        }
                     }
                     if player.chapters.count > 1 {
                         Button("End of chapter") { player.setSleepTimerToChapterEnd() }

@@ -19,6 +19,14 @@ struct MiniPlayer: View {
         NowPlayingBar.subtitle(chapter: player.currentChapter?.title, author: player.bookAuthor)
     }
 
+    /// The sleep timer running, in the player's own words: "12m" for the minutes left, or "chapter" when it ends
+    /// with the chapter — the same the player's moon chip says.
+    private var sleep: String? {
+        if player.sleepsAtChapterEnd { return "chapter" }
+        guard let left = player.sleepRemaining else { return nil }
+        return "\(Int(left / 60) + 1)m"
+    }
+
     /// Below this width — the bottom accessory's inline placement, beside the tab icons — four controls and
     /// a title don't fit: the skip buttons and the subtitle step aside, play/pause stays.
     private static let compactBelow: CGFloat = 340
@@ -66,11 +74,21 @@ struct MiniPlayer: View {
                         }
                     }
                     Spacer(minLength: 0)
+
+                    // the sleep timer, while it runs: the player's moon, seen from everywhere else in the app
+                    if !compact, let sleep {
+                        HStack(spacing: 3) {
+                            Image(systemName: "moon.fill").font(.system(size: 9, weight: .semibold))
+                            Text(sleep).font(.caption2.monospacedDigit())
+                        }
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Now playing: \(player.bookTitle)")
+            .accessibilityLabel(sleep.map { "Now playing: \(player.bookTitle), sleep timer \($0) left" }
+                                ?? "Now playing: \(player.bookTitle)")
             .accessibilityHint("Opens the player")
 
             if !compact {
