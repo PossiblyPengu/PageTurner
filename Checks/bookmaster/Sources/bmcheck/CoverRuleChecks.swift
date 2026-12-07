@@ -7,7 +7,7 @@ import Foundation
 func runCoverRuleChecks() {
     section("Covers: the one rule, as BookMaster keeps it")
 
-    let path = harness + "/../../../contracts/covers.json"
+    let path = harness + "/../../contracts/covers.json"
     guard let data = FileManager.default.contents(atPath: path),
           let contract = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     else {
