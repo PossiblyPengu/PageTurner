@@ -219,28 +219,9 @@ final class PageCurlOverlay: UIView {
             touch: CGPoint(x: tx, y: origin.y + d * 0.1))
     }
 
-    /// Drive `touch` from `from` to `to` — a straight pull settled with a spring so the leaf
-    /// lands with a little overshoot instead of easing into a stop.
+    /// Drive `touch` from `from` to `to` with an overshoot settle — the leaf goes past where it lands and comes back
+    /// once, softly. Every end of a turn goes this way: a commit, a cancel and a tap's scripted turn.
     private var displayLink: CADisplayLink?
-    private func animate(
-        origin: PageCurl.Point,
-        from: PageCurl.Point, to: PageCurl.Point,
-        duration: Double, completion: @escaping () -> Void
-    ) {
-        displayLink?.invalidate()
-        let start = Date()
-        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        if LowPower.on {
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
-        }
-        animState = Anim(origin: origin, from: from, to: to, start: start,
-                         duration: duration, completion: completion, springy: false)
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    /// Drive `touch` from `from` to `to` with an overshoot settle — the leaf goes past where
-    /// it lands and comes back once, softly (commit and cancel both).
     private func animateSpring(
         origin: PageCurl.Point,
         from: PageCurl.Point, to: PageCurl.Point,
@@ -249,11 +230,12 @@ final class PageCurlOverlay: UIView {
         displayLink?.invalidate()
         let start = Date()
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        // Low Power Mode: the finish still lands, it just draws fewer frames
         if LowPower.on {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
         }
         animState = Anim(origin: origin, from: from, to: to, start: start,
-                         duration: duration, completion: completion, springy: true)
+                         duration: duration, completion: completion)
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
@@ -263,15 +245,13 @@ final class PageCurlOverlay: UIView {
         var start: Date
         var duration: Double
         var completion: () -> Void
-        /// A commit or cancel settles with an overshoot settle; a scripted tap turn eases into place.
-        var springy: Bool
     }
     private var animState: Anim?
 
     @objc private func tick(_ link: CADisplayLink) {
         guard let a = animState else { link.invalidate(); return }
         let t = min(1, Date().timeIntervalSince(a.start) / a.duration)
-        let eased = a.springy ? springEase(t) : 1 - pow(1 - t, 3)     // overshoot settle vs ease-out cubic
+        let eased = springEase(t)
         let touch = a.from + (a.to - a.from) * eased
         // a little sag as it goes, the farther from the edge the more — the soft arc of a page let go
         let sag = (touch - a.origin).length * 0.08 * eased
@@ -285,13 +265,12 @@ final class PageCurlOverlay: UIView {
         }
     }
 
-    /// An overshoot settle: goes past where it lands by a little, then settles back.
+    /// An overshoot settle: eases out past where the leaf lands (about 3% beyond, at 0.7 of the way), then comes back
+    /// to exactly 1 — so a committed leaf lies flat and a cancelled one is where it started, both after a soft bump.
     private func springEase(_ t: Double) -> Double {
         if t <= 0 { return 0 }
         if t >= 1 { return 1 }
-        // ease out to 1.06, then settle back to 1 — the leaf lands a touch beyond and settles
-        let peak = 1 - pow(1 - t, 3)
-        let over = 1.06 * peak
+        let over = 1.06 * (1 - pow(1 - t, 3))
         return t < 0.7 ? over : 1 + (over - 1) * (1 - t) / 0.3
     }
 
