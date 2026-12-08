@@ -38,8 +38,14 @@ enum BookOpening {
     static let shadeMost = 0.45
     static let scrimMost = 0.25
     /// The eye's distance from the screen, in points: Core Animation's `m34 = -1 / perspective`, CSS's
-    /// `perspective()` — the reader's flip turn uses the same.
+    /// `perspective()` — the reader's flip turn uses the same. On a wider screen it stands further off (`eye`).
     static let perspective = 1400.0
+    /// How many screen widths off the eye stands at least: on a phone `perspective` is already that far; an iPad or a
+    /// desktop window held at 1,400 had its cover rush at the eye, its fore-edge nearly six times nearer at the peak.
+    static let eyeWidths = 3.5
+
+    /// The eye's distance for a screen `width` across: as far as on a phone, in the screen's own proportion.
+    static func eye(across width: Double) -> Double { max(perspective, width * eyeWidths) }
 
     /// The book at `t` (0…1, clamped) of an opening from the shelf's `from` to the screen's `to`.
     static func pose(at t: Double, from: Box, to: Box) -> Pose {
@@ -58,15 +64,15 @@ enum BookOpening {
             scrim: scrimMost * grow)
     }
 
-    /// The cover swung `degrees` open on its leading edge, its fore-edge coming toward the eye (`perspective` away, level
-    /// with the hinge's middle), as a plane projective map of a cover `height` tall: the 3×3 matrix, row by row, that
+    /// The cover swung `degrees` open on its leading edge, its fore-edge coming toward the eye (`eye` away, level with
+    /// the hinge's middle), as a plane projective map of a cover `height` tall: the 3×3 matrix, row by row, that
     /// takes a point `[x, y, 1]` of the cover (from its top leading corner) to `[x′w, y′w, w]` on the screen — SwiftUI's
     /// `ProjectionTransform(m11:…m33:)` and, set into a 4×4, CSS's `matrix3d` with `transform-origin: 0 0`. Worked out
     /// here rather than left to a rotation's sign: the hinge stays put, the fore-edge narrows toward it and grows as it
     /// comes nearer, and at 90° the cover is a line along the hinge.
-    static func swing(_ degrees: Double, height: Double) -> [Double] {
+    static func swing(_ degrees: Double, height: Double, eye: Double = perspective) -> [Double] {
         let a = degrees * .pi / 180
-        let near = sin(a) / perspective
+        let near = sin(a) / eye
         return [
             cos(a), -height / 2 * near, -near,
             0, 1, 0,
@@ -75,8 +81,8 @@ enum BookOpening {
     }
 
     /// Where `swing` puts the cover's point (`x`, `y`).
-    static func swung(_ degrees: Double, height: Double, x: Double, y: Double) -> (x: Double, y: Double) {
-        let m = swing(degrees, height: height)
+    static func swung(_ degrees: Double, height: Double, eye: Double = perspective, x: Double, y: Double) -> (x: Double, y: Double) {
+        let m = swing(degrees, height: height, eye: eye)
         let w = x * m[2] + y * m[5] + m[8]
         return ((x * m[0] + y * m[3] + m[6]) / w, (x * m[1] + y * m[4] + m[7]) / w)
     }

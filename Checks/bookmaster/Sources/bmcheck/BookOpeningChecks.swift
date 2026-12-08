@@ -73,6 +73,16 @@ func runBookOpeningChecks() {
           zip(stride(from: 20.0, through: 85, by: 5), stride(from: 25.0, through: 90, by: 5)).allSatisfy { at($1, w, 0).x < at($0, w, 0).x },
           "")
     check("edge-on (90°), the cover is a line along the hinge", near(at(90, w, 0).x, 0) && near(at(90, w, h).x, 0), "")
+    // the eye stands off in the screen's proportion: an iPad's or a desktop window's cover comes no nearer than a phone's
+    check("the eye stands 1,400 points off on a phone, further on a wider screen",
+          BookOpening.eye(across: 393) == 1400 && BookOpening.eye(across: 1280) == 1280 * BookOpening.eyeWidths, "")
+    for across in [393.0, 820, 1280, 2560] {
+        let eye = BookOpening.eye(across: across), tall = across * 1.5
+        let reach = stride(from: 0.0, through: 90, by: 1).map { BookOpening.swung($0, height: tall, eye: eye, x: across, y: 0).x }.max() ?? 0
+        let rise = stride(from: 0.0, through: 89, by: 1).map { -BookOpening.swung($0, height: tall, eye: eye, x: across, y: 0).y }.max() ?? 0
+        check("a cover \(Int(across)) wide lifts out no more than 5% past its width, and stands at most 21% of its height taller",
+              reach <= across * 1.05 && rise <= tall * 0.21, "out \(reach / across), up \(rise / tall)")
+    }
     let m = BookOpening.swing(40, height: h)
     check("the map is nine numbers, its last row untouched (nothing moves the hinge's corner)",
           m.count == 9 && m[6] == 0 && m[7] == 0 && m[8] == 1, "\(m)")
@@ -89,5 +99,6 @@ func runBookOpeningChecks() {
     check("not from a speck (a cover not laid out)",
           !BookOpening.wanted(from: Box(x: 20, y: 20, width: 0, height: 0), screen: screen, reduceMotion: false), "")
     check("the timings are the ones BookMaster uses", BookOpening.duration == 0.7 && BookOpening.fade == 0.25
-          && BookOpening.grown == 0.7 && BookOpening.swingFrom == 0.12 && BookOpening.perspective == 1400, "")
+          && BookOpening.grown == 0.7 && BookOpening.swingFrom == 0.12 && BookOpening.perspective == 1400
+          && BookOpening.eyeWidths == 3.5, "")
 }

@@ -4,8 +4,9 @@ import SwiftUI
 /// fill the screen, swinging open on its spine over a page in the reader's own colour; the reader is put up under it
 /// (`AppRouter.openingCovered`) and the page fades into it. The timeline is `BookOpening`'s (Linux-checked, and
 /// BookMaster's `src/lib/bookOpening.ts` has the same numbers); the swing is the reader's flip turn's — hinged on the
-/// leading edge, the eye 1,400 points away. Under Reduce Motion, or from a cover that is not on the screen, nothing is
-/// drawn and the reader comes up at once. Nothing under it can be touched while it runs (about a second).
+/// leading edge, the eye 1,400 points away on a phone, further on a wider screen. Under Reduce Motion, or from a cover
+/// that is not on the screen, nothing is drawn and the reader comes up at once. Nothing under it can be touched while it
+/// runs (about a second).
 struct BookOpeningLayer: View {
     @Environment(AppRouter.self) private var router
 
@@ -41,6 +42,7 @@ private struct BookOpeningScene: View {
                     Color.clear
                         .modifier(OpeningPose(
                             progress: progress, from: box(from), to: box(CGRect(origin: .zero, size: proxy.size)),
+                            eye: BookOpening.eye(across: Double(proxy.size.width)),
                             book: opening.book, page: pageColour, cover: cover))
                         .opacity(fading ? 0 : 1)
                 }
@@ -105,6 +107,8 @@ private struct OpeningPose: ViewModifier, Animatable {
     var progress: Double
     let from: BookOpening.Box
     let to: BookOpening.Box
+    /// How far off the eye stands (`BookOpening.eye`).
+    let eye: Double
     let book: Book
     let page: Color
     let cover: UIImage?
@@ -137,7 +141,7 @@ private struct OpeningPose: ViewModifier, Animatable {
                 .overlay { Color.black.opacity(pose.shade) }
                 .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth,
                          pages: false)
-                .projectionEffect(Self.swing(pose.angle, size: size))
+                .projectionEffect(Self.swing(pose.angle, size: size, eye: eye))
                 .opacity(pose.angle < 89.5 ? 1 : 0)
                 .position(centre)
         }
@@ -154,10 +158,10 @@ private struct OpeningPose: ViewModifier, Animatable {
         }
     }
 
-    /// The cover turned `degrees` open on its leading edge, its fore-edge toward the eye (`BookOpening.swing`, the
-    /// reader's flip turn's eye 1,400 points away).
-    static func swing(_ degrees: Double, size: CGSize) -> ProjectionTransform {
-        let m = BookOpening.swing(degrees, height: Double(size.height)).map { CGFloat($0) }
+    /// The cover turned `degrees` open on its leading edge, its fore-edge toward the eye (`BookOpening.swing`: on a
+    /// phone the reader's flip turn's eye, 1,400 points away; further on a wider screen).
+    static func swing(_ degrees: Double, size: CGSize, eye: Double) -> ProjectionTransform {
+        let m = BookOpening.swing(degrees, height: Double(size.height), eye: eye).map { CGFloat($0) }
         var p = ProjectionTransform()
         (p.m11, p.m12, p.m13) = (m[0], m[1], m[2])
         (p.m21, p.m22, p.m23) = (m[3], m[4], m[5])
