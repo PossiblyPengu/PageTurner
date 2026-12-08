@@ -32,6 +32,10 @@ final class BMWebPage {
     /// that never says it (an older one, an error) can never leave the reader without one. Cleared when the page
     /// goes anywhere else.
     var hasOwnClose = false
+    /// The colour the page asks to be framed in (its `<meta name="theme-color">`), nil while it names none: what a
+    /// screen that hides its own bar paints the status bar's strip and the home indicator's in, so the page runs to the
+    /// edges instead of stopping at a white or black band.
+    private(set) var pageColor: UIColor?
     /// What was last asked for, so trying again after a failure goes there and not to the front door.
     @ObservationIgnored private(set) var requested: URL?
 
@@ -89,6 +93,10 @@ final class BMWebPage {
         observers.append(view.observe(\.estimatedProgress) { [weak self] v, _ in
             let value = v.estimatedProgress
             Task { @MainActor in self?.progress = value }
+        })
+        observers.append(view.observe(\.themeColor) { [weak self] v, _ in
+            let value = v.themeColor
+            Task { @MainActor in self?.pageColor = value }
         })
         observers.append(view.observe(\.isLoading) { [weak self] v, _ in
             let value = v.isLoading

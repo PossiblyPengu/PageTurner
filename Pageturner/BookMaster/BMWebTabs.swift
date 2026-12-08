@@ -158,7 +158,8 @@ struct BMWebTabContent: View {
 /// Quest Log's own beside it. Once the page says it has drawn its own header (who you are talking to, the rooms, an
 /// X), that is the only one, as in Kindred and Quest Log; the X leaves for an address caught here, which closes this.
 /// Until then — while it loads, when it could not, on a page that never says so, or anywhere else (a sign-in) — the
-/// app's own bar is the way back.
+/// app's own bar is the way back. With the page's header the only one, the strips above and below it (the status bar's
+/// and the home indicator's) wear the page's own colour, so it runs to the edges.
 struct BMChatScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cameFrom = "library"
@@ -169,6 +170,7 @@ struct BMChatScreen: View {
         let own = page.hasOwnClose && page.failure == nil && page.currentURL.map(BMWebPolicy.isChat) == true
         return NavigationStack {
             BMWebTabContent(tab: .chat)
+                .background { edges(own ? page.pageColor : nil) }
                 .navigationTitle("Chat")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -193,6 +195,11 @@ struct BMChatScreen: View {
         .onChange(of: notifier.chatUnread?.id) { _, id in
             if id != nil { notifier.noteChatOpened() }
         }
+    }
+
+    /// Behind the page, out to the screen's edges: its own colour, or the app's paper while it names none.
+    private func edges(_ colour: UIColor?) -> some View {
+        Color(uiColor: colour ?? .systemBackground).ignoresSafeArea()
     }
 }
 

@@ -433,7 +433,9 @@ design rules.
   full screen by `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Once the page is on
   screen and has said so — it posts `{type: "chat-header"}` to `window.webkit.messageHandlers.pageturner` (`BMWebPolicy.announcesOwnClose`,
   `BMWebPage.hasOwnClose`) — its own header (name, status, the room switch, an X) is the only one, as in Kindred and Quest Log. Until then (loading,
-  a failure, an older page that never says it, a sign-in) the app's bar stays, so the chat can never be left without a way out. The X leaves for `/embed/chat/close`,
+  a failure, an older page that never says it, a sign-in) the app's bar stays, so the chat can never be left without a way out. With the
+  bar hidden, the strips above and below the page (status bar, home indicator) wear the page's `theme-color` (`BMWebPage.pageColor`, KVO on
+  `WKWebView.themeColor`) — the app's paper there was a white or black band against a page of the other colour. The X leaves for `/embed/chat/close`,
   which `BMWebDelegate` catches (`BMWebPolicy.isChatClose`, `BMWebPage.onClose`) and never loads: the screen closes. Quest Log's room inside it is Quest Log's
   own page (`/quest-log/?embed=chat`, framed same-origin), so it asks for its passphrase itself and is the same screen as in Quest Log and
   BookMaster; the app holds no keys and no cipher. Receipts, typing and reactions are those apps' business. `BMChat` (pure, Linux-checked) is what
