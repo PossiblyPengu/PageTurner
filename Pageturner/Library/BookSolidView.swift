@@ -6,6 +6,9 @@ import SwiftUI
 /// above. `BookSolid` is the geometry; each face here is drawn flat and mapped onto its place. It turns
 /// in on its spine as it shows (not under Reduce Motion) and comes to rest where BookMaster's does.
 ///
+/// A finger on the book tilts it on its spine toward the touch, and holding it down presses it slightly — so the
+/// standing book answers a hand instead of only being looked at.
+///
 /// For the one big cover on a screen (Book Info, the Reading tab's hero); covers in a grid or a list are
 /// `BookCoverView`, bound but flat.
 struct BookSolidView: View {
@@ -17,19 +20,51 @@ struct BookSolidView: View {
     /// Where it comes to rest — BookMaster's `--spin` — and where it turns in from.
     static let rest = -30.0
     static let from = -70.0
+    /// How far a finger at either edge turns the book on its spine.
+    static let maxTilt = 14.0
+
+    /// Where the finger is on the book, as a share of its width (0 = left edge, 1 = right edge), nil untouched.
+    @State private var finger: Double?
+    /// The finger is holding the book down.
+    @State private var pressed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Color.clear
             .aspectRatio(2 / 3, contentMode: .fit)
             .overlay {
-                PTArrival(delay: delay) { arrived in
-                    SolidBook(book: book, cover: cover, spin: arrived ? Self.rest : Self.from)
-                        .opacity(arrived ? 1 : 0)
+                GeometryReader { geo in
+                    let width = max(geo.size.width, 1)
+                    PTArrival(delay: delay) { arrived in
+                        let base = arrived ? Self.rest : Self.from
+                        let tilt = finger.map { ($0 - 0.5) * Self.maxTilt } ?? 0
+                        SolidBook(book: book, cover: cover, spin: base + tilt)
+                            .opacity(arrived ? 1 : 0)
+                    }
+                    // a cover is artwork with a fixed shape: its lettering doesn't grow with the text size
+                    .dynamicTypeSize(...DynamicTypeSize.large)
+                    .accessibilityLabel("\(book.title), by \(book.author)")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Drag to tilt the book on its spine")
+                    // the finger tilts the book on its spine toward the touch and presses it down — a drag, so it
+                    // does not steal a tap that opens the book or changes its cover
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard !reduceMotion else { return }
+                                finger = min(max(value.location.x / width, 0), 1)
+                                pressed = true
+                            }
+                            .onEnded { _ in
+                                finger = nil
+                                pressed = false
+                            }
+                    )
+                    .scaleEffect(pressed ? 0.96 : 1)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.3), value: pressed)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: finger)
                 }
             }
-            // a cover is artwork with a fixed shape: its lettering doesn't grow with the text size
-            .dynamicTypeSize(...DynamicTypeSize.large)
-            .accessibilityHidden(true)
     }
 }
 
