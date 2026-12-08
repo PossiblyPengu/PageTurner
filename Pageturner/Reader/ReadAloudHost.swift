@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Keeps a book being read aloud going after its reader is left.
 ///
@@ -63,7 +64,10 @@ final class ReadAloudHost {
     var debugState: String {
         let mine = shown.map { $0.readAloud.map { $0.isPlaying ? "speaking" : "paused" } ?? "none" } ?? "no-reader"
         let same = shown?.readAloud != nil && shown?.readAloud === ReadAloud.debugCurrent
+        let covered = (shown?.navigatorController as? ReaderContainerViewController)?.debugCovered == true
+        let page = shown?.readAloud?.debugMarks ?? "marks=none"
         return "mine=\(mine) app=\(ReadAloud.summary) same=\(same ? "yes" : "no") held=\(held == nil ? "no" : "yes")"
+            + " covered=\(covered ? "yes" : "no") \(page)"
     }
     #endif
 

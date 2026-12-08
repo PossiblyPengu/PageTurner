@@ -27,6 +27,8 @@ import UIKit
 ///     -PTDebugOpeningAt 0.5     with `opening`: hold the opening at that point (0…1), for its photograph
 ///     -PTDebugOpenInOnReturn 1  back in front from behind another app, a book file is handed in as "Open in" hands one,
 ///                               and what the reader makes of the voice is logged after (`phase`)
+///     -PTDebugOpenInKind epub|same  with OpenInOnReturn: hand in a book made as an EPUB, or the open book's own file
+///     -PTDebugOpenInAt inactive with OpenInOnReturn: hand it in on the way back in, before the app is active, as iOS does
 ///     -PTDebugKeepAlive 1       the background keep-alive's silent loop plays behind other apps, as when linked
 ///
 /// Debug builds only — none of this is in the IPA.
@@ -105,15 +107,15 @@ enum DebugScenario {
     static func phase(_ phase: ScenePhase, library: LibraryStore) {
         guard defaults.bool(forKey: "PTDebugOpenInOnReturn"), !handedIn else { return }
         if phase == .background { wentBehind = true }
-        guard phase == .active, wentBehind else { return }
+        // iOS hands an opened file over on the way back in, before the app is active: `-PTDebugOpenInAt inactive`
+        let at: ScenePhase = defaults.string(forKey: "PTDebugOpenInAt") == "inactive" ? .inactive : .active
+        guard phase == at, wentBehind else { return }
         handedIn = true
-        // a new book each run: the library outlives a relaunch, and the same file again is a duplicate (an alert)
-        let mark = UUID().uuidString.prefix(6)
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Handed In \(mark).txt")
-        let text = (1 ... 40).map { "Paragraph \($0) of book \(mark), handed in from another app while one was read aloud." }
-            .joined(separator: "\n\n")
-        try? text.write(to: file, atomically: true, encoding: .utf8)
-        NSLog("PTOpenIn handing in %@ — %@", file.lastPathComponent, ReadAloudHost.shared.debugState)
+        guard let file = fileToHandIn(library) else {
+            NSLog("PTOpenIn no file to hand in")
+            return
+        }
+        NSLog("PTOpenIn handing in %@ at %@ — %@", file.lastPathComponent, "\(phase)", ReadAloudHost.shared.debugState)
         PageturnerApp.addOpened(file, library: library)
         Task { @MainActor in
             for _ in 0 ..< 3 {
@@ -124,6 +126,29 @@ enum DebugScenario {
             for line in Log.tail(lines: 160).split(separator: "\n") where wanted.contains(where: { line.contains($0) }) {
                 NSLog("PTAppLog %@", String(line))
             }
+        }
+    }
+
+    /// The file "Open in" hands over (`-PTDebugOpenInKind`): a text file (the default), a book made as an EPUB, or the
+    /// file of the book being read aloud, copied out under another name — the same book again, which the library
+    /// answers with "Already in Your Library". A new text each run: the library outlives a relaunch.
+    private static func fileToHandIn(_ library: LibraryStore) -> URL? {
+        let mark = UUID().uuidString.prefix(6)
+        let folder = FileManager.default.temporaryDirectory
+        let text = (1 ... 40).map { "Paragraph \($0) of book \(mark), handed in from another app while one was read aloud." }
+            .joined(separator: "\n\n")
+        switch defaults.string(forKey: "PTDebugOpenInKind") {
+        case "epub":
+            guard let made = TextBook.convert(Data(text.utf8), format: .plain, fallbackTitle: "Handed In \(mark)") else { return nil }
+            let file = folder.appendingPathComponent("Handed In \(mark).epub")
+            return (try? made.epub.write(to: file)) == nil ? nil : file
+        case "same":
+            guard let id = ReadAloud.debugCurrent?.bookID, let book = library.books.first(where: { $0.id == id }) else { return nil }
+            let file = folder.appendingPathComponent("Copy of \(book.title) \(mark).\(book.ext)")
+            return (try? FileManager.default.copyItem(at: library.fileURL(for: book), to: file)) == nil ? nil : file
+        default:
+            let file = folder.appendingPathComponent("Handed In \(mark).txt")
+            return (try? text.write(to: file, atomically: true, encoding: .utf8)) == nil ? nil : file
         }
     }
 

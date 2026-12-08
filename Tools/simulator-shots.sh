@@ -274,13 +274,23 @@ openin() {
     return
   fi
   local words; words=$(sed -n '/PTOpenIn/,$p' "$OUT/$name.txt" | grep -c "PTReadAloud word" || true)
+  local first; first=$(grep -o 'PTVoiceCheck.*' "$OUT/$name.txt" | head -1)
   local last; last=$(grep -o 'PTVoiceCheck.*' "$OUT/$name.txt" | tail -1)
+  # marks sent to the page by the reader in front, at the first check and at the last (ten seconds on)
+  local m1 m2
+  m1=$(sed -n 's/.* marks=\([0-9][0-9]*\).*/\1/p' <<<"$first"); m2=$(sed -n 's/.* marks=\([0-9][0-9]*\).*/\1/p' <<<"$last")
   if sed -n '/PTOpenIn/,$p' "$OUT/$name.txt" | grep -q "PTReaderMade"; then
     echo "::error::$name: a second reader was made for the book being read aloud"; FAILED=1
   elif [[ "$last" == *"app=speaking"* && "$last" != *"mine=speaking"* ]]; then
     echo "::error::$name: after the file came in, the voice went on and the reader didn't know it ($last)"; FAILED=1
   elif [[ "$words" -eq 0 && "$last" == *"app=speaking"* ]]; then
     echo "::error::$name: after the file came in, the voice went on and its marks stopped"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && "$last" == *"covered=yes"* ]]; then
+    echo "::error::$name: after the file came in, a photograph of the page was left over it ($last)"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && "$last" == *"onScreen=false"* ]]; then
+    echo "::error::$name: after the file came in, the reader in front was left hidden from its voice ($last)"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && -n "$m1" && -n "$m2" && "$m2" -le "$m1" ]]; then
+    echo "::error::$name: after the file came in, the page stopped being marked (marks $m1 → $m2: $last)"; FAILED=1
   else
     echo "ok     $name the reader knows its voice after the file came in ($last; $words words marked)"
   fi
@@ -288,6 +298,10 @@ openin() {
 }
 openin 95-readaloud-openin
 openin 96-readaloud-openin-keepalive -PTDebugKeepAlive 1
+# as a real "Open in" comes: an EPUB, handed over before the app is active again, with BookMaster linked (its cover
+# look and shelf sync run on the new book); and the book being read handed in again (the "Already in Your Library" alert)
+openin 97-readaloud-openin-epub -PTDebugOpenInKind epub -PTDebugOpenInAt inactive -PTDebugLinked 1
+openin 98-readaloud-openin-same -PTDebugOpenInKind same -PTDebugOpenInAt inactive
 
 fi
 

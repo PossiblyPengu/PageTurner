@@ -199,6 +199,10 @@ final class ReadAloud: NSObject, ObservableObject {
     #if DEBUG
     /// The app's one voice, for the simulator's checks (`ReadAloudHost.debugState`).
     static var debugCurrent: ReadAloud? { current }
+    /// Whether the page is being kept with the voice, for the simulator's Open-in runs: marks sent keep rising while it is.
+    var debugMarks: String {
+        "marks=\(marksSent) skipped=\(marksSkipped) onScreen=\(onScreen) settling=\(settling) syncing=\(syncing) mark=\(markState)"
+    }
     #endif
 
     /// A voice still going whose reader is gone: nobody's controls show it, and only whoever finds it can stop it.
