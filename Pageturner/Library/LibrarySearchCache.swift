@@ -16,7 +16,7 @@ enum LibrarySearchCache {
 
     /// Stamp the library's current shape: how many books there are. Books added
     /// or removed since make an old answer stale.
-    static func stamp(for library: LibraryStore) -> Int { library.books.count }
+    static func stamp(bookCount: Int) -> Int { bookCount }
 
     /// Whether a saved answer exists for `query` under `stamp`.
     static func has(_ query: String, stamp: Int) -> Bool {

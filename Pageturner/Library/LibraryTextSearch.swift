@@ -42,7 +42,7 @@ final class LibraryTextSearch {
         task?.cancel()
         answered = terms
         let key = "\(terms)|\(library.books.count)"
-        let stamp = LibrarySearchCache.stamp(for: library)
+        let stamp = LibrarySearchCache.stamp(bookCount: library.books.count)
         // an answer kept on disk answers at once: no book is opened for it
         if let known = cached[key] ?? LibrarySearchCache.read(terms, stamp: stamp) {
             hits = known
