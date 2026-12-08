@@ -561,15 +561,16 @@ struct LibraryView: View {
                         guard library.shelves.contains(key) else { return }
                         hovering = over ? key : (hovering == key ? nil : hovering)
                     }
+                    // the chip lifts under a cover dragged over it, and bounces once when a cover lands on it
+                    .scaleEffect(shelfChipScale(key))
+                    .animation(.spring(duration: 0.35, bounce: 0.4), value: filed)
+                    .animation(.spring(duration: 0.3, bounce: 0.2), value: hovering)
                     .overlay {
                         if hovering == key {
                             Capsule().strokeBorder(Color.ptAccent, lineWidth: 2)
                                 .allowsHitTesting(false)
                         }
                     }
-                    .scaleEffect(hovering == key ? 1.05 : 1)
-                    .scaleEffect(filed && lastFiled == key ? 1.18 : 1)
-                    .animation(.spring(duration: 0.35, bounce: 0.4), value: filed)
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
@@ -587,6 +588,13 @@ struct LibraryView: View {
             .ptAnimation(.spring(duration: 0.3, bounce: 0.2), value: hovering)
         }
         .padding(.vertical, -6)
+    }
+
+    /// How big the chip is showing: lifted under a cover dragged over it, bouncing once when a cover lands on it.
+    private func shelfChipScale(_ key: String) -> CGFloat {
+        let lifted = hovering == key ? 1.05 : 1.0
+        let bounced = filed && lastFiled == key ? 1.18 : 1.0
+        return max(lifted, bounced)
     }
 
     /// Covers dropped on a shelf chip: the books go onto that shelf. One already there is left as it is, so a drop
