@@ -30,8 +30,20 @@ func runWebAppsChecks() {
           BMWebTab.shelf.url.absoluteString == "https://bookmaster.pages.dev/library?in=pageturner"
           && BMWebTab.together.url.absoluteString == "https://bookmaster.pages.dev/together?in=pageturner"
           && BMWebTab.stats.url.absoluteString == "https://bookmaster.pages.dev/progress?in=pageturner")
-    check("the chat is its own page, already alone, so is not asked again",
-          BMWebTab.chat.url.absoluteString == "https://bookmaster.pages.dev/embed/chat")
+    check("the chat is its own page, already alone, so is not asked again — only for a close button the app catches",
+          BMWebTab.chat.url.absoluteString == "https://bookmaster.pages.dev/embed/chat?close=pageturner")
+    check("the chat page is known by its address, whatever it is asked",
+          BMWebPolicy.isChat(BMWebTab.chat.url) && BMWebPolicy.isChat(u("https://bookmaster.pages.dev/embed/chat/"))
+          && !BMWebPolicy.isChat(u("https://bookmaster.pages.dev/chat"))
+          && !BMWebPolicy.isChat(u("https://bookmaster.pages.dev/login?next=/embed/chat"))
+          && !BMWebPolicy.isChat(u("https://example.com/embed/chat")))
+    check("the chat's close address is caught only on BookMaster's own host, over https",
+          BMWebPolicy.isChatClose(u("https://bookmaster.pages.dev/embed/chat/close"))
+          && BMWebPolicy.isChatClose(u("https://BookMaster.pages.dev/embed/chat/close/"))
+          && !BMWebPolicy.isChatClose(u("http://bookmaster.pages.dev/embed/chat/close"))
+          && !BMWebPolicy.isChatClose(u("https://example.com/embed/chat/close"))
+          && !BMWebPolicy.isChatClose(u("https://bookmaster.pages.dev/embed/chat"))
+          && !BMWebPolicy.isChatClose(BMWebTab.chat.url))
     check("every tab is on BookMaster's own host and in BookMaster's own part of it, and is named",
           BMWebTab.allCases.allSatisfy {
               $0.url.host == "bookmaster.pages.dev" && BMWebApp.app(for: $0.url) == .bookmaster && !$0.title.isEmpty

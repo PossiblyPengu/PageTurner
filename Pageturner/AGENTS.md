@@ -429,8 +429,11 @@ design rules.
   needs the device: the link and its sync (`BookMasterClient`: progress, sessions, quotes, covers, shelf pull, shelving a book, comments and
   suggestions on a book's page), the notifications and inbox (`Notifier`, `BMInbox*`), the floating chat button, and the barcode scanner. Do not
   rebuild a BookMaster screen natively: change the web page, and every app shows it. `BMDot` (`BMDot.swift`) is the notification dot.
-- Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat`, with its two tabs), shown full screen by
-  `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Quest Log's room inside it is Quest Log's
+- Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat?close=pageturner`, with its two rooms), shown
+  full screen by `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Once the page is on
+  screen its own header (name, status, the room switch, an X) is the only one, as in Kindred and Quest Log: the app's bar is hidden, and shows
+  again only while it first loads, when it could not, or when the page has gone elsewhere (a sign-in). The X leaves for `/embed/chat/close`,
+  which `BMWebDelegate` catches (`BMWebPolicy.isChatClose`, `BMWebPage.onClose`) and never loads: the screen closes. Quest Log's room inside it is Quest Log's
   own page (`/quest-log/?embed=chat`, framed same-origin), so it asks for its passphrase itself and is the same screen as in Quest Log and
   BookMaster; the app holds no keys and no cipher. Receipts, typing and reactions are those apps' business. `BMChat` (pure, Linux-checked) is what
   is left here: the feed's `bookmaster:chat:<id>` notice that says a message waits (`BMChat.unreadNotice`), which the dot on the button shows and

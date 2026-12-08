@@ -24,6 +24,9 @@ final class BMWebPage {
     var downloadError: String?
     /// A link in this page that belongs to another app: the browser switches to it.
     @ObservationIgnored var onSwitch: ((BMWebApp, URL) -> Void)?
+    /// The page's own close button was pressed (the chat's, which leaves for `BMWebPolicy.isChatClose`): whatever
+    /// shows the page closes it. Nil where nothing does — the address is then let through, and is the chat again.
+    @ObservationIgnored var onClose: (() -> Void)?
     /// What was last asked for, so trying again after a failure goes there and not to the front door.
     @ObservationIgnored private(set) var requested: URL?
 
@@ -212,6 +215,10 @@ final class BMWebDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
+        if mainFrame, BMWebPolicy.isChatClose(url), let close = page?.onClose {
+            close()
+            return .cancel
+        }
         switch BMWebPolicy.decide(url, mainFrame: mainFrame) {
         case .block:
             return .cancel

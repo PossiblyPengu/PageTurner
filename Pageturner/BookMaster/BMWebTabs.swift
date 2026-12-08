@@ -155,14 +155,20 @@ struct BMWebTabContent: View {
 }
 
 /// The chat as a full page over the app, for the floating button: BookMaster's chat page — the shared room, with
-/// Quest Log's own beside it — with a way back.
+/// Quest Log's own beside it. Once it is on screen its own header (who you are talking to, the rooms, an X) is the
+/// only one, as in Kindred and Quest Log; the X leaves for an address caught here, which closes this. While it
+/// loads, when it could not, or when it has gone anywhere else (a sign-in), the app's own bar is the way back.
 struct BMChatScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cameFrom = "library"
+    /// The chat has loaded at least once since this opened: a pull to refresh later does not bring the bar back.
+    @State private var settled = false
     private let notifier = Notifier.shared
 
     var body: some View {
-        NavigationStack {
+        let page = BMWebPages.shared.tab(.chat)
+        let own = settled && page.failure == nil && page.currentURL.map(BMWebPolicy.isChat) == true
+        return NavigationStack {
             BMWebTabContent(tab: .chat)
                 .navigationTitle("Chat")
                 .navigationBarTitleDisplayMode(.inline)
@@ -173,12 +179,20 @@ struct BMChatScreen: View {
                         }
                     }
                 }
+                .toolbar(own ? .hidden : .visible, for: .navigationBar)
+        }
+        .onChange(of: page.isLoading, initial: true) { _, loading in
+            if !loading, page.currentURL != nil, page.failure == nil { settled = true }
         }
         .onAppear {
+            page.onClose = { dismiss() }
             if BookMaster.shared.place != "chat" { cameFrom = BookMaster.shared.place }
             BookMaster.shared.place = "chat"
         }
-        .onDisappear { BookMaster.shared.place = cameFrom }
+        .onDisappear {
+            page.onClose = nil
+            BookMaster.shared.place = cameFrom
+        }
         // what comes in while the chat is the one in view is read as it comes: its dot stays away
         .onChange(of: notifier.chatUnread?.id) { _, id in
             if id != nil { notifier.noteChatOpened() }
