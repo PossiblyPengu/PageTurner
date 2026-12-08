@@ -329,6 +329,9 @@ design rules.
   stays flat until a small photograph of the navigator (`fingerprint`) differs from the cover's (`waitForNewPage`) — lifted earlier it
   peeled off a copy of itself — a flick that ends first waits for that (`armTask`), and a cancel keeps the cover until the original page is
   painted again. `-PTDebugTurn curl [-PTDebugTurnBack YES]` poses a tap-turn; the log's `PTCurlReveal` lines say how long the paint took.
+  A release settles the leaf with an overshoot settle — past where it lands, then softly back — both when the turn commits (it settles flat
+  face-down beyond the spine) and when it springs back. A tap turn (and the simulator's `-PTDebugTurn`) uses the same settle on a softer arc.
+  A finger-tracked drag keeps the crease off the spine (`PageCurl.constrained`) and the leaf under the finger all along.
   Where the reader is, the footer's one track (`Reader/ReaderScrubber.swift`): a thumb a finger can hold, a dot where each
   chapter begins and a page either side. A tap that lands on a dot goes to that chapter (only while the dots are far enough
   apart to mean something — 24 at most), an arrow held moves a chapter at a time (`stepChapter`, back to the section's own

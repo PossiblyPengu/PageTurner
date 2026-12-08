@@ -47,6 +47,8 @@ struct LibraryView: View {
     @State private var hovering: String?
     /// Drops filed on a shelf, so each one is felt with a quiet tick.
     @State private var filed = 0
+    /// The last shelf a cover landed on: its chip bounces once.
+    @State private var lastFiled: String?
 
     /// Comics and Markdown have no system type everywhere — match them by extension.
     private static let extraTypes = ["cbz", "md", "markdown", "fb2", "fbz"].compactMap { UTType(filenameExtension: $0) }
@@ -566,6 +568,8 @@ struct LibraryView: View {
                         }
                     }
                     .scaleEffect(hovering == key ? 1.05 : 1)
+                    .scaleEffect(filed && lastFiled == key ? 1.18 : 1)
+                    .animation(.spring(duration: 0.35, bounce: 0.4), value: filed)
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
@@ -595,6 +599,7 @@ struct LibraryView: View {
         guard !ids.isEmpty, library.state(of: key, among: ids) != .all else { return false }
         library.setShelf(key, on: ids, member: true)
         filed += 1
+        lastFiled = key
         let name = ids.count == 1
             ? "“\(library.books.first { $0.id == ids[0] }?.title ?? "The book")”"
             : "\(ids.count) books"

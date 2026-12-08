@@ -156,7 +156,7 @@ final class PageCurlOverlay: UIView {
                        blue: CGFloat(pixel[2]) / 255, alpha: 1)
     }
 
-    /// Release the leaf: it settles onto the far stack (commit — the navigator
+    /// Release the leaf: it settles flat face-down beyond the spine (commit — the navigator
     /// already shows that page beneath) or springs back (cancel).
     /// `origin` is where the finger caught the leaf, `touch` where it let go,
     /// `velocity` the pan's velocity in points/sec (sign decides follow-through).
@@ -171,19 +171,18 @@ final class PageCurlOverlay: UIView {
             touch: .init(x: Double(touch.x), y: Double(touch.y)))
         let target: PageCurl.Point
         if commit {
-            // the leaf settles flat beyond the spine, straight across, whichever way the finger last pulled: carried
-            // on along a slanted pull, it folded the sheet over its own corner on the way out
+            // carried on along the way the peel was going, straight across past the spine,
+            // flat and face-down where the navigator already turned
             let across = PageCurl.Point(x: grabbed.origin.x > w / 2 ? -1 : 1, y: 0)
             let straight = PageCurl.Grab(origin: grabbed.origin, touch: grabbed.origin + across * 10)
-            // past the far edge + the roll — the leaf is wholly turned
-            target = grabbed.origin + across * (PageCurl.travel(width: w, height: h, grab: straight) * 1.6)
+            target = grabbed.origin + across * (PageCurl.travel(width: w, height: h, grab: straight) * 1.35)
         } else {
             target = grabbed.origin
         }
-        let speed = max(600, abs(Double(velocity.x)) * 0.8 + abs(Double(velocity.y)) * 0.4)
-        let duration = min(max((target - grabbed.touch).length / speed, 0.18), 0.5)
-        animate(origin: grabbed.origin, from: grabbed.touch, to: target,
-                duration: duration, completion: completion)
+        let speed = max(700, abs(Double(velocity.x)) * 0.9 + abs(Double(velocity.y)) * 0.5)
+        let duration = min(max((target - grabbed.touch).length / speed, 0.22), 0.6)
+        animateSpring(origin: grabbed.origin, from: grabbed.touch, to: target,
+                      duration: duration, completion: completion)
     }
 
     /// A scripted turn (a tap): the leaf is pulled from the edge on a soft arc.
@@ -191,8 +190,8 @@ final class PageCurlOverlay: UIView {
         let w = Double(bounds.width), h = Double(bounds.height)
         let origin = PageCurl.Point(x: towardLeft ? w - 2 : 2, y: h * 0.58)
         let across = PageCurl.Point(x: towardLeft ? -1 : 1, y: 0)
-        animate(origin: origin, from: origin, to: origin + across * (w * 1.9 + .pi * PageCurl.rollRadius),
-                duration: 0.55, completion: completion)
+        animateSpring(origin: origin, from: origin, to: origin + across * (w * 1.9 + .pi * PageCurl.rollRadius),
+                      duration: 0.65, completion: completion)
     }
 
     /// Hold the leaf part-turned for a simulator photograph (`-PTDebugTurn curl`).
@@ -220,8 +219,8 @@ final class PageCurlOverlay: UIView {
             touch: CGPoint(x: tx, y: origin.y + d * 0.1))
     }
 
-    /// Drive `touch` from `from` to `to` in a straight line — a release swings a slanted pull round to straight
-    /// across as it goes.
+    /// Drive `touch` from `from` to `to` — a straight pull settled with a spring so the leaf
+    /// lands with a little overshoot instead of easing into a stop.
     private var displayLink: CADisplayLink?
     private func animate(
         origin: PageCurl.Point,
@@ -231,12 +230,30 @@ final class PageCurlOverlay: UIView {
         displayLink?.invalidate()
         let start = Date()
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        // Low Power Mode: the finish still lands, it just draws fewer frames
         if LowPower.on {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
         }
         animState = Anim(origin: origin, from: from, to: to, start: start,
-                         duration: duration, completion: completion)
+                         duration: duration, completion: completion, springy: false)
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    /// Drive `touch` from `from` to `to` with an overshoot settle — the leaf goes past where
+    /// it lands and comes back once, softly (commit and cancel both).
+    private func animateSpring(
+        origin: PageCurl.Point,
+        from: PageCurl.Point, to: PageCurl.Point,
+        duration: Double, completion: @escaping () -> Void
+    ) {
+        displayLink?.invalidate()
+        let start = Date()
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        if LowPower.on {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
+        }
+        animState = Anim(origin: origin, from: from, to: to, start: start,
+                         duration: duration, completion: completion, springy: true)
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
@@ -246,13 +263,15 @@ final class PageCurlOverlay: UIView {
         var start: Date
         var duration: Double
         var completion: () -> Void
+        /// A commit or cancel settles with an overshoot settle; a scripted tap turn eases into place.
+        var springy: Bool
     }
     private var animState: Anim?
 
     @objc private func tick(_ link: CADisplayLink) {
         guard let a = animState else { link.invalidate(); return }
         let t = min(1, Date().timeIntervalSince(a.start) / a.duration)
-        let eased = 1 - pow(1 - t, 3)     // ease-out cubic
+        let eased = a.springy ? springEase(t) : 1 - pow(1 - t, 3)     // overshoot settle vs ease-out cubic
         let touch = a.from + (a.to - a.from) * eased
         // a little sag as it goes, the farther from the edge the more — the soft arc of a page let go
         let sag = (touch - a.origin).length * 0.08 * eased
@@ -264,6 +283,16 @@ final class PageCurlOverlay: UIView {
             animState = nil
             a.completion()
         }
+    }
+
+    /// An overshoot settle: goes past where it lands by a little, then settles back.
+    private func springEase(_ t: Double) -> Double {
+        if t <= 0 { return 0 }
+        if t >= 1 { return 1 }
+        // ease out to 1.06, then settle back to 1 — the leaf lands a touch beyond and settles
+        let peak = 1 - pow(1 - t, 3)
+        let over = 1.06 * peak
+        return t < 0.7 ? over : 1 + (over - 1) * (1 - t) / 0.3
     }
 
     /// A horizontal soft gradient — the shadow band, rotated onto the fold.

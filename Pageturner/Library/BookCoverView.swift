@@ -216,6 +216,7 @@ struct BookGrid: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let downloads = DriveDownloads.shared
     /// Starting over throws the place away, so it asks first.
     @State private var restarting: Book?
@@ -223,6 +224,8 @@ struct BookGrid: View {
     @State private var wantToRead: Book?
     /// The book whose removal is being asked about — over its own cover (`BookCellDialogs`).
     @State private var removing: Book?
+    /// A finger is holding the cover — it lifts a little and gives under the press.
+    @State private var pressed = false
 
     /// Wider cells at accessibility sizes, so titles under the covers have room. Every cell is aligned to the top of
     /// its row: the covers on a row sit on one line, however long each book's name is — centred, a one-line title
@@ -279,6 +282,20 @@ struct BookGrid: View {
         .contextMenu { bookMenu(book) }
         // lifted off the wall and dropped on a shelf chip: the book's id is what travels (LibraryView files it)
         .modifier(BookDrag(book: book, enabled: dragsToShelves && selection == nil))
+        // pressed: lifts a little and gives under the finger, then settles back — a long press,
+        // so starting to drag the cover to a shelf still works
+        .gesture(
+            LongPressGesture(minimumDuration: 0.08)
+                .onChanged { pressing in
+                    guard !reduceMotion else { return }
+                    pressed = pressing
+                }
+        )
+        .scaleEffect(pressed ? 0.94 : 1)
+        .offset(y: pressed ? -8 : 0)
+        .shadow(color: pressed ? .black.opacity(0.25) : .black.opacity(0.14),
+                radius: pressed ? 12 : 2, y: pressed ? 8 : 2)
+        .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.3), value: pressed)
         // its dialogs over this cover, not the middle of the screen
         .modifier(BookCellDialogs(book: book, restarting: $restarting, wantToRead: $wantToRead, removing: $removing))
     }
