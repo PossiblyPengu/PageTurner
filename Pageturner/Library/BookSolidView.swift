@@ -46,10 +46,11 @@ struct BookSolidView: View {
                     .accessibilityLabel("\(book.title), by \(book.author)")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Drag to tilt the book on its spine")
-                    // the finger tilts the book on its spine toward the touch and presses it down — a drag, so it
-                    // does not steal a tap that opens the book or changes its cover
+                    // the finger tilts the book on its spine toward the touch and presses it down. A drag needs a
+                    // point of travel to begin, so a still tap still reaches the button the book sits in (Book Info
+                    // opens the cover picker with it)
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 0)
+                        DragGesture(minimumDistance: 1)
                             .onChanged { value in
                                 guard !reduceMotion else { return }
                                 finger = min(max(value.location.x / width, 0), 1)

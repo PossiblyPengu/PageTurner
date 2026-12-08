@@ -608,6 +608,11 @@ struct LibraryView: View {
         library.setShelf(key, on: ids, member: true)
         filed += 1
         lastFiled = key
+        // the bounce is one moment, not a new size: the chip settles back when it is over
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if lastFiled == key { lastFiled = nil }
+        }
         let name = ids.count == 1
             ? "“\(library.books.first { $0.id == ids[0] }?.title ?? "The book")”"
             : "\(ids.count) books"
