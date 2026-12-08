@@ -110,6 +110,9 @@ final class NeuralPlayer {
 
     // MARK: Playing
 
+    /// Sound is going out now: the engine runs, the player plays and something is queued.
+    var isSounding: Bool { engine.isRunning && node.isPlaying && !pending.isEmpty }
+
     /// Seconds of playing time still queued, at the current speed.
     var remaining: TimeInterval {
         guard wiredRate > 0 else { return 0 }

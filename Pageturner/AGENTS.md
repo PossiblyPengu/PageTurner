@@ -239,6 +239,17 @@ design rules.
   views to wake, then paints the marks afresh and moves the page once, without the slide (`followQuietly`), and `ReaderModel.refreshAwakeSoon` asks for
   a repaint again as they come up. The neural voice times each sentence's words whenever words are wanted and only says them while the page is watched
   (`NeuralTTSEngine.watched`), so a sentence that was half said when the phone was unlocked has its word mark at the next tick, not after the sentence.
+  Ten seconds after the app is back in front with a voice going (`ReadAloud.checkUpSoon`, from the app's `.active`) the log says `10 s back in front: …`
+  — speaking or paused, sentences begun and marks sent in those ten seconds, whether the page is watched, the page's answer, whether the neural voice is
+  sounding, and whose reader is in front. Read it first when the voice and the page disagree after another app was used ("Open in" a book while one is
+  read aloud): a dash ends a mismatch it found — the controls paused while the voice is heard (logged only), its own reader in front but hidden from it
+  (given back, `setOnScreen(true)`), or two sentences said on a watched page with no mark sent (`takeUpPage`: whatever held the marks is let go). The
+  simulator's Open-in runs (`openin` in `Tools/simulator-shots.sh`, 95–99) read aloud with the neural voice, go to Settings and come back as a file is
+  handed in the way "Open in" does (`-PTDebugOpenInOnReturn`): a text file, with the keep-alive's silent loop, an EPUB handed over before the app is
+  active with BookMaster linked, the open book's own file again (the "Already in Your Library" alert), and the book's web page processes ended behind
+  the app (as iOS does for memory). Each fails if a second reader or voice appears, the reader's controls disagree with the voice, the page stops being
+  marked, the sleep photograph stays up, or the look ten seconds on found a mismatch. None of these reproduced the report that set them up (Dec 2026:
+  after a book was added from another app, the controls acted as if nothing played and the highlights froze while the neural voice went on).
 - Marks and page turns keep up with the voice (`ReadAloud.syncMarks` / `lookAtPage`): the page runs what it is sent in order, so a mark per word
   that takes longer to anchor than a word takes to say piles up, the highlight trails the voice by more and more, and the `go` that turns the page
   waits behind it. Now one update is in flight: paint, wait ~45 ms (Readium draws on the next animation frame), then ask the page for the first mark

@@ -91,6 +91,8 @@ final class ReadAloud: NSObject, ObservableObject {
     }
     /// Sentences said since the voice last started — for the memory line in the log.
     private var sentencesSaid = 0
+    /// The look taken ten seconds after the app is back in front (`checkUpSoon`).
+    private var checkUpTask: Task<Void, Never>?
     /// The sentence a voice has named a word of, and the wait for it to: a voice that never does
     /// (some don't) would leave the first word lit for the whole sentence.
     private var namedAWordIn: Locator?
@@ -642,6 +644,7 @@ final class ReadAloud: NSObject, ObservableObject {
 
     func stop() {
         startup.cancel()
+        checkUpTask?.cancel()
         interruptedWhilePlaying = nil
         // the sound is the app's one voice's: a voice that was replaced already (its stop reported late) must not cut
         // off the one that replaced it
@@ -791,6 +794,77 @@ final class ReadAloud: NSObject, ObservableObject {
                 self.followQuietly = true
                 self.follow()
             }
+        }
+    }
+
+    // MARK: - Back in front
+
+    /// Ten seconds after the app comes back to the front with a voice going, the log says whether the page is being kept
+    /// with it: what the voice is doing, how many sentences it began and how many marks went to the page meanwhile, and
+    /// whether sound is going out — the line to read first when the voice and the page disagree after another app was
+    /// used. A reader in front that was left hidden from its own voice, or a page sent nothing while the voice spoke on
+    /// it, is taken up again there and then.
+    static func checkUpSoon() {
+        guard let current, current.isActive else { return }
+        current.checkUp()
+    }
+
+    private func checkUp() {
+        checkUpTask?.cancel()
+        let marksBefore = marksSent, saidBefore = sentencesSaid
+        checkUpTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard !Task.isCancelled, let self, self.isActive, UIApplication.shared.applicationState == .active else { return }
+            // the counts start again when the page is left, so a page left meanwhile counts from zero
+            let marks = max(self.marksSent - marksBefore, 0)
+            let said = max(self.sentencesSaid - saidBefore, 0)
+            let sounding = NeuralPlayer.shared.isSounding
+            let front = ReadAloudHost.shared.inFront
+            let mineInFront = front != nil && front === self.owner
+            var parts = [
+                self.isPlaying ? "speaking" : "paused",
+                "\(said) sentences begun",
+                "\(marks) marks sent",
+                self.onScreen ? "its page watched" : "its page not watched",
+                "the page's mark \(self.markState)",
+            ]
+            if sounding { parts.append("the neural voice sounding") }
+            if self.owner == nil {
+                parts.append("no reader")
+            } else if front == nil {
+                parts.append("its reader away")
+            } else if !mineInFront {
+                parts.append("another reader in front")
+            }
+            let line = "10 s back in front: " + parts.joined(separator: ", ")
+            if !self.isPlaying, sounding {
+                Log.error("readaloud", line + " — the controls say paused while the voice is heard")
+            } else if mineInFront, !self.onScreen {
+                Log.error("readaloud", line + " — its reader is in front: the page is given back to the voice")
+                self.setOnScreen(true)
+            } else if self.isPlaying, self.onScreen, self.decorable != nil, said >= 2, marks == 0 {
+                Log.error("readaloud", line + " — the page was sent nothing: its marks are taken up again")
+                self.takeUpPage()
+            } else {
+                Log.event("readaloud", line)
+            }
+        }
+    }
+
+    /// The page's marks and its following started afresh: whatever held them (a settle or an update never finished) is let go.
+    private func takeUpPage() {
+        settleTask?.cancel()
+        settling = false
+        syncing = false
+        syncAgain = false
+        painted = ([], [])
+        pageSentence = nil
+        markState = "none"
+        syncMarks()
+        if !scrolls, let place = (spoken.word ?? spoken.sentence)?.followable {
+            pendingFollow = place
+            followQuietly = true
+            follow()
         }
     }
 

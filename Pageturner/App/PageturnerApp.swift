@@ -107,6 +107,8 @@ struct PageturnerApp: App {
                     switch phase {
                     case .active:
                         Log.markForeground()
+                        // a voice that went on behind another app: ten seconds on, the log says if its page kept up
+                        ReadAloud.checkUpSoon()
                         BackgroundKeepAlive.shared.update(background: false)
                         library.refreshMissing()
                     case .background:

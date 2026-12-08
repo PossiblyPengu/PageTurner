@@ -303,6 +303,15 @@ openin() {
     echo "ok     $name the reader knows its voice after the file came in ($last; $words words marked)"
   fi
   if grep -q "PTSecondVoice" "$OUT/$name.txt"; then echo "::error::$name: a second voice was started"; FAILED=1; fi
+  # the app's own look ten seconds after coming back (`ReadAloud.checkUpSoon`): anything after a dash is a mismatch it found
+  local checkup; checkup=$(grep -o '10 s back in front.*' "$OUT/$name.txt" | tail -1)
+  if [[ -z "$checkup" ]]; then
+    echo "::warning::$name: the app took no look ten seconds after coming back"
+  elif [[ "$checkup" == *" — "* ]]; then
+    echo "::error::$name: $checkup"; FAILED=1
+  else
+    echo "       $checkup"
+  fi
 }
 openin 95-readaloud-openin
 openin 96-readaloud-openin-keepalive -PTDebugKeepAlive 1
