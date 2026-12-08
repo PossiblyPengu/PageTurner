@@ -37,6 +37,12 @@ func runWebAppsChecks() {
           && !BMWebPolicy.isChat(u("https://bookmaster.pages.dev/chat"))
           && !BMWebPolicy.isChat(u("https://bookmaster.pages.dev/login?next=/embed/chat"))
           && !BMWebPolicy.isChat(u("https://example.com/embed/chat")))
+    check("only the chat's own word that it has a header with a close hides the app's bar",
+          BMWebPolicy.announcesOwnClose(["type": "chat-header"] as [String: Any])
+          && !BMWebPolicy.announcesOwnClose(["type": "something else"] as [String: Any])
+          && !BMWebPolicy.announcesOwnClose("chat-header")
+          && !BMWebPolicy.announcesOwnClose([String: Any]())
+          && BMWebPolicy.messageHandler == "pageturner")
     check("the chat's close address is caught only on BookMaster's own host, over https",
           BMWebPolicy.isChatClose(u("https://bookmaster.pages.dev/embed/chat/close"))
           && BMWebPolicy.isChatClose(u("https://BookMaster.pages.dev/embed/chat/close/"))

@@ -155,19 +155,18 @@ struct BMWebTabContent: View {
 }
 
 /// The chat as a full page over the app, for the floating button: BookMaster's chat page — the shared room, with
-/// Quest Log's own beside it. Once it is on screen its own header (who you are talking to, the rooms, an X) is the
-/// only one, as in Kindred and Quest Log; the X leaves for an address caught here, which closes this. While it
-/// loads, when it could not, or when it has gone anywhere else (a sign-in), the app's own bar is the way back.
+/// Quest Log's own beside it. Once the page says it has drawn its own header (who you are talking to, the rooms, an
+/// X), that is the only one, as in Kindred and Quest Log; the X leaves for an address caught here, which closes this.
+/// Until then — while it loads, when it could not, on a page that never says so, or anywhere else (a sign-in) — the
+/// app's own bar is the way back.
 struct BMChatScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cameFrom = "library"
-    /// The chat has loaded at least once since this opened: a pull to refresh later does not bring the bar back.
-    @State private var settled = false
     private let notifier = Notifier.shared
 
     var body: some View {
         let page = BMWebPages.shared.tab(.chat)
-        let own = settled && page.failure == nil && page.currentURL.map(BMWebPolicy.isChat) == true
+        let own = page.hasOwnClose && page.failure == nil && page.currentURL.map(BMWebPolicy.isChat) == true
         return NavigationStack {
             BMWebTabContent(tab: .chat)
                 .navigationTitle("Chat")
@@ -180,9 +179,6 @@ struct BMChatScreen: View {
                     }
                 }
                 .toolbar(own ? .hidden : .visible, for: .navigationBar)
-        }
-        .onChange(of: page.isLoading, initial: true) { _, loading in
-            if !loading, page.currentURL != nil, page.failure == nil { settled = true }
         }
         .onAppear {
             page.onClose = { dismiss() }

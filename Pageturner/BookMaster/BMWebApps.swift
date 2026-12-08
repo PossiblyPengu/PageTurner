@@ -281,7 +281,15 @@ enum BMWebPolicy {
         }
     }
 
-    /// The chat page itself, on BookMaster's host: while it is on screen its own header is the only one.
+    /// The name the pages post to the app under: `window.webkit.messageHandlers.pageturner`.
+    static let messageHandler = "pageturner"
+
+    /// A page's post says it draws its own header with a close button (BookMaster's chat: `{type: "chat-header"}`).
+    static func announcesOwnClose(_ body: Any) -> Bool {
+        (body as? [String: Any])?["type"] as? String == "chat-header"
+    }
+
+    /// The chat page itself, on BookMaster's host: while it is on screen, and has said so, its own header is the only one.
     static func isChat(_ url: URL) -> Bool {
         onBookMaster(url) && trimmed(url.path) == "/embed/chat"
     }
