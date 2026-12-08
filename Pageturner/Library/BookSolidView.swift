@@ -43,9 +43,10 @@ struct BookSolidView: View {
                     }
                     // a cover is artwork with a fixed shape: its lettering doesn't grow with the text size
                     .dynamicTypeSize(...DynamicTypeSize.large)
-                    .accessibilityLabel("\(book.title), by \(book.author)")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("Drag to tilt the book on its spine")
+                    // it is a picture of the book, not a control: tilting is a flourish, so VoiceOver hears what the
+                    // book is and no action is claimed. A screen that already names the book hides this (ReadingNowView)
+                    .accessibilityElement()
+                    .accessibilityLabel(book.author.isEmpty ? book.title : "\(book.title), by \(book.author)")
                     // the finger tilts the book on its spine toward the touch and presses it down. A drag needs a
                     // point of travel to begin, so a still tap still reaches the button the book sits in (Book Info
                     // opens the cover picker with it)
