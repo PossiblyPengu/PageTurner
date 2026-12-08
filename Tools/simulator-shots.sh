@@ -262,6 +262,14 @@ openin() {
   local started; started=$(date +%s)
   xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
   sleep 10
+  if [[ -n "${KILL_PAGES:-}" ]]; then
+    # what iOS does to a background app's web pages when another app needs the memory: their processes are ended
+    # (the simulator's are the Mac's own processes). Readium makes the pages again; the voice's marks must follow.
+    local pages; pages=$(pgrep -f 'com.apple.WebKit.WebContent' | wc -l | tr -d ' ')
+    pkill -9 -f 'com.apple.WebKit.WebContent' || true
+    echo "       ended $pages web page processes behind the app"
+    sleep 3
+  fi
   xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   sleep 22
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
@@ -302,6 +310,8 @@ openin 96-readaloud-openin-keepalive -PTDebugKeepAlive 1
 # look and shelf sync run on the new book); and the book being read handed in again (the "Already in Your Library" alert)
 openin 97-readaloud-openin-epub -PTDebugOpenInKind epub -PTDebugOpenInAt inactive -PTDebugLinked 1
 openin 98-readaloud-openin-same -PTDebugOpenInKind same -PTDebugOpenInAt inactive
+# the book's pages taken back behind the app (as iOS does when the other app needs memory) while it read on
+KILL_PAGES=1 openin 99-readaloud-openin-pages-ended -PTDebugOpenInKind epub -PTDebugOpenInAt inactive
 
 fi
 
