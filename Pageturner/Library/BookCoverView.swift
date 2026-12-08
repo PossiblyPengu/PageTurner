@@ -223,6 +223,8 @@ struct BookGrid: View {
     @State private var wantToRead: Book?
     /// The book whose removal is being asked about — over its own cover (`BookCellDialogs`).
     @State private var removing: Book?
+    /// Where each cover on screen sits, so a book opens from its own cover (`AppRouter.open(_:library:cover:)`).
+    @State private var covers = CoverFrames()
 
     /// Wider cells at accessibility sizes, so titles under the covers have room. Every cell is aligned to the top of
     /// its row: the covers on a row sit on one line, however long each book's name is — centred, a one-line title
@@ -261,7 +263,7 @@ struct BookGrid: View {
                 if selection.wrappedValue.contains(book.id) { selection.wrappedValue.remove(book.id) }
                 else { selection.wrappedValue.insert(book.id) }
             } else {
-                router.open(book, library: library)
+                router.open(book, library: library, cover: covers[book.id])
             }
         } label: {
             if listStyle {
@@ -297,6 +299,9 @@ struct BookGrid: View {
                 hasTextVersion: hasTextVersion)
                 // the book's page grows out of this cover, and goes back into it (iOS 18)
                 .ptZoomSource(book.id)
+                // and the book itself opens from it — off the shelf while it does (`BookOpeningLayer` draws it)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { covers[book.id] = $0 }
+                .opacity(router.opening?.book.id == book.id ? 0 : 1)
             // a real jacket has no name printed on it, so the name goes under the cover where it always reads; a
             // generated jacket already names its book, and is not made to say it twice
             if cover != nil { coverName(book) }
@@ -347,6 +352,8 @@ struct BookGrid: View {
                     book: book, cover: library.coverThumbnail(for: book, maxPixels: 128),
                     showsBadges: false)
                     .ptZoomSource(book.id)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { covers[book.id] = $0 }
+                    .opacity(router.opening?.book.id == book.id ? 0 : 1)
                 if let selection {
                     Image(systemName: selection.wrappedValue.contains(book.id) ? "checkmark.circle.fill" : "circle")
                         .font(.caption.weight(.bold))
@@ -502,6 +509,17 @@ struct CoverPressStyle: ButtonStyle {
             .offset(y: pressed ? -8 : 0)
             .shadow(color: .black.opacity(pressed ? 0.25 : 0.14), radius: pressed ? 12 : 2, y: pressed ? 8 : 2)
             .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.3), value: pressed)
+    }
+}
+
+/// Where each cover on screen sits, in screen points, kept as the shelf scrolls. A plain class held in `@State`: it is
+/// written as covers move and read only when one is tapped, so nothing is drawn again for it.
+final class CoverFrames {
+    private var frames: [UUID: CGRect] = [:]
+
+    subscript(id: UUID) -> CGRect? {
+        get { frames[id] }
+        set { frames[id] = newValue }
     }
 }
 

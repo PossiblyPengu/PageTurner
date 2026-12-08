@@ -7,6 +7,15 @@ enum AppTab: Hashable {
     case reading, library, bookmaster
 }
 
+/// An ebook opening from its cover on the shelf (`BookOpeningLayer`): the cover grows to the screen and swings open,
+/// and the reader is put up under it once the page fills the screen.
+struct CoverOpening: Identifiable {
+    let id = UUID()
+    let book: Book
+    /// Where the cover sat, in screen points.
+    let from: CGRect
+}
+
 /// BookMaster has a book further on than this device — asked before it opens.
 struct ResumePrompt: Identifiable {
     let id = UUID()
@@ -52,6 +61,12 @@ final class AppRouter {
     /// The screens that cover the floating button's place (the chat itself, the in-app browser), by
     /// identity, so one that appears twice still counts once.
     private(set) var chatButtonHiders: Set<UUID> = []
+
+    /// An ebook opening from its cover, over everything: the reader comes up under it (`openingCovered`).
+    var opening: CoverOpening?
+    /// The book whose reader came up under its opened cover: while it loads it shows its page alone — its cover was
+    /// opened a moment ago, and a second one leaning in would be the book shutting again.
+    private(set) var openedByCover: UUID?
 
     /// An ebook is open in the Reading tab and that tab is up: the reader, where nothing floats.
     var readerOpen: Bool { tab == .reading && reading != nil }
@@ -221,8 +236,9 @@ final class AppRouter {
     /// Open a book: an audiobook goes to the player (and keeps playing when it
     /// is left); anything else opens in the reader. Either way the Reading tab
     /// is where the book is. When BookMaster has the book further on than this
-    /// device, that is asked about first.
-    func open(_ book: Book, library: LibraryStore) {
+    /// device, that is asked about first. `cover`: where the book's cover sat when it was tapped — an ebook that
+    /// goes straight to the reader opens from it (`BookOpeningLayer`).
+    func open(_ book: Book, library: LibraryStore, cover: CGRect? = nil) {
         // a book still in the Drive has nothing to open: its page is where it is downloaded
         if library.inCloud.contains(book.id) {
             OpenAt.cancel(for: book.id)
@@ -241,7 +257,7 @@ final class AppRouter {
             resumePrompt = ResumePrompt(book: book, fraction: fraction)
             return
         }
-        launch(book, library: library)
+        launch(book, library: library, cover: cover)
     }
 
     /// BookMaster's place, when opening the book asks whether to go there: not when the book is being opened at a place
@@ -347,6 +363,7 @@ final class AppRouter {
         let leaving = (reading ?? playback.bookID.flatMap { id in library.books.first { $0.id == id } })
             .flatMap { left in library.books.first { $0.id == left.id } }
         reading = nil
+        openedByCover = nil
         // the Reading tab only while it will show its list: an audiobook still loaded fills it (leaving the player
         // there would come straight back to it)
         tab = openedFrom == .reading && playback.player != nil ? .library : openedFrom
@@ -356,15 +373,36 @@ final class AppRouter {
         }
     }
 
-    private func launch(_ book: Book, library: LibraryStore) {
+    private func launch(_ book: Book, library: LibraryStore, cover: CGRect? = nil) {
         noteOpening()
+        // one opening at a time: a book opened by other means meanwhile (Siri, a notice) goes straight in
+        opening = nil
+        openedByCover = nil
         if book.isAudio {
             // an ebook still open in the Reading tab would cover the player: close it (its view saves the place)
             reading = nil
             PlaybackCoordinator.shared.start(book, library: library)
+        } else if let cover {
+            // the cover opens first; the reader comes up under it when the page fills the screen (`openingCovered`)
+            opening = CoverOpening(book: book, from: cover)
+            return
         } else {
             reading = book
         }
         tab = .reading
+    }
+
+    /// The opened cover's page fills the screen: the reader goes up under it. `opened` is false when the cover never
+    /// moved (Reduce Motion, a cover off the screen), and the reader then loads as it always has.
+    func openingCovered(_ opening: CoverOpening, opened: Bool) {
+        guard self.opening?.id == opening.id else { return }
+        openedByCover = opened ? opening.book.id : nil
+        reading = opening.book
+        tab = .reading
+    }
+
+    /// The page has faded into the reader: the opening is over.
+    func openingDone(_ opening: CoverOpening) {
+        if self.opening?.id == opening.id { self.opening = nil }
     }
 }

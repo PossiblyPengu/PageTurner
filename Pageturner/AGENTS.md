@@ -163,7 +163,15 @@ design rules.
   white with a soft shadow, never a block over it (`BookGrid.coverName`). The standing book answers a hand: a finger
   tilts it on its spine toward the touch and holds it down slightly (`BookSolidView`'s simultaneous drag, on a
   `contentShape` because `SolidBook` itself is hit-test free). A tap still reaches whatever the book sits in, so Book
-  Info's cover picker and the Reading tab's card are unaffected. A screen on `List`/`Form` writes
+  Info's cover picker and the Reading tab's card are unaffected. An ebook tapped on the shelf **opens from its cover**
+  (`Design/BookOpeningLayer.swift`, over the whole shell): the cover comes off the shelf and grows to fill the screen while
+  it swings open on its spine — the flip turn's projection, hinged on the leading edge — over a page in the reader's own
+  colour, and the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked;
+  BookMaster's `src/lib/bookOpening.ts` is its twin, same numbers). `AppRouter.launch` holds the reader back until the page
+  fills the screen (`openingCovered`), and the loading reader then shows that page alone (`openedByCover`), not the standing
+  book leaning in again. The grid's and list's covers say where they sit (`CoverFrames`, written as they move, read on a
+  tap); every other way into a book (Book Info, search, Siri, after the resume question) and everything under Reduce Motion
+  opens as before. `-PTDebugScreen opening` (with `-PTDebugOpeningAt 0.45`, held part way) is its photograph. A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
   (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `Pageturner/DESIGN.md` lists
   them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).

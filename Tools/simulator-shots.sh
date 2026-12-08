@@ -109,6 +109,9 @@ xcrun simctl spawn "$UDID" log show --style compact --last 4m \
   --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTCurlReveal"' > "$OUT/curl-reveal.txt" 2>/dev/null || true
 cat "$OUT/curl-reveal.txt"
 shot 15-reader-autohide 14 -PTDebugScreen reader
+# a cover tapped on the shelf: half way through the book opening from it (held there), and the reader it ends in
+shot 93-book-opening 8 -PTDebugScreen opening -PTDebugOpeningAt 0.45
+shot 94-book-opened 16 -PTDebugScreen opening
 shot 16-reader-jump 18 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet jump
 shot 17-reader-footnote 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet footnote
 shot 18-reader-highlight 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet highlight

@@ -23,6 +23,8 @@ import UIKit
 ///     -PTDebugSpeechProbe 1     log the installed voices and how long speech takes at each rate
 ///     -PTDebugNeuralProbe <key> download that neural voice, speak with it, log the result (+ -PTDebugNeuralPlay 1)
 ///     -PTDebugVoiceSource neural  open the voice list on its Neural tab
+///     -PTDebugScreen opening    tap Moby-Dick's cover on the shelf: the book opens from it (`BookOpeningLayer`)
+///     -PTDebugOpeningAt 0.5     with `opening`: hold the opening at that point (0…1), for its photograph
 ///
 /// Debug builds only — none of this is in the IPA.
 @MainActor
@@ -32,6 +34,8 @@ enum DebugScenario {
     static var readerSheet: String? { defaults.string(forKey: "PTDebugReaderSheet") }
     static var settingsPush: String? { defaults.string(forKey: "PTDebugSettingsPush") }
     static var voiceSource: String? { defaults.string(forKey: "PTDebugVoiceSource") }
+    /// Where `opening` holds the book part way open, if it does.
+    static var openingAt: Double? { defaults.object(forKey: "PTDebugOpeningAt") == nil ? nil : defaults.double(forKey: "PTDebugOpeningAt") }
 
     /// The highlights and voice a `readaloud` launch asks for.
     static func configureReadAloud(_ settings: inout ReaderSettings) {
@@ -165,6 +169,11 @@ enum DebugScenario {
             selectTab(.library)
         case "shelves": if let text { router.openShelves([text.id]) }
         case "reader": router.reading = text; selectTab(.reading)
+        // a cover tapped on the shelf (where the library's second row would put it): the book opens from it
+        case "opening":
+            selectTab(.library)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if let text { router.open(text, library: library, cover: CGRect(x: 141, y: 420, width: 112, height: 168)) }
         case "pdf": router.reading = library.books.first { $0.ext == "pdf" }; selectTab(.reading)
         case "cbz": router.reading = library.books.first { $0.ext == "cbz" }; selectTab(.reading)
         case "player": if let audio { PlaybackCoordinator.shared.start(audio, library: library); selectTab(.reading) }
