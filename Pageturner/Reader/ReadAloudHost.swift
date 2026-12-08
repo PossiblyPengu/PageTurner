@@ -57,6 +57,16 @@ final class ReadAloudHost {
         model.readerLetGo()
     }
 
+    #if DEBUG
+    /// What the reader in front makes of the app's voice, for the simulator's Open-in run (95, 96): whether it is
+    /// speaking by that reader's own controls, by the voice itself, and whether the two are the same voice.
+    var debugState: String {
+        let mine = shown.map { $0.readAloud.map { $0.isPlaying ? "speaking" : "paused" } ?? "none" } ?? "no-reader"
+        let same = shown?.readAloud != nil && shown?.readAloud === ReadAloud.debugCurrent
+        return "mine=\(mine) app=\(ReadAloud.summary) same=\(same ? "yes" : "no") held=\(held == nil ? "no" : "yes")"
+    }
+    #endif
+
     /// Stop the narration of a book (being deleted), held or in front, or of whatever is held.
     func stop(bookID: UUID? = nil) {
         for model in [held, shown] {

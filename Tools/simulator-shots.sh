@@ -251,6 +251,44 @@ else
   if grep -q "PTSecondVoice" "$OUT/readaloud-return.txt"; then echo "::error::coming back started a second voice"; FAILED=1; fi
 fi
 
+# read aloud in the neural voice, the app sent behind another one and a book file handed to it on the way back, as
+# "Open in Pageturner" from Files does (-PTDebugOpenInOnReturn): the reader in front must still know its voice (its
+# own, and speaking) and the marks must go on. 96 again with the background keep-alive's silent loop playing behind
+# the other app, as on a phone linked to BookMaster.
+openin() {
+  local name=$1; shift
+  shot "$name-before" 30 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
+    -PTDebugHighlights sentence,word -PTDebugOpenInOnReturn 1 "$@"
+  local started; started=$(date +%s)
+  xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
+  sleep 10
+  xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  sleep 22
+  xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
+  xcrun simctl spawn "$UDID" log show --style compact --last "$(( $(date +%s) - started + 5 ))s" \
+    --predicate 'process == "Pageturner" AND (eventMessage CONTAINS "PTOpenIn" OR eventMessage CONTAINS "PTVoiceCheck" OR eventMessage CONTAINS "PTInFront" OR eventMessage CONTAINS "PTReaderMade" OR eventMessage CONTAINS "PTSecondVoice" OR eventMessage CONTAINS "PTReadAloud word" OR eventMessage CONTAINS "PTNarrated" OR eventMessage CONTAINS "PTAppLog")' \
+    > "$OUT/$name.txt" 2>/dev/null || true
+  grep -E "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice" "$OUT/$name.txt" | sed 's/^.*\(PT[A-Za-z]*\)/\1/' || true
+  if ! grep -q "PTOpenIn" "$OUT/$name.txt"; then
+    echo "::warning::$name: the file was never handed in (the app may not have gone behind)"
+    return
+  fi
+  local words; words=$(sed -n '/PTOpenIn/,$p' "$OUT/$name.txt" | grep -c "PTReadAloud word" || true)
+  local last; last=$(grep -o 'PTVoiceCheck.*' "$OUT/$name.txt" | tail -1)
+  if sed -n '/PTOpenIn/,$p' "$OUT/$name.txt" | grep -q "PTReaderMade"; then
+    echo "::error::$name: a second reader was made for the book being read aloud"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && "$last" != *"mine=speaking"* ]]; then
+    echo "::error::$name: after the file came in, the voice went on and the reader didn't know it ($last)"; FAILED=1
+  elif [[ "$words" -eq 0 && "$last" == *"app=speaking"* ]]; then
+    echo "::error::$name: after the file came in, the voice went on and its marks stopped"; FAILED=1
+  else
+    echo "ok     $name the reader knows its voice after the file came in ($last; $words words marked)"
+  fi
+  if grep -q "PTSecondVoice" "$OUT/$name.txt"; then echo "::error::$name: a second voice was started"; FAILED=1; fi
+}
+openin 95-readaloud-openin
+openin 96-readaloud-openin-keepalive -PTDebugKeepAlive 1
+
 fi
 
 # crash reports from the host (the simulator writes them there)

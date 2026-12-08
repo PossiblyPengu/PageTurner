@@ -25,6 +25,9 @@ import UIKit
 ///     -PTDebugVoiceSource neural  open the voice list on its Neural tab
 ///     -PTDebugScreen opening    tap Moby-Dick's cover on the shelf: the book opens from it (`BookOpeningLayer`)
 ///     -PTDebugOpeningAt 0.5     with `opening`: hold the opening at that point (0…1), for its photograph
+///     -PTDebugOpenInOnReturn 1  back in front from behind another app, a book file is handed in as "Open in" hands one,
+///                               and what the reader makes of the voice is logged after (`phase`)
+///     -PTDebugKeepAlive 1       the background keep-alive's silent loop plays behind other apps, as when linked
 ///
 /// Debug builds only — none of this is in the IPA.
 @MainActor
@@ -91,6 +94,37 @@ enum DebugScenario {
             title: "The Name of the Wind", authors: "Patrick Rothfuss", year: "2007",
             summary: "A hero tells how heroism led him astray.", source: "Apple Books")
         return [moby, piranesi, neuromancer1, neuromancer2, leftHand, nameOfWind]
+    }
+
+    private static var wentBehind = false
+    private static var handedIn = false
+
+    /// `-PTDebugOpenInOnReturn`: the first time the app comes back from behind another app, a book file is handed in
+    /// the way "Open in Pageturner" hands one (`PageturnerApp.addOpened`), and what the reader in front then makes of
+    /// the voice is said three times, five seconds apart — with the app's own log of it (CI's 95 and 96).
+    static func phase(_ phase: ScenePhase, library: LibraryStore) {
+        guard defaults.bool(forKey: "PTDebugOpenInOnReturn"), !handedIn else { return }
+        if phase == .background { wentBehind = true }
+        guard phase == .active, wentBehind else { return }
+        handedIn = true
+        // a new book each run: the library outlives a relaunch, and the same file again is a duplicate (an alert)
+        let mark = UUID().uuidString.prefix(6)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Handed In \(mark).txt")
+        let text = (1 ... 40).map { "Paragraph \($0) of book \(mark), handed in from another app while one was read aloud." }
+            .joined(separator: "\n\n")
+        try? text.write(to: file, atomically: true, encoding: .utf8)
+        NSLog("PTOpenIn handing in %@ — %@", file.lastPathComponent, ReadAloudHost.shared.debugState)
+        PageturnerApp.addOpened(file, library: library)
+        Task { @MainActor in
+            for _ in 0 ..< 3 {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                NSLog("PTVoiceCheck %@", ReadAloudHost.shared.debugState)
+            }
+            let wanted = ["lifecycle", "readaloud", "keepalive", "neural", "import", "library", "reader"]
+            for line in Log.tail(lines: 160).split(separator: "\n") where wanted.contains(where: { line.contains($0) }) {
+                NSLog("PTAppLog %@", String(line))
+            }
+        }
     }
 
     static func run(library: LibraryStore, router: AppRouter, selectTab: @escaping (AppTab) -> Void) async {

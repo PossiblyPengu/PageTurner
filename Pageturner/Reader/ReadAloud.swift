@@ -196,6 +196,11 @@ final class ReadAloud: NSObject, ObservableObject {
     /// The sentence being said now.
     var sentence: Locator? { spoken.sentence }
 
+    #if DEBUG
+    /// The app's one voice, for the simulator's checks (`ReadAloudHost.debugState`).
+    static var debugCurrent: ReadAloud? { current }
+    #endif
+
     /// A voice still going whose reader is gone: nobody's controls show it, and only whoever finds it can stop it.
     static var stray: ReadAloud? {
         guard let current, current.isActive, current.owner == nil else { return nil }

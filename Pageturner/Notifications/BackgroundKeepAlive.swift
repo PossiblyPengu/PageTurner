@@ -40,7 +40,13 @@ final class BackgroundKeepAlive {
 
     /// The app went to the background or came back (or the switch changed): start or stop as the rules say.
     func update(background: Bool) {
-        let run = BMKeepAlive.shouldRun(
+        #if DEBUG
+        // CI's Open-in run (96): the silent loop playing behind another app, as on a phone linked to BookMaster
+        let forced = UserDefaults.standard.bool(forKey: "PTDebugKeepAlive")
+        #else
+        let forced = false
+        #endif
+        let run = forced ? background : BMKeepAlive.shouldRun(
             enabled: AppPrefs.stayConnected && Notifier.shared.enabled,
             linked: BookMaster.shared.isLinked,
             background: background)
