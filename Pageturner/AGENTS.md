@@ -751,9 +751,12 @@ design rules.
   go, so a half-remembered line is found without knowing the book. The newest query alone writes (a keystroke cancels the
   one before, after a 450 ms settle); each book gives at most `LibrarySearch.perBook` results and the list `total`, its
   snippet cut at a word either side of the match (`before`/`after`, a paragraph flattened to one line), and a tap opens the
-  book there through `OpenAt.request(locatorJSON, for:)` — closing the reader first when it is that book already. Nothing is
-  indexed or kept between launches: opening every book costs a few seconds on a large library, and the list fills as it goes
-  ("Found in 3 of 12 books so far"). Audio-only books are skipped (no text to find).
+  book there through `OpenAt.request(locatorJSON, for:)` — closing the reader first when it is that book already.
+  What each query found is kept on disk in `Library/LibrarySearchCache.swift` under `Application Support/SearchCache`,
+  keyed by query + the library's stamp (`library.books.count`), so reopening the app answers a typed-again query without
+  opening a book; a book added or removed stamps it stale and the walk runs once more. Nothing is indexed between launches
+  except those answers — opening every book still costs a few seconds on a large library on a new query, and the list fills
+  as it goes ("Found in 3 of 12 books so far"). Audio-only books are skipped (no text to find).
 - **Reading goals** (`Settings/AppPrefs.swift`, `Library/ReadingExtras.swift`, `ReadingStatsSheet`): a daily goal
   (`daily-goal-min`, the Reading tab's ring) and, when the reader sets one, a week's (`weekly-goal-min`, 0 for off) — "2 h 10
   min of 3 h this week" under the ring and in the stats sheet, which also says it when shared. The goal menu offers both.

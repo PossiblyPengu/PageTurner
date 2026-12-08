@@ -58,6 +58,7 @@ func runData() async {
     bulkStatusChecks()
     selectBarEdgeChecks()
     librarySearchChecks()
+    librarySearchCacheChecks()
     fakeBookMasterChecks()
 
     section("Dates (the 31-year drift)")

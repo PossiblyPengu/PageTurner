@@ -7,7 +7,7 @@ import Foundation
 /// asks Readium and opens the book). Pure, so `Checks` runs the snippets and the caps.
 enum LibrarySearch {
     /// A passage the query was found in.
-    struct Hit: Equatable, Identifiable {
+    struct Hit: Equatable, Identifiable, Codable {
         let bookID: UUID
         let title: String
         /// The chapter the passage is in, as the book names it — nil when it names none.

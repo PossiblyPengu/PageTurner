@@ -42,7 +42,9 @@ final class LibraryTextSearch {
         task?.cancel()
         answered = terms
         let key = "\(terms)|\(library.books.count)"
-        if let known = cached[key] {
+        let stamp = LibrarySearchCache.stamp(for: library)
+        // an answer kept on disk answers at once: no book is opened for it
+        if let known = cached[key] ?? LibrarySearchCache.read(terms, stamp: stamp) {
             hits = known
             searching = false
             return
@@ -68,6 +70,8 @@ final class LibraryTextSearch {
             }
             guard !Task.isCancelled else { return }
             searching = false
+            // what the walk found stays on disk: typed again later, it answers without opening a book
+            LibrarySearchCache.write(hits, for: terms, stamp: stamp)
             remember(key)
         }
     }
