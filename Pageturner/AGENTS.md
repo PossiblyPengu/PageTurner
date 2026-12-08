@@ -160,9 +160,10 @@ design rules.
   cover on a screen standing turned on its spine (`BookSolidView`, geometry in `Library/BookSolid.swift`, Linux-checked) —
   with a jacket in one of twelve cloths where there is no art (`Library/BookJacket.swift`, the same
   hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in
-  white with a soft shadow, never a block over it (`BookGrid.coverName`). The standing book answers a hand: a finger tilts
-  it on its spine toward the touch and holds it down slightly (`BookSolidView`'s drag gesture; `.allowsHitTesting` no
-  longer false — taps still open the book through its wrapper button). A screen on `List`/`Form` writes
+  white with a soft shadow, never a block over it (`BookGrid.coverName`). The standing book answers a hand: a finger
+  tilts it on its spine toward the touch and holds it down slightly (`BookSolidView`'s simultaneous drag, on a
+  `contentShape` because `SolidBook` itself is hit-test free). A tap still reaches whatever the book sits in, so Book
+  Info's cover picker and the Reading tab's card are unaffected. A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
   (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `Pageturner/DESIGN.md` lists
   them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).

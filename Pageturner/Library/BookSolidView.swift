@@ -49,7 +49,10 @@ struct BookSolidView: View {
                     .accessibilityLabel(book.author.isEmpty ? book.title : "\(book.title), by \(book.author)")
                     // the finger tilts the book on its spine toward the touch and presses it down. A drag needs a
                     // point of travel to begin, so a still tap still reaches the button the book sits in (Book Info
-                    // opens the cover picker with it)
+                    // opens the cover picker with it). The solid itself takes no touches (`SolidBook` is hit-test
+                    // free, so it never blocks the page behind it), so the area the finger has to land in is given
+                    // here.
+                    .contentShape(Rectangle())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 1)
                             .onChanged { value in
