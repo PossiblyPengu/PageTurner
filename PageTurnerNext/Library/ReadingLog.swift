@@ -1,0 +1,103 @@
+import Foundation
+
+/// The sittings kept on this device — what the Stats tab shows without BookMaster.
+/// A small JSON file in Application Support; BookMaster gets its own copy of each
+/// sitting through the sync path, this one never leaves the phone.
+@MainActor
+final class ReadingLog: ObservableObject {
+    static let shared = ReadingLog()
+
+    @Published private(set) var sessions: [ReadingSession] = []
+
+    /// Sittings older than this are dropped when the log is saved.
+    private static let keepDays = 800
+    /// A sitting is wall-clock time with the book open; a book left open on the
+    /// nightstand shouldn't count for the night.
+    private static let longestSession = 6.0 * 60
+
+    private let url: URL
+
+    private init() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        url = support.appendingPathComponent(ReadingLogFile.name)
+        guard let data = try? Data(contentsOf: url) else { return }
+        // A record at a time: one sitting that cannot be read is left out, not the log. Read whole, it took every sitting
+        // with it, and the next sitting recorded wrote that emptiness over the file (`ReadingLogFile`).
+        guard let contents = ReadingLogFile.read(data) else {
+            keep(data, "the sittings could not be read")
+            return
+        }
+        sessions = contents.sessions
+        if contents.skipped > 0 {
+            keep(data, "\(contents.skipped) of \(contents.sessions.count + contents.skipped) sittings could not be read")
+        }
+    }
+
+    /// Keep the file as it was, before anything is written over what could not be read: the sittings are still in there.
+    private func keep(_ data: Data, _ why: String) {
+        guard let copy = ReadingLogFile.keepCopy(of: data, beside: url) else {
+            Log.error("reading-log", "\(why), and the copy of the file could not be written")
+            return
+        }
+        Log.error("reading-log", "\(why); the file as it was is kept as \(copy.lastPathComponent)")
+    }
+
+    var stats: ReadingStats { ReadingStats.compute(sessions) }
+
+    /// Note a finished sitting. Anything under six seconds is a tap, not reading.
+    /// The bounds are finite-checked too: one NaN in a stored session makes every
+    /// later encode of the whole log fail — the sitting is lost, not the log.
+    func record(book: Book, minutes: Double, from start: Double, to end: Double, audio: Bool, at date: Date = Date()) {
+        guard AppPrefs.statsTracking, minutes.isFinite, minutes >= 0.1, start.isFinite, end.isFinite else { return }
+        sessions.append(ReadingSession(
+            bookID: book.id, title: book.title, end: date,
+            minutes: min(minutes, Self.longestSession),
+            progressStart: start, progressEnd: end, audio: audio))
+        save()
+    }
+
+    /// Sittings from a backup: the ones this phone doesn't have yet join the log (by id, so a backup restored
+    /// onto the phone it came from adds nothing twice).
+    func merge(_ data: Data) {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        guard let incoming = try? decoder.decode([ReadingSession].self, from: data) else { return }
+        let have = Set(sessions.map(\.id))
+        // a restored sitting is held to the rules a recorded one is: no NaN, nothing negative, a tap that
+        // isn't reading dropped, and nothing longer than a session can be — a backup can carry anything
+        let new = incoming.filter {
+            !have.contains($0.id) && $0.minutes.isFinite && $0.minutes >= 0.1
+                && $0.progressStart.isFinite && $0.progressEnd.isFinite
+        }.map { session -> ReadingSession in
+            var session = session
+            session.minutes = min(session.minutes, Self.longestSession)
+            session.progressStart = min(max(session.progressStart, 0), 1)
+            session.progressEnd = min(max(session.progressEnd, 0), 1)
+            return session
+        }
+        guard !new.isEmpty else { return }
+        sessions.append(contentsOf: new)
+        sessions.sort { $0.end < $1.end }
+        save()
+    }
+
+    func clear() {
+        sessions = []
+        save()
+    }
+
+    private func save() {
+        let cutoff = Date().addingTimeInterval(-Double(Self.keepDays) * 86_400)
+        sessions.removeAll { $0.end < cutoff }
+        guard let data = ReadingLogFile.encode(sessions) else {
+            Log.error("reading-log", "save failed: a sitting could not be encoded")
+            return
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            Log.error("reading-log", "save failed: \(error.localizedDescription)")
+        }
+    }
+}
