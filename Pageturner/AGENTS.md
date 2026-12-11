@@ -436,12 +436,12 @@ design rules.
   Nothing of the web site is involved — the address is never loaded. (`pageturner://link?code=`, which the removed
   web app used to hand over, is the older route; the app still handles both.) Why not
   `ASWebAuthenticationSession`: its callback came from a page that was never deployed, so linking never completed.
-- BookMaster's screens are BookMaster's own pages, not a native copy: the **BookMaster** tab (`BookMasterTabView`; go there with
+- BookMaster's chat and its other pages are BookMaster's own pages, not a native copy; its shelf, Together and the
+  stats are drawn here. The **BookMaster** tab (`BookMasterTabView`; go there with
   `router.showBookMaster(_:)` — Shelf, Together and Stats were three tabs) has **one** way between its pages: the title is a menu of every page,
   each once (`BMWebNav.all`, Linux-checked: Today, Shelf, Together, Stats, Find a Book, Series, Wrapped, Profile; the title is the page on screen,
-  `BMWebNav.at(path:)`). Shelf, Together and Stats (`AppRouter.bmPage`) are web views of
-  `/library`, `/together` and `/progress` (`BMWebTab`, pure and Linux-checked; `BMWebTabView` / `BMWebTabContent` in `BMWebTabs.swift`), opened
-  with `?in=pageturner` (remembered for the life of the view, `BookMaster/src/lib/embedded.ts`): BookMaster then draws the page alone — no bars,
+  `BMWebNav.at(path:)`). The chat is a web view of `/embed/chat` in `BMWebTabView` / `BMWebTabContent` (`BMWebTabs.swift`),
+  opened with `?in=pageturner` (remembered for the life of the view, `BookMaster/src/lib/embedded.ts`): BookMaster then draws the page alone — no bars,
   bell, banners or chat button, and no heartbeat of its own — and Pageturner draws those around it (tab bar, Settings, the Together bell and the
   "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). One `WKWebView` per tab is kept alive
   (`BMWebPages.tab(_:)`), pull to refresh is the web view's own; the other pages (`BMWebPlace`) open in the one on screen, with Back. The bar is
@@ -451,7 +451,7 @@ design rules.
   Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and `pageturner://open`. What stays native is what
   needs the device: the link and its sync (`BookMasterClient`: progress, sessions, quotes, covers, shelf pull, shelving a book, comments and
   suggestions on a book's page), the notifications and inbox (`Notifier`, `BMInbox*`), the floating chat button, and the barcode scanner. Do not
-  rebuild a BookMaster screen natively: change the web page, and every app shows it. `BMDot` (`BMDot.swift`) is the notification dot.
+  rebuild a BookMaster screen natively beyond the shelf, Together and the stats (`BMNativePages.swift`): change the web page, and every app shows it. `BMDot` (`BMDot.swift`) is the notification dot.
 - Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat?close=pageturner`, with its two rooms), shown
   full screen by `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Once the page is on
   screen and has said so — it posts `{type: "chat-header"}` to `window.webkit.messageHandlers.pageturner` (`BMWebPolicy.announcesOwnClose`,

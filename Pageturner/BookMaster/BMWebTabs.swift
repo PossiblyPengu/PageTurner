@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// BookMaster's own pages as Pageturner's tabs — the shelf, Together and the stats — and its chat: the very pages
-/// the web shows (`BMWebTab`), drawn alone, so they are the same everywhere and there is no second copy of them
-/// here to keep in step. Pageturner draws what is around a page: the tab bar, the notifications bell, the settings
-/// button, the banners and the floating chat button.
-/// The BookMaster tab: every BookMaster page from one menu, its title at the top (`BMWebNav`) — the shelf, Together and
-/// the stats each in a web view of their own (`AppRouter.bmPage`), the rest opened in the one on screen. There used to
-/// be a switch for three of them, a "BookMaster pages" menu that listed them again, and BookMaster itself in the "Open
-/// an app" menu: three ways to the same pages.
+/// BookMaster's chat as Pageturner's page — the very page the web shows (`BMWebTab.chat`), drawn alone, so there
+/// is no second copy of it here to keep in step. Its shelf, Together and the stats are drawn here instead
+/// (`BMNativePages.swift`, from the copy of the shelf and the notices the app keeps, and the phone's own reading log);
+/// Pageturner draws what is around a page: the tab bar, the notifications bell, the settings button, the banners and
+/// the floating chat button.
+/// The BookMaster tab: every BookMaster page from one menu, its title at the top (`BMWebNav`) — the chat in a web view
+/// of its own (`AppRouter.bmPage`), the rest opened in the one on screen. There used to be a switch for three of
+/// them, a "BookMaster pages" menu that listed them again, and BookMaster itself in the "Open an app" menu: three
+/// ways to the same pages.
 struct BookMasterTabView: View {
     @Environment(AppRouter.self) private var router
 
@@ -27,8 +28,19 @@ struct BMWebTabView: View {
         NavigationStack {
             Group {
                 if bookMaster.isLinked {
-                    BMWebTabContent(tab: tab)
-                        .id(tab)
+                    // the shelf, Together and the stats are drawn here, from the copy the app keeps; the chat is
+                    // still BookMaster's own page
+                    switch tab {
+                    case .shelf:
+                        BMShelfPage().id(tab)
+                    case .together:
+                        BMTogetherPage().id(tab)
+                    case .stats:
+                        BMStatsPage().id(tab)
+                    case .chat:
+                        BMWebTabContent(tab: tab)
+                            .id(tab)
+                    }
                 } else {
                     ScrollView { BMLinkPrompt().padding(16).ptReadableWidth() }
                         .ptPage()
