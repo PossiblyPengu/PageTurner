@@ -218,7 +218,15 @@ enum BMShelf {
            let hit = rows.first(where: { $0.openLibraryId == id }) { return hit }
         if let raw = isbn, let isbn = ISBN.canonical(raw),
            let hit = rows.first(where: { $0.isbn.flatMap(ISBN.canonical) == isbn }) { return hit }
-        return rows.first { titlesAgree(title, $0.title) && authorsAgree(author, $0.author) }
+        // a title alone is not the book: a name that says no author is not every row whose title agrees with it
+        // ("Dune" with none is not Frank Herbert's), and a row that names nobody is not this book's either —
+        // the jacket and the pin a match brings would be another book's
+        let named = author.trimmingCharacters(in: .whitespaces)
+        return rows.first { row in
+            let rowAuthor = (row.author ?? "").trimmingCharacters(in: .whitespaces)
+            guard named.isEmpty == rowAuthor.isEmpty, titlesAgree(title, row.title) else { return false }
+            return authorsAgree(author, row.author)
+        }
     }
 }
 

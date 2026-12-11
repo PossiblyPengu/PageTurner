@@ -384,7 +384,11 @@ design rules.
   metadata search go to Open Library + Apple Books through `Library/CatalogueSearch.swift` (a port of
   BookMaster's `src/lib/search.ts` over `BookMatching`/`BookRanking`, pure and Linux-checked) plus Google
   Books in `MetadataLookup`, and a hit that is already shelved is pinned by matching it against
-  `BookMaster.shelfRows` (`BMShelf.match`) — the same ladder the bridge ran, but on the local copy.
+  `BookMaster.shelfRows` (`BMShelf.match`) — the same ladder the bridge ran, but on the local copy. A match by
+  title needs both sides to name the same kind of author (an unknown one is not a known one), or a candidate's
+  card would take another book's jacket, and its pick that art. The lookup grid keeps every card's identity and
+  place while the sources answer (`BookLookupSheet.cardKey`, `keep`): a card rebuilt or moved under the finger
+  was tapped for another book.
   `shelve` is still the only write for a found book.
 - Offline: progress is coalesced by book identity (BookMaster / Open Library / ISBN, then title and author).
   Sessions and quotes always queue, oldest first, a 4xx is dropped. Presence beats are never queued.

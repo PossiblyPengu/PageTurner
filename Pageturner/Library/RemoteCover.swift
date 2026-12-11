@@ -198,6 +198,9 @@ struct RemoteCover: View {
             }
             .clipped()
             .task(id: urls) {
+                // another list is another jacket: the art that was here must not stand under a new title and
+                // author (a card handed another match showed the last one's cover, and its pick took that art)
+                image = nil
                 finished = false
                 let found = await CoverFetch.firstImage(in: urls)
                 // a task cancelled by newer URLs must not paint over their picture

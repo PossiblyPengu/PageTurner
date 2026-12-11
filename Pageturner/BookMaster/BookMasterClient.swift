@@ -852,7 +852,7 @@ final class BookMaster {
     private func clearRefusals() {
         if defaults.integer(forKey: refusalKey) != 0 {
             defaults.removeObject(forKey: refusalKey)
-        defaults.removeObject(forKey: refusalKey + "-at")
         }
+        defaults.removeObject(forKey: refusalKey + "-at")
     }
 }

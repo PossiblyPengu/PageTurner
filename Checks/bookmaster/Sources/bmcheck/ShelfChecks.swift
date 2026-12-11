@@ -27,6 +27,16 @@ func runShelfChecks() {
     check("ISBN-10 matches the equivalent ISBN-13", BMShelf.match(renamed, in: [row("isbn", "Dune", "Frank Herbert", "read", isbn: "978-0-441-17271-9")])?.userBookId == "isbn")
     renamed.isbn = "9780441172710"
     check("invalid ISBN does not claim another shelf row", BMShelf.match(renamed, in: [row("isbn", "Dune", "Frank Herbert", "read", isbn: "9780441172719")]) == nil)
+    // a title alone is not the book: the jacket and the pin a match brings would be another book's
+    check("a name with no author does not claim a row's book by its title",
+          BMShelf.match(title: "Dune", author: "", isbn: nil, openLibraryId: nil,
+                        in: [row("ub-dune", "Dune", "Frank Herbert", "reading")]) == nil)
+    check("…nor does a row with no author claim a name that has one",
+          BMShelf.match(title: "Dune", author: "Frank Herbert", isbn: nil, openLibraryId: nil,
+                        in: [row("ub-anon", "Dune", nil, "reading")]) == nil)
+    check("a title and an agreeing author still find the book",
+          BMShelf.match(title: "Dune", author: "F. Herbert", isbn: nil, openLibraryId: nil,
+                        in: [row("ub-dune", "Dune (Dune Chronicles, #1)", "Frank Herbert", "reading")])?.userBookId == "ub-dune")
     check("ISBN canonicalization preserves X checksums", ISBN.canonical("080442957X") == "9780804429573")
     let rows = [
         row("ub-dune", "Dune (Dune Chronicles, #1)", "Frank Herbert", "reading"),

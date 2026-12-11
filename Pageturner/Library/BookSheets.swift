@@ -920,7 +920,10 @@ struct BookLookupSheet: View {
     /// A card leads a group of matches that are the same book: editions of one
     /// work, or the same title named by two sources.
     private struct PreviewSet: Identifiable {
-        let id = UUID()
+        /// What the card is — the work, or the title and author. A stable id, so a card keeps its place,
+        /// its art and its state while the search goes on: a fresh id per render tore every card down
+        /// under the reader's finger, and the tap landed on another book.
+        let id: String
         var editions: [MetadataCandidate]
     }
 
@@ -1137,16 +1140,38 @@ struct BookLookupSheet: View {
         var groups: [PreviewSet] = []
         var index: [String: Int] = [:]
         for c in shown {
-            let key = c.openLibraryId.map { "ol:\($0)" }
-                ?? "ta:" + Self.fold(c.title) + "|" + Self.fold(c.authors)
+            let key = Self.cardKey(c)
             if let at = index[key] {
                 groups[at].editions.append(c)
             } else {
                 index[key] = groups.count
-                groups.append(PreviewSet(editions: [c]))
+                groups.append(PreviewSet(id: key, editions: [c]))
             }
         }
         return groups
+    }
+
+    /// What makes two matches one card — and what a card is while the search answers: the same Open Library
+    /// work, or the same title and author named by two sources.
+    private static func cardKey(_ c: MetadataCandidate) -> String {
+        if let olid = c.openLibraryId, !olid.isEmpty { return "ol:\(olid)" }
+        return "ta:" + fold(c.title) + "|" + fold(c.authors)
+    }
+
+    /// The matches on screen, with `found`'s new ones added at the end. A card that is already there is never
+    /// moved by a source that answers later: the list used to be rebuilt in source order, so a slower source
+    /// pushed every card along under the reader's finger — and the tap took another book's details and jacket.
+    private func keep(_ found: [MetadataCandidate]) {
+        guard let candidates, !candidates.isEmpty else {
+            self.candidates = found
+            return
+        }
+        var have = Set(candidates.map(Self.cardKey))
+        var merged = candidates
+        for c in found where have.insert(Self.cardKey(c)).inserted {
+            merged.append(c)
+        }
+        self.candidates = merged
     }
 
     private static func fold(_ s: String) -> String {
@@ -1220,12 +1245,13 @@ struct BookLookupSheet: View {
         // one search at a time: a newer one stops the older, which must not write over it
         searchTask?.cancel()
         searchTask = Task {
-            // the first source to answer shows at once; the rest add to the list as they come
+            // the first source to answer shows at once; the rest add below it, so no card moves under the
+            // reader's finger while the search goes on
             let results = await MetadataLookup.search(
                 title: askTitle, author: author, isbn: askISBN, audio: book.isAudio,
-                progress: { found in if !Task.isCancelled, !found.isEmpty { candidates = found } })
+                progress: { found in if !Task.isCancelled, !found.isEmpty { keep(found) } })
             guard !Task.isCancelled else { return }
-            candidates = results
+            keep(results)
             searching = false
         }
     }
@@ -1359,6 +1385,14 @@ private struct CoverPreviewSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .onChange(of: editions) { _, new in
+                // another card's match handed to this sheet: what it shows — and what "Use This Cover"
+                // takes — must be that card's, not the one it opened with
+                if let first = new.first {
+                    shown = first
+                    art = nil
+                }
             }
         }
         .presentationDetents([.large])
