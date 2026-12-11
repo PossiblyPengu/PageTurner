@@ -20,7 +20,7 @@ enum LibrarySearchCache {
 
     /// Whether a saved answer exists for `query` under `stamp`.
     static func has(_ query: String, stamp: Int) -> Bool {
-        (try? read(query, stamp: stamp)) != nil
+        read(query, stamp: stamp) != nil
     }
 
     /// Read the saved answer, or nothing when none exists or it cannot be read.
