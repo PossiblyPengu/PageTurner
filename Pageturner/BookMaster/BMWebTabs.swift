@@ -53,12 +53,15 @@ struct BMWebTabView: View {
         }
     }
 
-    /// The page this tab keeps — made only when a linked reader's toolbar asks for it.
+    /// The page this tab keeps — made only when a linked reader's toolbar asks for it, and only the chat has one:
+    /// asking a native page for its web view made a `WKWebView` that was never shown.
     private var page: BMWebPage { BMWebPages.shared.tab(tab) }
 
-    /// The page on screen, by its address; the tab's own until it has loaded.
+    /// The page on screen, by its address; the tab's own until it has loaded. A page drawn here has no web
+    /// history, so it is the tab itself.
     private var current: BMWebNav {
-        page.currentURL.flatMap { BMWebNav.at(path: $0.path) } ?? .tab(tab)
+        guard tab == .chat else { return .tab(tab) }
+        return page.currentURL.flatMap { BMWebNav.at(path: $0.path) } ?? .tab(tab)
     }
 
     /// Back through the pages the tab has been sent to; the notifications bell and the other apps; the page menu as
@@ -66,7 +69,7 @@ struct BMWebTabView: View {
     @ToolbarContentBuilder
     private var barItems: some ToolbarContent {
         if bookMaster.isLinked {
-            if page.canGoBack {
+            if tab == .chat, page.canGoBack {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { page.goBack() } label: { Label("Back", systemImage: "chevron.backward") }
                 }

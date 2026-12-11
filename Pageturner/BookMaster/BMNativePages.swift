@@ -9,9 +9,11 @@ struct BMShelfPage: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
+        let rows = bookMaster.shelfRows
+        let mine = Self.books(for: rows, in: library.books)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if bookMaster.shelfRows.isEmpty {
+                if rows.isEmpty {
                     ContentUnavailableView {
                         Label("Nothing on the Shelf", systemImage: "books.vertical")
                     } description: {
@@ -19,11 +21,11 @@ struct BMShelfPage: View {
                     }
                     .padding(.top, 40)
                 } else {
-                    ForEach(BMShelf.groups(bookMaster.shelfRows)) { group in
+                    ForEach(BMShelf.groups(rows)) { group in
                         VStack(alignment: .leading, spacing: 10) {
                             PTRunningHead(title: group.title, folio: "\(group.rows.count)")
                             ForEach(group.rows) { row in
-                                self.row(row)
+                                self.row(row, mine[row.userBookId])
                             }
                         }
                     }
@@ -37,13 +39,30 @@ struct BMShelfPage: View {
         .refreshable { _ = await bookMaster.pullShelf(into: library) }
     }
 
+    /// The library book behind each shelf row, worked out once for the page: a row's book is pinned to it, or is
+    /// the book whose title and author agree with it. Asking each row against every book on every redraw was a
+    /// shelf of a thousand books squared.
+    static func books(for rows: [BMShelfRow], in books: [Book]) -> [String: Book] {
+        var pinned: [String: Book] = [:]
+        var loose: [Book] = []
+        for book in books {
+            if let pin = book.bookmasterId { pinned[pin] = book } else { loose.append(book) }
+        }
+        var out: [String: Book] = [:]
+        for row in rows {
+            if let book = pinned[row.userBookId] {
+                out[row.userBookId] = book
+            } else if let book = loose.first(where: { BMShelf.match($0, in: [row]) != nil }) {
+                out[row.userBookId] = book
+            }
+        }
+        return out
+    }
+
     /// One row of the shelf: its jacket, title, author and where it stands — tapping opens the book, when the
     /// library has it.
     @ViewBuilder
-    private func row(_ row: BMShelfRow) -> some View {
-        let book = library.books.first { candidate in
-            candidate.bookmasterId == row.userBookId || BMShelf.match(candidate, in: [row]) != nil
-        }
+    private func row(_ row: BMShelfRow, _ book: Book?) -> some View {
         Button {
             if let book { router.open(book, library: library) }
         } label: {
@@ -91,9 +110,10 @@ struct BMShelfPage: View {
 }
 
 /// Together: everything the suite told the reader — a suggestion, a chat message, news from Kindred or Quest Log —
-/// the same list the bell shows (`BMInboxView`), drawn natively rather than in BookMaster's own page.
+/// the same list the bell shows (`BMInboxView`), drawn natively rather than in BookMaster's own page. Without the
+/// inbox's own bar: the tab's title, page menu and bell are already above it.
 struct BMTogetherPage: View {
-    var body: some View { BMInboxView() }
+    var body: some View { BMInboxView(chrome: false) }
 }
 
 /// Reading stats, drawn here rather than in BookMaster's own page: the figures the Reading tab shows, which never
@@ -157,30 +177,43 @@ struct BMStatsPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The fortnight, oldest first, today last.
+    /// The fortnight, oldest first, today last — or a word where there is nothing to chart yet.
+    @ViewBuilder
     private var chart: some View {
         let days = stats.daily
         let most = days.map(\.minutes).max() ?? 0
-        return VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: "Last 14 days", folio: "\(stats.sessionCount) sittings")
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(days) { day in
-                    VStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(day.minutes > 0 ? Color.ptAccent : Color.ptRaised)
-                            .frame(height: most > 0 ? max(4, 84 * day.minutes / most) : 4)
-                        Text(day.date.formatted(.dateTime.day()))
-                            .font(.system(size: 9))
-                            .foregroundStyle(Color.ptMuted)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+        if stats.sessionCount == 0 || days.isEmpty {
+            VStack(spacing: 6) {
+                Text("Nothing Charted Yet").font(.headline)
+                Text("Read a little, and the last 14 days fill in here.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .bottom)
-            .padding(12)
-            .ptCard(cornerRadius: 18)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Last 14 days: \(ReadingStats.duration(minutes: stats.minutesLast7Days))")
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 26)
+            .ptCard(cornerRadius: 20)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                PTRunningHead(title: "Last 14 days", folio: "\(stats.sessionCount) sittings")
+                HStack(alignment: .bottom, spacing: 6) {
+                    ForEach(days) { day in
+                        VStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(day.minutes > 0 ? Color.ptAccent : Color.ptRaised)
+                                .frame(height: most > 0 ? max(4, 84 * day.minutes / most) : 4)
+                            Text(day.date.formatted(.dateTime.day()))
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color.ptMuted)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .bottom)
+                .padding(12)
+                .ptCard(cornerRadius: 18)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Last 14 days: \(ReadingStats.duration(minutes: stats.minutesLast7Days))")
+            }
         }
     }
 

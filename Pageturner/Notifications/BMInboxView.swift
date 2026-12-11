@@ -1,12 +1,53 @@
 import SwiftUI
 
+/// The bar the list is reached by when it is a screen of its own (Settings → Notifications): its title, and the
+/// menu that marks every notice read or clears them. Inside the BookMaster tab the tab's own bar is above it, so
+/// none of this is drawn twice.
+private struct InboxChrome: ViewModifier {
+    let enabled: Bool
+    let store: BMInboxStore
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .navigationTitle("Notifications")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Mark All as Read") { store.markAllRead() }
+                            Button("Clear All", role: .destructive) { store.clear() }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .disabled(store.items.isEmpty)
+                        .accessibilityLabel("More")
+                    }
+                }
+                .onAppear { store.loadIfNeeded() }
+                // having looked, they are read
+                .onDisappear { store.markAllRead() }
+        } else {
+            // the tab's bell already says how many are unread: leaving the page does not read them
+            content.onAppear { store.loadIfNeeded() }
+        }
+    }
+}
+
 /// The notifications list: everything the reader has been told, newest first, with what is unread marked.
 /// Reached from the bell on the Together tab and from Settings → Notifications.
 struct BMInboxView: View {
+    /// False inside the BookMaster tab, whose own bar carries the title, the page menu and the bell: the list alone
+    /// is drawn, with no second title or menu above it.
+    var chrome = true
     @Environment(AppRouter.self) private var router
     private let store = BMInboxStore.shared
 
     var body: some View {
+        content.modifier(InboxChrome(enabled: chrome, store: store))
+    }
+
+    private var content: some View {
         Group {
             if store.items.isEmpty {
                 ContentUnavailableView(
@@ -17,23 +58,6 @@ struct BMInboxView: View {
                 list
             }
         }
-        .navigationTitle("Notifications")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Mark All as Read") { store.markAllRead() }
-                    Button("Clear All", role: .destructive) { store.clear() }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .disabled(store.items.isEmpty)
-                .accessibilityLabel("More")
-            }
-        }
-        .onAppear { store.loadIfNeeded() }
-        // having looked, they are read
-        .onDisappear { store.markAllRead() }
     }
 
     private var list: some View {
