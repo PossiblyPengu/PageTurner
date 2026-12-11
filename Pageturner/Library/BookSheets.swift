@@ -83,6 +83,19 @@ struct BookDetailSheet: View {
                     .buttonStyle(.borderless)
             }
             .frame(maxWidth: .infinity)
+        case .waiting:
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "hourglass")
+                    Text("Waiting to download")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                Button("Cancel Download", action: onCancelDownload)
+                    .font(.footnote)
+                    .buttonStyle(.borderless)
+            }
+            .frame(maxWidth: .infinity)
         case .failed:
             VStack(spacing: 10) {
                 Text(downloadState?.failure ?? "The download did not finish.")

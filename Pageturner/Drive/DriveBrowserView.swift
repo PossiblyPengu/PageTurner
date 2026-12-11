@@ -22,6 +22,9 @@ final class DriveBrowserModel {
     private(set) var selectedFolders: [String: DriveLocation] = [:]
     private(set) var working = false
     private(set) var progress = ""
+    /// Whether the books come down to the phone as they are added ("Download Too"), not only onto the shelf — each
+    /// one when it is asked for otherwise.
+    var download = false
     var error: String?
 
     /// Everything ticked, files and folders.
@@ -128,6 +131,8 @@ final class DriveBrowserModel {
             // names are all there is to go on until a book is downloaded: look the books up for authors and covers
             let ids = added.map(\.id)
             Task { await MetadataLookup.enrichDriveBooks(ids, library: library) }
+            // "Download Too": the books come down now — a couple at a time, the rest waiting their turn
+            if download { for book in added { DriveDownloads.shared.start(book, library: library) } }
         }
         guard result.direct.isEmpty else {
             working = true
@@ -399,12 +404,26 @@ struct DriveFolderView: View {
             .ptButtonStyle(prominent: true)
             .padding(14)
         } else if purpose == .importBooks, model.count > 0 {
-            Button {
-                Task { if await model.addSelected(library: library) { onDone() } }
-            } label: {
-                Text("Add \(model.summary) to Library").frame(maxWidth: .infinity)
+            VStack(spacing: 10) {
+                Button {
+                    Task { if await model.addSelected(library: library) { onDone() } }
+                } label: {
+                    Text("Add \(model.summary) to Library").frame(maxWidth: .infinity)
+                }
+                .ptButtonStyle(prominent: true)
+                // the books come down as they are added, rather than each one when the reader opens it
+                Button { withAnimation(.spring(duration: 0.3, bounce: 0.25)) { model.download.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.download ? "checkmark.circle.fill" : "circle")
+                        Text("Download Too")
+                    }
+                    .font(.footnote.weight(.medium))
+                    .ptChip(model.download)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(model.download ? .isSelected : [])
+                .accessibilityHint("Keeps the books on this iPhone as they are added")
             }
-            .ptButtonStyle(prominent: true)
             .padding(14)
         }
     }

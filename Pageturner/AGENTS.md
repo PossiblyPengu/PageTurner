@@ -666,7 +666,12 @@ design rules.
   `PageturnerApp.init` + `PageturnerAppDelegate.handleEventsForBackgroundURLSession`): one task per part (taskDescription
   `book|index|name|size|file` outlives the app), the finished file is moved into the Books folder inside the delegate call and size-checked,
   a failed part is asked for again 3 times (fresh token on 401, resume data when iOS kept some), then the book shows why and "Try Again"
-  asks only for what is missing. When the last part is in, `LibraryStore.driveDownloadFinished` reads the file (Readium / audio tags) for
+  asks only for what is missing. **A couple of books come down at a time** (`DriveDownloads.maxRunning` = 2), in the order they were asked
+  for: the rest wait their turn (`State.waiting`, badge `.waiting`: "Waiting…" under the cover, "Waiting to download" on its page), and a
+  book that finishes, fails or is called off starts the next one (`advance`). So a folder added with **Download Too** (the chip beside
+  "Add … to Library" in the browser, `DriveBrowserModel.download`) is a queue of fifty books rather than fifty connections asked for at
+  once. `DownloadsSheet` (opened from the library's bar at the head of the wall while any book is on its way, waiting or stopped) lists
+  each one — its progress, **Cancel**, **Try Again** — with "Cancel All". When the last part is in, `LibraryStore.driveDownloadFinished` reads the file (Readium / audio tags) for
   title, author, cover, blurb — onto what the reader has not changed (`Source.guessedTitle`) — and a local notification says so when the app
   is not in front. Settings → Google Drive has "Download over mobile data". "Remove Download" frees the files and keeps the book and its
   place. **Listen Now** plays a Drive audiobook without downloading it: `AudioPlayer` streams each part not on the phone with an

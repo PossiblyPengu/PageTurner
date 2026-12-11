@@ -175,6 +175,8 @@ struct CloudBadge: View {
         switch badge {
         case .available:
             Image(systemName: "icloud.and.arrow.down")
+        case .waiting:
+            Image(systemName: "hourglass").foregroundStyle(.secondary)
         case let .downloading(fraction):
             ZStack {
                 if let fraction {
@@ -196,6 +198,7 @@ struct CloudBadge: View {
     private var label: String {
         switch badge {
         case .available: return "In Google Drive, not downloaded"
+        case .waiting: return "Waiting to download"
         case let .downloading(fraction): return fraction.map { "Downloading, \(Int(($0 * 100).rounded())) percent" } ?? "Downloading"
         case .failed: return "Download failed"
         }
@@ -312,6 +315,11 @@ struct BookGrid: View {
                     .font(.caption2)
                     .foregroundStyle(.orange)
                     .lineLimit(1)
+            case .waiting?:
+                Text("Waiting…")
+                    .font(.ptFolio(.caption2))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             default:
                 EmptyView()
             }
@@ -380,6 +388,8 @@ struct BookGrid: View {
                             .monospacedDigit()
                     case .failed?:
                         Text("Download failed").foregroundStyle(.orange)
+                    case .waiting?:
+                        Text("Waiting…").foregroundStyle(.secondary)
                     case .available?:
                         Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary)
                     default:
@@ -411,7 +421,8 @@ struct BookGrid: View {
     private func bookMenu(_ book: Book) -> some View {
         if !ticked {
             if library.inCloud.contains(book.id) {
-                if downloads.isRunning(book.id) {
+                // on its way or waiting its turn: called off from here
+                if downloads.isRunning(book.id) || downloads.isWaiting(book.id) {
                     Button { downloads.cancel(book.id) } label: {
                         Label("Cancel Download", systemImage: "xmark.circle")
                     }

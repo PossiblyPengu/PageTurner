@@ -35,6 +35,9 @@ struct LibraryView: View {
     /// The books just added, said at the bottom for a few seconds (`AppRouter.justAdded`).
     @State private var addedNote: [UUID] = []
     @State private var showCatalogs = false
+    /// The books coming down from Google Drive, each one's progress and the way to stop it.
+    @State private var showDownloads = false
+    private let downloads = DriveDownloads.shared
     /// Removing the ticked books is being asked — over the select bar's Remove, not the middle of the screen.
     @State private var removingSelected = false
     /// Back to Want to Read forgets a place, so the batch asks once — over the select bar's Status.
@@ -212,6 +215,7 @@ struct LibraryView: View {
     private func sheets<V: View>(_ content: V) -> some View {
         content
             .sheet(isPresented: $showCatalogs) { NavigationStack { OPDSCatalogsView() } }
+            .sheet(isPresented: $showDownloads) { DownloadsSheet() }
             // the misses "Find Details" couldn't match, one lookup sheet at a time
             #if DEBUG
             // the simulator run's photograph of this sheet: a fixed answer set, no network
@@ -302,6 +306,10 @@ struct LibraryView: View {
         let books = visible
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // books coming down from the Drive are said at the head of the wall, while any are
+                if !searching, !selecting {
+                    downloadsBar.padding(.horizontal, 18)
+                }
                 if !searching, !selecting, !backupSnoozed, AppPrefs.backupDue(books: library.books.map(\.addedAt)) {
                     BackupReminder {
                         router.showSettings = true
@@ -322,6 +330,8 @@ struct LibraryView: View {
                 if searching { passages.padding(.horizontal, 18) }
             }
             .padding(.bottom, 24)
+            // a download starting, a book that is in, or one that stopped eases rather than snapping the wall
+            .ptAnimation(.smooth(duration: 0.35), value: downloads.busyCount + downloads.failedCount)
         }
         .ptSoftScrollEdges()
         .ptPage()
@@ -593,7 +603,7 @@ struct LibraryView: View {
     /// How big the chip is showing: lifted under a cover dragged over it, bouncing once when a cover lands on it.
     private func shelfChipScale(_ key: String) -> CGFloat {
         let lifted = hovering == key ? 1.05 : 1.0
-        let bounced = filed && lastFiled == key ? 1.18 : 1.0
+        let bounced = filed > 0 && lastFiled == key ? 1.18 : 1.0
         return max(lifted, bounced)
     }
 
@@ -624,6 +634,58 @@ struct LibraryView: View {
     private static func addedLine(_ count: Int, title: String?) -> String {
         if count == 1, let title { return "Added “\(title)”" }
         return count == 1 ? "Added 1 book" : "Added \(count) books"
+    }
+
+    /// The books coming down from Google Drive, said at the head of the wall while any are: how many, how far they
+    /// have got, and the way to the sheet that shows each one — and stops it.
+    @ViewBuilder
+    private var downloadsBar: some View {
+        if downloads.busyCount + downloads.failedCount > 0 {
+            Button { showDownloads = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "icloud.and.arrow.down")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Color.ptAccent)
+                        .frame(width: 26)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(downloadsLine)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        if downloads.busyCount > 0, let fraction = downloads.fraction {
+                            PTRibbon(fraction: fraction)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.ptMuted)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .ptCard(cornerRadius: 18)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(downloadsLine)
+            .accessibilityHint("Shows each download, to stop it or try it again")
+        }
+    }
+
+    /// "Downloading 2 books · 1 waiting", "Waiting to download 3 books", "1 download stopped".
+    private var downloadsLine: String {
+        let running = downloads.runningCount
+        let waiting = downloads.waitingCount
+        let stopped = downloads.failedCount
+        if running > 0 {
+            var line = running == 1 ? "Downloading 1 book" : "Downloading \(running) books"
+            if waiting > 0 { line += waiting == 1 ? " · 1 waiting" : " · \(waiting) waiting" }
+            if stopped > 0 { line += " · \(stopped) stopped" }
+            return line
+        }
+        if waiting > 0 { return waiting == 1 ? "Waiting to download 1 book" : "Waiting to download \(waiting) books" }
+        return stopped == 1 ? "1 download stopped" : "\(stopped) downloads stopped"
     }
 
     /// What just came in, with Open when it is one book.

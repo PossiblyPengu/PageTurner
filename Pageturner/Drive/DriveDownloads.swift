@@ -12,6 +12,10 @@ import UserNotifications
 /// Drive gave; when the last one is in, the book is read for its title, author and cover (`LibraryStore`) and is
 /// available. A part that fails is asked for again a few times (with a fresh sign-in token when Drive said 401, with
 /// what had already come when iOS kept it), and only then does the book report why.
+///
+/// A few books come down at a time, in the order they were asked for; the rest wait their turn, and the cover says
+/// so. A folder added with "Download Too" is a queue of fifty books, not fifty downloads asked for at the same moment
+/// — and the book tapped first is the one that is in first.
 @MainActor
 @Observable
 final class DriveDownloads {
@@ -23,6 +27,8 @@ final class DriveDownloads {
         var total: Int64 = 0
         var partsDone = 0
         var parts = 0
+        /// Waiting for one of the books coming down to finish, before its own parts are asked for.
+        var waiting = false
         /// Why it stopped, when it has.
         var failure: String?
 
@@ -32,6 +38,8 @@ final class DriveDownloads {
     /// A book in the library, as its cover shows it.
     enum Badge: Equatable {
         case available
+        /// Waiting its turn in the queue.
+        case waiting
         case downloading(Double?)
         case failed
     }
@@ -52,12 +60,16 @@ final class DriveDownloads {
     @ObservationIgnored private var backgroundDone: (() -> Void)?
     /// Books whose download was asked for on their own page: they open when they arrive (`openKey`).
     @ObservationIgnored private var opening: Set<UUID> = []
+    /// Books waiting their turn, first asked for first.
+    @ObservationIgnored private var queue: [UUID] = []
 
     static let cellularKey = "drive-cellular"
     /// Whether a book downloaded from its own page opens when the last part is in (on unless turned off).
     static let openKey = "drive-open-when-downloaded"
     static let identifier = "io.github.possiblypengu.pageturner.drive-downloads"
     private static let maxAttempts = 3
+    /// How many books come down at once — a couple, not the whole of a folder.
+    private static let maxRunning = 2
 
     private init() {
         let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
@@ -118,23 +130,43 @@ final class DriveDownloads {
 
     // MARK: Asking
 
-    /// What the cover of a book shows about it: waiting to be downloaded, on its way, or stuck.
+    /// What the cover of a book shows about it: waiting to be downloaded, waiting its turn in the queue, on its
+    /// way, or stuck.
     func badge(for id: UUID, inCloud: Bool) -> Badge? {
-        if let state = states[id] { return state.failure == nil ? .downloading(state.fraction) : .failed }
-        return inCloud ? .available : nil
+        guard let state = states[id] else { return inCloud ? .available : nil }
+        if state.failure != nil { return .failed }
+        return state.waiting ? .waiting : .downloading(state.fraction)
     }
 
-    func isRunning(_ id: UUID) -> Bool { states[id].map { $0.failure == nil } ?? false }
+    func isRunning(_ id: UUID) -> Bool { states[id].map { $0.failure == nil && !$0.waiting } ?? false }
+
+    func isWaiting(_ id: UUID) -> Bool { states[id]?.waiting == true }
+
+    /// The books coming down now, the ones waiting their turn, and the ones that stopped.
+    var runningCount: Int { states.values.filter { $0.failure == nil && !$0.waiting }.count }
+    var waitingCount: Int { states.values.filter { $0.failure == nil && $0.waiting }.count }
+    var failedCount: Int { states.values.filter { $0.failure != nil }.count }
+    /// Books on their way or in the queue — what the library's bar is for.
+    var busyCount: Int { runningCount + waitingCount }
+
+    /// How much of everything coming down has come: 0…1, nil while no size is known.
+    var fraction: Double? {
+        let live = states.values.filter { $0.failure == nil }
+        let total = live.reduce(Int64(0)) { $0 + $1.total }
+        let received = live.reduce(Int64(0)) { $0 + $1.received }
+        return DriveBooks.fraction(received: received, total: total)
+    }
 
     // MARK: Starting and stopping
 
     /// Bring down every part of `book` that is not on the device yet. `open`: the reader asked for this one book,
-    /// and it opens when it is in (an ebook, with the app in front and no other book in the reader).
+    /// and it opens when it is in (an ebook, with the app in front and no other book in the reader). A book asked for
+    /// while a couple are already coming down waits its turn.
     func start(_ book: Book, library: LibraryStore, open: Bool = false) {
         attach(library)
         guard let source = book.drive else { return }
         if open, !book.isAudio { opening.insert(book.id) }
-        if isRunning(book.id) { return }
+        if isRunning(book.id) || isWaiting(book.id) { return }
         cancelled.remove(book.id)
         let names = library.fileURLs(for: book).map(\.lastPathComponent)
         let need = DriveBooks.pending(source, names: names, size: { library.localSize(of: $0) })
@@ -154,31 +186,82 @@ final class DriveDownloads {
         }
         done[book.id] = came
         flying[book.id] = [:]
+        // its turn now, or behind the books already coming down — the cover says which
+        let itsTurn = runningCount < Self.maxRunning
         states[book.id] = State(
-            received: came.values.reduce(0, +), total: source.bytes, partsDone: came.count, parts: source.parts.count)
-        Log.event("drive", "download started: \(book.title) — \(need.count) of \(source.parts.count) parts")
+            received: came.values.reduce(0, +), total: source.bytes, partsDone: came.count,
+            parts: source.parts.count, waiting: !itsTurn)
+        Log.event("drive", itsTurn
+            ? "download started: \(book.title) — \(need.count) of \(source.parts.count) parts"
+            : "download waiting: \(book.title)")
+        guard itsTurn else {
+            queue.append(book.id)
+            return
+        }
+        Task { await ask(book.id, library) }
+    }
+
+    /// Ask Drive for the parts of a book that are still to come: its state has already said it has its turn.
+    private func ask(_ id: UUID, _ library: LibraryStore) async {
+        guard let book = library.books.first(where: { $0.id == id }), let source = book.drive else {
+            // the book went before its turn came: nothing is asked for it
+            cancel(id)
+            return
+        }
+        let names = library.fileURLs(for: book).map(\.lastPathComponent)
+        let need = DriveBooks.pending(source, names: names, size: { library.localSize(of: $0) })
+        guard !need.isEmpty else {
+            // what was still to come came down meanwhile: nothing is asked for
+            await complete(id)
+            return
+        }
         let tickets = need.map { index in
             DriveDownloadDelegate.Ticket(
-                book: book.id, index: index, name: names[index], size: source.parts[index].size ?? 0,
+                book: id, index: index, name: names[index], size: source.parts[index].size ?? 0,
                 file: source.parts[index].id)
         }
-        Task {
-            let running = Set(await session.allTasks.compactMap(\.taskDescription))
-            for ticket in tickets where !running.contains(ticket.description) { await enqueue(ticket) }
+        let running = Set(await session.allTasks.compactMap(\.taskDescription))
+        for ticket in tickets where !running.contains(ticket.description) { await enqueue(ticket) }
+    }
+
+    /// The next book waiting its turn starts, now that one has finished, failed or been called off.
+    private func advance() {
+        while runningCount < Self.maxRunning, !queue.isEmpty {
+            let id = queue.removeFirst()
+            guard var state = states[id], state.waiting, state.failure == nil else { continue }
+            state.waiting = false
+            states[id] = state
+            guard let library, library.books.contains(where: { $0.id == id }) else {
+                // the book went meanwhile: nothing waits for it
+                states[id] = nil
+                done[id] = nil
+                flying[id] = nil
+                continue
+            }
+            Task { await ask(id, library) }
         }
     }
 
-    /// Stop bringing a book down. What has come stays (and is not asked for again).
+    /// Stop bringing a book down — coming down, or waiting its turn. What has come stays (and is not asked for
+    /// again).
     func cancel(_ id: UUID) {
         cancelled.insert(id)
         opening.remove(id)
         states[id] = nil
         done[id] = nil
         flying[id] = nil
+        queue.removeAll { $0 == id }
         let prefix = id.uuidString
         Task {
             for task in await session.allTasks where task.taskDescription?.hasPrefix(prefix) == true { task.cancel() }
         }
+        // its turn is free for the next book waiting
+        advance()
+    }
+
+    /// Call every download off — the ones coming down, and the ones waiting their turn.
+    func cancelAll() {
+        for id in Array(states.keys) { cancel(id) }
     }
 
     /// Ask Drive for one part: a task in the background session, with a fresh token (or, after a failure that kept
@@ -261,12 +344,16 @@ final class DriveDownloads {
     private func fail(_ id: UUID, _ message: String) {
         var state = states[id] ?? State()
         state.failure = message
+        state.waiting = false
         states[id] = state
+        queue.removeAll { $0 == id }
         // the rest of this book's parts would only use the data: they wait for "Try again"
         let prefix = id.uuidString
         Task {
             for task in await session.allTasks where task.taskDescription?.hasPrefix(prefix) == true { task.cancel() }
         }
+        // a book that stopped does not hold up the queue
+        advance()
     }
 
     private func complete(_ id: UUID) async {
@@ -277,6 +364,8 @@ final class DriveDownloads {
         done[id] = nil
         flying[id] = nil
         Log.event("drive", "download finished: \(title ?? id.uuidString)")
+        // the book waiting its turn starts now, before the notification is put up
+        advance()
         let wanted = opening.remove(id) != nil && (UserDefaults.standard.object(forKey: Self.openKey) as? Bool ?? true)
         if wanted, UIApplication.shared.applicationState == .active {
             IntentRouter.shared.request = .openDownloaded(id)
