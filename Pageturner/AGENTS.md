@@ -443,11 +443,12 @@ design rules.
   `BMWebNav.at(path:)`). The chat is a web view of `/embed/chat` in `BMWebTabView` / `BMWebTabContent` (`BMWebTabs.swift`),
   opened with `?in=pageturner` (remembered for the life of the view, `BookMaster/src/lib/embedded.ts`): BookMaster then draws the page alone — no bars,
   bell, banners or chat button, and no heartbeat of its own — and Pageturner draws those around it (tab bar, Settings, the Together bell and the
-  "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). One `WKWebView` per tab is kept alive
-  (`BMWebPages.tab(_:)`), pull to refresh is the web view's own; the other pages (`BMWebPlace`) open in the one on screen, with Back. The bar is
-  the same on every page: Back (while sent somewhere), the bell, Kindred/Quest Log (not BookMaster — this is it), the page menu, Settings. A notice
-  or link to a BookMaster page opens in this tab, in the page it belongs to (`AppRouter.present`, `BMWebNav.tab(for:)`), never a second copy full
-  screen. Unlinked, a tab shows `BMLinkPrompt` instead. A link out of a tab into Kindred or
+  "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). One `WKWebView` is kept alive
+  for the chat (`BMWebPages.tab(_:)`), pull to refresh is the web view's own; a place (`BMWebPlace`) has no native page, so it opens in a browser
+  over the app (`router.browser`), and so does one of the tab's own pages asked for something below it (a book in the library). The bar is
+  the same on the chat: Back (while sent somewhere), the bell, Kindred/Quest Log (not BookMaster — this is it), the page menu, Settings. A notice
+  or link to a page the tab draws opens that tab (`AppRouter.present`, `BMWebNav.at(path:)`); a link to the chat opens its own screen (`BMChatScreen`).
+  Unlinked, a tab shows `BMLinkPrompt` instead. A link out of a tab into Kindred or
   Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and `pageturner://open`. What stays native is what
   needs the device: the link and its sync (`BookMasterClient`: progress, sessions, quotes, covers, shelf pull, shelving a book, comments and
   suggestions on a book's page), the notifications and inbox (`Notifier`, `BMInbox*`), the floating chat button, and the barcode scanner. Do not
