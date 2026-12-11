@@ -11,6 +11,8 @@ func runBMWebNavChecks() {
     check("…and on the page it lies under", BMWebNav.at(path: "/library/abc123") == .tab(.shelf)
           && BMWebNav.at(path: "/together/suggestions") == .tab(.together))
     check("not on one whose name it only starts with", BMWebNav.at(path: "/librarything") == nil && BMWebNav.at(path: "/") == nil)
+    check("a trailing slash is no page of its own", BMWebNav.trimmed("/library/") == "/library"
+          && BMWebNav.trimmed("/") == "/" && BMWebNav.trimmed("/library") == "/library")
     let host = "https://\(BMLinkURL.bookMasterHost)"
     check("a notice for Together goes to Together's own page",
           BMWebNav.tab(for: URL(string: "\(host)/together?x=1")!, otherwise: .shelf) == .together)

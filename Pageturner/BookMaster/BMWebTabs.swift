@@ -6,9 +6,9 @@ import SwiftUI
 /// Pageturner draws what is around a page: the tab bar, the notifications bell, the settings button, the banners and
 /// the floating chat button.
 /// The BookMaster tab: every BookMaster page from one menu, its title at the top (`BMWebNav`) — the chat in a web view
-/// of its own (`AppRouter.bmPage`), the rest opened in the one on screen. There used to be a switch for three of
-/// them, a "BookMaster pages" menu that listed them again, and BookMaster itself in the "Open an app" menu: three
-/// ways to the same pages.
+/// of its own (`AppRouter.bmPage`), the shelf, Together and the stats drawn here, and a place over the app. There used
+/// to be a switch for three of them, a "BookMaster pages" menu that listed them again, and BookMaster itself in the
+/// "Open an app" menu: three ways to the same pages.
 struct BookMasterTabView: View {
     @Environment(AppRouter.self) private var router
 
@@ -122,14 +122,23 @@ struct BMWebTabView: View {
         .accessibilityValue(current.title)
     }
 
-    /// The shelf, Together and the stats are their own web views (chosen again, back to their start); the rest open in
-    /// the page on screen, with Back to return.
+    /// A tab is shown where it is drawn: the shelf, Together and the stats natively, the chat in its own page (chosen
+    /// again, the chat starts over). A place has no native page, so on a native tab it opens BookMaster's own page over
+    /// the app, and in the chat's page while the chat is on screen.
     private func go(_ nav: BMWebNav) {
         switch nav {
         case let .tab(other):
-            if other == tab { page.open() } else { router.bmPage = other }
+            if other != tab {
+                router.bmPage = other
+            } else if other == .chat {
+                page.open()
+            }
         case let .place(place):
-            page.open(place.url)
+            if tab == .chat {
+                page.open(place.url)
+            } else {
+                router.browser = BMWebLaunch(app: .bookmaster, url: place.url)
+            }
         }
     }
 }

@@ -222,10 +222,23 @@ final class AppRouter {
             Notifier.shared.noteChatOpened()
             showChat = true
         case let .web(app, url) where app == .bookmaster:
-            // BookMaster's pages are the BookMaster tab's: the page they belong to, there — not a second copy full screen
-            let tab = BMWebNav.tab(for: url, otherwise: bmPage)
-            showBookMaster(tab)
-            BMWebPages.shared.tab(tab).open(BMWebNav.embedded(url))
+            // the chat is not one of the tab's pages (`BMWebNav`): it is its own screen, with its own way out
+            if BMWebPolicy.isChat(url) {
+                showChat = true
+                BMWebPages.shared.tab(.chat).open(BMWebNav.embedded(url))
+                return
+            }
+            // BookMaster's pages are the BookMaster tab's, shown there, not a second copy full screen. The shelf,
+            // Together and the stats are drawn natively, so a link to one of them shows that page. A place (Today,
+            // Find a Book, Series, Wrapped, Profile), or one of the tab's pages asked for something below it (a book
+            // in the library), has no native page to show it: it opens BookMaster's own page over the app. Asking a
+            // native page for its web view made one that was never shown, so a link to a place went nowhere.
+            let path = BMWebNav.trimmed(url.path)
+            if let nav = BMWebNav.at(path: path), case let .tab(tab) = nav, path == nav.path {
+                showBookMaster(tab)
+            } else {
+                browser = BMWebLaunch(app: .bookmaster, url: BMWebNav.embedded(url))
+            }
         case let .web(app, url):
             browser = BMWebLaunch(app: app, url: url)
         }

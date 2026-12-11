@@ -355,7 +355,7 @@ struct BookDetailSheet: View {
                     ForEach(keptCovers, id: \.key) { entry in
                         Button {
                             // putting one back is a pick too: it goes up to BookMaster
-                            if library.undoCoverChange(book.id) {
+                            if library.undoCoverChange(book.id, key: entry.key) {
                                 BookMaster.shared.coverChosen(book.id, library: library)
                             }
                         } label: {

@@ -224,8 +224,13 @@ enum BMWebNav: Hashable, Identifiable {
     /// The page a path is on: the one whose path it is or lies under ("/library/42" is the Shelf). Nil for a page
     /// the menu does not list.
     static func at(path: String) -> BMWebNav? {
-        let trimmed = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        let trimmed = trimmed(path)
         return all.first { trimmed == $0.path || trimmed.hasPrefix($0.path + "/") }
+    }
+
+    /// A path without the trailing slash: "/library/" is "/library", and "/" stays itself.
+    static func trimmed(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 
     /// The tab's web view a BookMaster address belongs in: its own page's, else the one given.

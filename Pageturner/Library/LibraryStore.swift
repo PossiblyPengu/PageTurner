@@ -717,20 +717,38 @@ final class LibraryStore: ObservableObject {
         coverChanged()
     }
 
-    /// Put back the cover this book wore before its current one. The current cover is kept in turn, so the undo can be
-    /// undone. False when there is nothing kept to go back to, or the kept file has gone.
+    /// Put back a cover the book wore before its current one: the kept cover `key` (one of its Earlier Covers), or the
+    /// latest kept one when none is named. The current cover is kept in turn, so the undo can be undone. False when
+    /// there is nothing kept to go back to, or the kept file has gone.
     @discardableResult
-    func undoCoverChange(_ id: UUID) -> Bool {
-        guard let book = books.first(where: { $0.id == id }), let previous = book.coverHistory.first,
-              fm.fileExists(atPath: keptCoverURL(previous.key).path) else { return false }
-        keepCoverInHistory(book)
+    func undoCoverChange(_ id: UUID, key: String? = nil) -> Bool {
+        guard let book = books.first(where: { $0.id == id }) else { return false }
+        let previous: CoverHistory.Entry?
+        if let key {
+            previous = book.coverHistory.first { $0.key == key }
+        } else {
+            previous = book.coverHistory.first
+        }
+        guard let previous, fm.fileExists(atPath: keptCoverURL(previous.key).path) else { return false }
+        // set the kept cover aside first: keeping the current one can let go of the oldest, and that could be this
+        // very one — it would be removed before it was put back
+        let chosen = coversDir.appendingPathComponent(CoverHistory.newKey(for: id) + ".jpg")
         do {
-            try? fm.removeItem(at: coverURL(for: book))
-            try fm.copyItem(at: keptCoverURL(previous.key), to: coverURL(for: book))
+            try fm.copyItem(at: keptCoverURL(previous.key), to: chosen)
         } catch {
             Log.error("library", "cover undo failed: \(error.localizedDescription)")
             return false
         }
+        keepCoverInHistory(book)
+        do {
+            try? fm.removeItem(at: coverURL(for: book))
+            try fm.copyItem(at: chosen, to: coverURL(for: book))
+        } catch {
+            try? fm.removeItem(at: chosen)
+            Log.error("library", "cover undo failed: \(error.localizedDescription)")
+            return false
+        }
+        try? fm.removeItem(at: chosen)
         // the restored cover leaves the history: it is the current one now
         try? fm.removeItem(at: keptCoverURL(previous.key))
         mutate(id) { current in

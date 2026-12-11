@@ -182,7 +182,11 @@ struct BMStatsPage: View {
     private var chart: some View {
         let days = stats.daily
         let most = days.map(\.minutes).max() ?? 0
-        if stats.sessionCount == 0 || days.isEmpty {
+        // the figure the fortnight holds, and the days it was read on: the header counts the days the chart
+        // draws, not every sitting ever, and says the time it charts, not the last seven days of it
+        let total = days.reduce(0) { $0 + $1.minutes }
+        let read = days.filter { $0.minutes >= ReadingStats.streakMinutes }.count
+        if total <= 0 || days.isEmpty {
             VStack(spacing: 6) {
                 Text("Nothing Charted Yet").font(.headline)
                 Text("Read a little, and the last 14 days fill in here.")
@@ -194,7 +198,7 @@ struct BMStatsPage: View {
             .ptCard(cornerRadius: 20)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "Last 14 days", folio: "\(stats.sessionCount) sittings")
+                PTRunningHead(title: "Last 14 days", folio: read == 1 ? "1 day" : "\(read) days")
                 HStack(alignment: .bottom, spacing: 6) {
                     ForEach(days) { day in
                         VStack(spacing: 4) {
@@ -212,7 +216,7 @@ struct BMStatsPage: View {
                 .padding(12)
                 .ptCard(cornerRadius: 18)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Last 14 days: \(ReadingStats.duration(minutes: stats.minutesLast7Days))")
+                .accessibilityLabel("Last 14 days: \(ReadingStats.duration(minutes: total))")
             }
         }
     }
