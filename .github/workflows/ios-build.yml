@@ -1,0 +1,213 @@
+name: iOS build
+
+# The shared build: ios.yml calls it for every push, ios-release.yml for every
+# release — one definition, so a release is exactly the build CI verifies.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The commit to build. Blank: the caller's own (a release builds the commit it has just made)."
+        type: string
+        default: ""
+    secrets:
+      HARDCOVER_API:
+        description: "Hardcover API token baked into the app so Find Details can ask Hardcover. Optional."
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: iOS build environment
+        uses: ./.github/actions/ios-env
+
+      # ios-env runs `xcodegen`, so the project here is regenerated from project.yml. A difference from the
+      # committed project means a setting was added to one and not the other (see AGENTS.md). With the tool
+      # pinned below a difference FAILS — the committed project is the one Run and Xcode open, so it must be
+      # what the spec makes. With another xcodegen version it only warns: a tool bump can rewrite the project
+      # on its own, and that is not the app's mistake. Raise XCODEGEN_PIN when a newer tool is wanted.
+      - name: Committed Xcode project matches project.yml
+        env:
+          XCODEGEN_PIN: "2.43.0"
+        run: |
+          version=$(xcodegen --version 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+          if git diff --quiet -- Pageturner.xcodeproj && [ -z "$(git status --porcelain -- Pageturner.xcodeproj)" ]; then
+            echo "Xcode project matches project.yml (xcodegen ${version:-unknown})" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### Xcode project drift"
+            echo
+            echo "xcodegen ${version:-unknown}, pinned $XCODEGEN_PIN"
+            echo '```'
+            git diff --stat -- Pageturner.xcodeproj
+            git status --porcelain -- Pageturner.xcodeproj
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$version" = "$XCODEGEN_PIN" ]; then
+            echo "::error::Pageturner.xcodeproj differs from project.yml — run 'xcodegen' and commit the project"
+            exit 1
+          fi
+          echo "::warning::Pageturner.xcodeproj differs from project.yml under xcodegen ${version:-unknown} (pinned $XCODEGEN_PIN) — regenerate and commit it if the change is wanted"
+
+
+      # Liquid Glass lives in the iOS 26 SDK; dump the real signatures so the
+      # UI code is written against them rather than against memory.
+      - name: Probe SwiftUI SDK
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK: $SDK" | tee sdk-probe.txt
+          xcodebuild -version | tee -a sdk-probe.txt
+          PAT="glassEffect|GlassEffectContainer|struct Glass\\b|GlassEffectTransition|glassEffectUnion|tabBarMinimizeBehavior|tabViewBottomAccessory|TabViewBottomAccessoryPlacement|ToolbarSpacer|scrollEdgeEffect|backgroundExtensionEffect|sharedBackgroundVisibility|searchToolbarBehavior|TabRole|struct Tab<|safeAreaBar|buttonSizing|DefaultGlassEffectShape|ConcentricRectangle|containerCornerOffset|struct ButtonBorderShape"
+          for NAME in SwiftUICore SwiftUI; do
+            FW="$SDK/System/Library/Frameworks/$NAME.framework"
+            IFACE=$(find "$FW" -name "arm64e-apple-ios.swiftinterface" | head -1)
+            echo "== $NAME interface: ${IFACE:-none}" >> sdk-probe.txt
+            [ -n "$IFACE" ] && grep -nE "$PAT" "$IFACE" | grep -vE "_opaqueReturnTypeOf|Sendable|_makeToolbar" | head -300 >> sdk-probe.txt || true
+          done
+          { echo '### SwiftUI SDK probe'; echo '```'; head -120 sdk-probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SDK probe
+        if: always()
+        continue-on-error: true   # a diagnostic — an artifact-service hiccup must not skip the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-probe
+          path: sdk-probe.txt
+          if-no-files-found: ignore
+
+      # The build number is this run's number, so every build is newer than the last and AltStore / SideStore
+      # (which update only when it rises) see each one as an update.
+      - name: Build unsigned app
+        env:
+          HARDCOVER_API: ${{ secrets.HARDCOVER_API }}
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Pageturner.xcodeproj \
+            -scheme Pageturner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            HARDCOVER_API="$HARDCOVER_API" \
+            build 2>&1 | tee xcodebuild.log
+
+      # The Readium sources the build resolved, so the UI code can be written
+      # against the real 3.x signatures instead of memory (read them from the artifact).
+      - name: Archive Readium sources
+        if: always()
+        run: |
+          D=$(find build/SourcePackages/checkouts -maxdepth 1 -name "swift-toolkit" | head -1)
+          if [ -n "$D" ]; then tar czf readium-src.tgz -C "$D" Sources docs; ls -la readium-src.tgz; fi
+
+      - name: Upload Readium sources
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: readium-src
+          path: readium-src.tgz
+          if-no-files-found: ignore
+
+      # xcodebuild's output is not turned into annotations, so a failed build
+      # otherwise shows up as a bare "exit code 65". Put the diagnostics where
+      # they can be read without downloading anything.
+      - name: Report compiler diagnostics
+        if: always()
+        run: |
+          {
+            echo "### Swift diagnostics"
+            echo
+            if grep -qE "(error|warning): " xcodebuild.log; then
+              echo '```'
+              grep -E "(error|warning): " xcodebuild.log | sort -u | head -80
+              echo '```'
+            else
+              echo "None."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error: " xcodebuild.log | sort -u | head -40 || true
+
+      # A warning in the app's own code is a bug waiting: the sweep that took 27 of them to none should not be
+      # undone one deprecation at a time. Only the app's sources count — a Readium or SDK deprecation comes from
+      # `build/SourcePackages`, which the app cannot fix, and the repo's own folder is `PageTurner`, not
+      # `Pageturner`, so the path pattern below names the app and nothing else.
+      - name: No warnings in the app's own code
+        if: always()
+        run: |
+          grep -E '^/.*/Pageturner/[^:]+:[0-9]+:[0-9]+: warning:' xcodebuild.log | sort -u > app-warnings.txt || true
+          if [ -s app-warnings.txt ]; then
+            {
+              echo '### Warnings in the app'
+              echo
+              echo '```'
+              cat app-warnings.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do echo "::error::$line"; done < app-warnings.txt
+            exit 1
+          fi
+          echo "No warnings in the app's sources." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: |
+            xcodebuild.log
+            app-warnings.txt
+          if-no-files-found: warn
+
+      # What the build actually produced, checked rather than assumed: a key missing from the
+      # generated Info.plist (background modes, URL scheme, document types) fails quietly on a device.
+      - name: Check the built app's Info.plist and bundle
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Pageturner.app
+          plutil -p "$APP/Info.plist" | tee info-plist.txt
+          missing=0
+          for key in BGTaskSchedulerPermittedIdentifiers CFBundleURLTypes CFBundleDocumentTypes UTImportedTypeDeclarations UIFileSharingEnabled; do
+            grep -q "\"$key\"" info-plist.txt || { echo "::error::Info.plist is missing $key"; missing=1; }
+          done
+          grep -q '=> "fetch"' info-plist.txt || { echo "::error::UIBackgroundModes lacks fetch"; missing=1; }
+          grep -q '=> "audio"' info-plist.txt || { echo "::error::UIBackgroundModes lacks audio"; missing=1; }
+          grep -q 'io.github.possiblypengu.pageturner.refresh' info-plist.txt || { echo "::error::the refresh task id is not permitted"; missing=1; }
+          [ -d "$APP/Metadata.appintents" ] || { echo "::error::no Metadata.appintents (Siri/Shortcuts would not see the intents)"; missing=1; }
+          [ -f "$APP/Assets.car" ] || { echo "::error::no compiled asset catalogue (app icon)"; missing=1; }
+          [ -f "$APP/espeak-ng-data/phondata" ] || { echo "::error::espeak-ng's phoneme data is not in the app (neural voices could not speak)"; missing=1; }
+          [ -f "$APP/NeuralVoices.json" ] || { echo "::error::the neural voice catalogue is not in the app"; missing=1; }
+          du -sh "$APP"
+          ls "$APP" | head -40
+          exit $missing
+
+      - name: Package IPA
+        run: |
+          cd build/Build/Products/Release-iphoneos
+          mkdir -p Payload
+          cp -r Pageturner.app Payload/
+          # The build's debug map (stabs: the object-file paths dsymutil reads) was 20 MB of the 78 MB binary and is
+          # never used on a phone. -S drops only that: every function name stays, so the app's own crash log
+          # (Log.swift's backtraces) still says where it died.
+          before=$(stat -f%z Payload/Pageturner.app/Pageturner)
+          xcrun strip -S Payload/Pageturner.app/Pageturner
+          echo "binary: $before -> $(stat -f%z Payload/Pageturner.app/Pageturner) bytes (debug map stripped)"
+          zip -qr Pageturner.ipa Payload
+          ls -lh Pageturner.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pageturner-ipa
+          path: build/Build/Products/Release-iphoneos/Pageturner.ipa
+          if-no-files-found: error

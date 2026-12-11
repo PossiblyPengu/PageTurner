@@ -1,0 +1,13 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+
+/icons/*
+  Cache-Control: public, max-age=86400, must-revalidate
+
+# The service worker that retired the old web app: always fetched fresh, so a browser that still has the
+# app installed picks it up and cleans up after itself.
+/sw.js
+  Cache-Control: no-cache

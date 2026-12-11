@@ -1,0 +1,50 @@
+{
+  "name": "pageturner",
+  "version": "2.20.0",
+  "build": 95,
+  "description": "Pageturner — an e-reader and audiobook player for iOS, linked to BookMaster",
+  "directories": {
+    "doc": "docs"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "apps:source": "python3 Tools/make-apps-source.py Tools/apps.json out/apps.json",
+    "verify": "npm run lint && npm run version:check && npm test",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint functions/ tests/ scripts/ Tools/*.mjs",
+    "lint:fix": "eslint functions/ tests/ scripts/ Tools/*.mjs --fix",
+    "icons:ios": "node scripts/generate-ios-icon.js",
+    "version": "node scripts/version.js",
+    "version:check": "node scripts/version.js --check",
+    "version:bump": "node scripts/version.js --bump"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PossiblyPengu/PageTurner.git"
+  },
+  "keywords": [
+    "ebook",
+    "epub",
+    "audiobook",
+    "tts",
+    "ios",
+    "reader"
+  ],
+  "author": "",
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/PossiblyPengu/PageTurner/issues"
+  },
+  "homepage": "https://pageturner.pages.dev",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "eslint": "^10.0.3",
+    "fflate": "^0.8.3",
+    "vitest": "^4.1.0"
+  }
+}

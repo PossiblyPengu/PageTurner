@@ -1,0 +1,13 @@
+# Normalize line endings
+* text=auto
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+
+# espeak-ng data is read by espeak-ng as it is: no line-ending conversion
+Resources/espeak-ng-data/** -text
+
+# Check fixtures are compared to the tool's own output to the byte
+Checks/**/Fixtures/** text eol=lf

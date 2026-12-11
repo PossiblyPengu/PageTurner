@@ -1,0 +1,131 @@
+# Pageturner — Liquid Glass design plan
+
+Target: the iOS 26 design language (Liquid Glass), with plain-material fallbacks
+down to the iOS 17 deployment target. Built with Xcode 26, so system controls
+(navigation bars, toolbars, tab bars, sheets, menus, alerts) pick up the glass
+look on their own. Custom glass is added only where the system doesn't supply
+it: floating reader chrome, the mini player, the library's hero card.
+
+## Rules
+
+1. **Let the system do it.** Prefer `NavigationStack` + `.toolbar`, `TabView`,
+   `.sheet`, `Menu`, `List`/`Form` over custom bars. Don't put `.background`
+   or `.toolbarBackground` on system bars — that fights the glass.
+2. **Glass is for controls floating above content**, never for content itself
+   and never stacked on other glass. Group neighbouring glass in one
+   `GlassEffectContainer` so it blends and morphs together.
+3. **One helper, no `#available` at call sites.** `Design/Glass.swift` holds the
+   modifiers (`.pageturnerGlass(in:)`, `GlassButtonStyle`, `GlassGroup`), which
+   use `glassEffect` on iOS 26 and `.ultraThinMaterial` before it.
+4. **Content goes edge to edge** and scrolls under the bars; use
+   `.scrollEdgeEffectStyle` rather than hard backgrounds.
+5. **Colour comes from the cover.** The accent is BookMaster's terracotta
+   (`#cd844f` dark / `#a0532a` light); Now Playing and the book detail tint
+   from the cover's dominant colour.
+6. Dynamic Type, VoiceOver labels and Reduce Transparency must keep working:
+   no fixed-height text, every icon-only button has an `accessibilityLabel`.
+
+## The look (Dec 2026): poured — the suite's language
+
+Pageturner speaks the language BookMaster, Kindred and Quest Log speak on the web (BookMaster's `src/styles/suite.css`
+is the reference). `Design/Theme.swift` holds it and every screen draws through it.
+
+- **The room.** Warm paper (`ptPage`) with the seal pooled faintly in its top corner and the pour on the far side
+  (`PTRoom`, behind `ptPage()`, `PTList` and `PTForm`) — the web's `body::before` wash.
+- **The hero — one per screen at most.** `ptHero()` pours the suite's terracotta (`ptHeroA` #B05630 → `ptHeroB`
+  #682C18, the web's `--hero-a/--hero-b`) with a glow in its top corner, a shade in the bottom one, a faint ring off its
+  edge, a lit top rim and a long warm shadow. Everything on it is white: `PTEyebrow(_, colour: .white.opacity(0.92))`,
+  `PTRibbon(onHero: true)`, `PTHeroButtonStyle` (a white pill with the label in `ptHeroB`). Heroes: the book you are in
+  (Read), the week (Reading Stats), the pitch (BookMaster before linking).
+- **Cards.** `ptCard()` — 24 pt corners (16–30), a hairline edge, and a deep soft shadow cast by a copy behind it (so
+  nothing on the card casts one and nothing clips it); a whisper of a book's colour when it is about one book.
+- **Gems.** The one button that matters is `ptButtonStyle(prominent: true)` = `PTGemButtonStyle`: the seal poured top
+  to bottom (`ptGemTop` → `ptGemBottom`), lit along its top edge, a warm shadow; `ptOnAccent` ink, 5:1 or better in
+  both rooms. The shelf being shown is a gem chip (`ptChip(true)`); the play button is a gem; bars fill with it.
+- **Tiles.** `PTIconTile` — a symbol on a small poured tile (the hero pour, or a colour of the book's poured the same
+  way): Settings rows, the goal card, the partner and notes rows, the backup reminder.
+- **Type.** Titles are the display serif, bold (`Font.ptDisplay`, New York — the web's Fraunces), and so are the
+  navigation titles (`PTAppearance.install`). Big figures are `Font.ptFigure`. A section's head and the label over a
+  title are **eyebrows** — spaced capitals in the seal (`PTRunningHead`, `PTEyebrow`). Small figures are `ptFolio`.
+- **Covers stay the loudest thing** on a screen that has them, and every cover is a **book**, drawn as BookMaster draws
+  its own (`.book` in its `src/styles/app.css`): `ptBound` (`Design/BookBinding.swift`) gives it nearly square corners
+  (`BookShape`, a hair softer at the fore-edge), the spine's roll and the hinge groove, the light from the top leading
+  corner and the page block past the fore-edge with the boards' edges in its cloth — `BookCoverView` on the shelf, the
+  catalogue's and OPDS's covers alike. A book with no art gets a jacket from BookMaster's twelve cloths. The one big cover
+  on a screen (Book Info, the Reading tab's hero, the reader's opening cover) **stands**: `BookSolidView`, BookMaster's
+  `solid` cover — turned -30° on its spine and seen from above, so the fore-edge, the head of the pages, the boards' edges
+  and its shadow on the table show (`Library/BookSolid.swift` is the geometry, Linux-checked: each face is projected and
+  drawn flat through `projectionEffect`). A corner is never the call site's to choose. Now Playing and Book Info pour the cover's colour in from the top
+  (a gradient on Now Playing, `CoverTintBackdrop` on Book Info), lighter under the top fifth so muted text keeps 4.5:1.
+- **Motion** — springs, never linear, and all of it in `Design/Motion.swift`: a screen asks for motion by name and never
+  writes its own `withAnimation` or `#available` for it. Reduce Motion is honoured there (entrances fade, nothing moves
+  by itself, no paper), and so is Low Power Mode for anything that moves on its own (`PTMotion.ambient`).
+  - *Arriving:* a screen fills in from the top — each piece rises out of a soft blur a beat after the one above it
+    (`ptEntrance(order)`); a standing book turns in on its spine as its screen opens (`PTArrival` driving `BookSolidView`'s turn; `ptTiltIn` for a flat cover); a figure counts up to
+    its value (`PTCountUp`: the day's minutes, the hero's percent, the week); a ribbon fills from nothing (`PTRibbon`); a
+    tile's symbol bounces once (`PTIconTile`); a gem catches a band of light once (`PTGemButtonStyle`).
+  - *Alive:* the hero's cover floats — rising, settling, turning a degree (`ptFloat`); the light on the pour wanders and
+    its rings breathe (`PTHeroLight`, `ptDrift`); the white Read pill gleams every few seconds; a streak's flame breathes;
+    Now Playing's waveform lights while it plays and rings spread from behind the play gem (`PTPulseRings`).
+  - *Answering:* skips, marks, ticks and stars bounce (`ptSymbolBounce`), symbols swap with `ptSymbolSwap`, numbers roll
+    with `ptNumberRoll`, the shelf strip's gem slides to the shelf picked (`ptChip(_:in:)`), covers scroll up to full size
+    as they come into view (`ptScrollReveal`), and Book Info grows out of the cover it was opened from and shrinks back
+    into it on iOS 18 (`ptZoomSource` / `ptZoomDestination`, the shell's namespace in the environment).
+  - *Celebrating:* paper in the suite's colours (`PTConfetti`) when a book is finished (and again for five stars) and the
+    first time each day the goal is seen reached.
+  - The player rises from the bottom when an audiobook starts (`ReadingTabView`); the reader is never animated in or out
+    (its pages are laid out for the screen it opens on).
+
+## Structure
+
+```
+TabView                       (iOS 26: minimises on scroll, mini player docks above it)
+├─ Read         the book you are in, as the screen's hero — its cover standing on the poured terracotta, the title and
+│               what is left of it in white, a white Read pill — today's goal as a card with a big serif figure, the two
+│               tiles beside it (what you are listening to, what comes next), the other reader, what you kept, and
+│               "Also reading" as a wall of covers
+├─ Library      NavigationStack: a shelf strip across the top · the covers below it in a soft grid, named on their own
+│               art (series sections, or the wall) · search finds passages too
+├─ BookMaster   tracking: this phone's reading time always; linked: streak, goals, achievements, shelf, partner,
+│               suggestions — badge = suggestions waiting
+└─ Search       role: .search — library search, books and audiobooks
+tabViewBottomAccessory:  mini player (audiobook or read-aloud) with a soft bar for its place → Now Playing;
+  before iOS 26 the same strip rides as a floating glass capsule in a bottom safe-area inset instead
+Now Playing:   a spread — the jacket on the left page and its name on the right (kicker with the percent, the title,
+               the author, the chapter) — then the scrubber, transport and extras, over a flat cover-tinted backdrop
+Settings:  gear in the Library toolbar → sheet (BookMaster, read-aloud voice, speed and highlights, watched folder, backup)
+```
+
+## Screens
+
+| Screen | Liquid Glass treatment |
+|---|---|
+| Reading | The hero: the cover on the poured terracotta, its title in the display serif, a white progress bar and a white pill; the goal card, two tiles, the partner and notes cards, "Also reading" |
+| Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title |
+| Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
+| Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. |
+| Now Playing | A spread: jacket and its name side by side over the cover's colour poured from the top, scrubber under them, glass skips around a gem play button, speed/sleep as glass menus |
+| Mini player | `tabViewBottomAccessory`: art, title, play/pause, skip, with a soft bar along its bottom edge |
+| Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
+
+## Phases (each one ends with a green macOS build) — all done
+
+A ✅ B ✅ C ✅ D ✅ E ✅ F ✅ (see git history on `claude/native-overhaul`).
+
+Since then: the reader's footer carries a draggable position scrubber, the reader's chrome follows the page's
+light/dark theme (`preferredColorScheme`), and a **Back** chip floats above the footer after a jump.
+
+Not done: cover-tinted backdrops for the reader. A device pass is still owed — the CI simulator run
+(`.github/workflows/ios-sim.yml`) photographs every screen from a Debug build, which is the nearest thing to
+looking at it, but it is not a device.
+
+- **A** `Design/Glass.swift` helpers; SDK probe confirms the API names.
+- **B** App shell: `TabView`, Settings sheet, playback hoisted out of the full-screen
+  view so audio survives leaving the player (needed for the mini player).
+- **C** Library and book detail.
+- **D** Reader chrome.
+- **E** Now Playing and mini player.
+- **F** Sheets, empty and error states, accessibility pass.
+
+Nothing here can be seen from the Linux machine this is written on — there is
+no simulator. Visual checks happen on a device from the CI-built IPA.

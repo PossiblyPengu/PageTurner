@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Security updates only. Dependabot still opens a PR when a dependency has a known vulnerability (that is a separate
+  # switch, and a limit of 0 does not touch it); the weekly version-bump PRs are off, since the majors among them need
+  # a toolchain migration and only ever sat red. Raise the limit to turn them back on.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+
+# Readium (project.yml) is deliberately absent: it is a SwiftPM package declared in the XcodeGen spec and
+# there is no Package.resolved for Dependabot to follow. Readium upgrades stay manual because of the documented
+# 3.x API drift (see AGENTS.md).

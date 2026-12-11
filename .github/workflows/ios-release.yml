@@ -1,0 +1,158 @@
+name: iOS release
+
+# Cuts the real release. Run it from the Actions tab ("Run workflow" on main), or push a `v*` tag.
+#
+#   Run workflow, version blank   releases the version already in package.json
+#   Run workflow, version 2.14.0  sets that version first (`node scripts/version.js 2.14.0` writes it
+#                                 everywhere and bumps the build), commits "Release 2.14.0" to main and
+#                                 releases that commit
+#   a pushed v2.14.0 tag          the tag must equal the version in package.json
+#
+# Either way the shared build compiles the commit, and the result becomes the GitHub "Latest" release
+# (the tag is made here when it does not exist) — plus an `ios-stable` rolling release so SideStore can
+# follow stable builds instead of nightly ones. The notes are the commit subjects since the last release.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 2.14.0. Blank: the version already in package.json."
+        required: false
+        type: string
+
+concurrency:
+  group: ios-release-cut
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    # a release is cut from main, never from a branch
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the version commit
+      actions: write    # CI for that commit
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WANT: ${{ inputs.version }}
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      sha: ${{ steps.decide.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decide the version, and make its commit if it is new
+        id: decide
+        run: |
+          set -euo pipefail
+          HAVE=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+            echo "package.json version: $HAVE — tag: $VER"
+            if [ "$HAVE" != "$VER" ]; then
+              echo "::error::tag $GITHUB_REF_NAME but the version is $HAVE — run 'npm run version $VER', commit, then re-tag"
+              exit 1
+            fi
+          else
+            VER="${WANT#v}"
+            VER="${VER:-$HAVE}"
+            if ! printf '%s' "$VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::'$VER' is not a version like 2.14.0"
+              exit 1
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/v$VER" >/dev/null 2>&1; then
+              echo "::error::v$VER is already released — give a newer version"
+              exit 1
+            fi
+            if [ "$VER" != "$HAVE" ]; then
+              node scripts/version.js "$VER"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -A
+              git commit -m "Release $VER"
+              git push origin HEAD:main
+              # a push made with this token starts no other workflow: CI (and, on green, the site's deploy) is asked for
+              gh workflow run ci.yml --ref main
+            fi
+          fi
+          node scripts/version.js --check
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    uses: ./.github/workflows/ios-build.yml
+    secrets: inherit
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0   # the earlier tags, for the notes
+
+      - name: Fetch the IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: Pageturner-ipa
+          path: out
+
+      # What changed since the last release, in the commits' own words (the version commits and build
+      # counters are left out). No earlier release: GitHub writes the notes.
+      - name: Write the release notes
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$SHA^" 2>/dev/null || true)
+          if [ -z "$PREV" ] || [ "$PREV" = "$TAG" ]; then exit 0; fi
+          {
+            echo "## Changes since $PREV"
+            echo
+            git log --no-merges --pretty='- %s' "$PREV..$SHA" | grep -Ev '^- (Release [0-9.]+|Build [0-9]+)$' || true
+            echo
+            echo "**Full changelog:** https://github.com/$REPO/compare/$PREV...$TAG"
+          } > notes.md
+          cat notes.md
+
+      # The source's own fields point at the ios-stable alias so adding it follows every
+      # stable update; each `versions` row keeps its own tag's IPA, so history installs
+      # the version it names. The published feed is merged in, keeping the older rows.
+      - name: Publish the release and the stable source
+        run: |
+          SURL="https://github.com/$REPO/releases/download/ios-stable/Pageturner.ipa"
+          TURL="https://github.com/$REPO/releases/download/$TAG/Pageturner.ipa"
+          FEED="https://github.com/$REPO/releases/download/ios-stable/altstore.json"
+          curl -sfL "$FEED" -o out/altstore-prev.json 2>/dev/null || rm -f out/altstore-prev.json
+          python3 Tools/make-altstore-source.py out/Pageturner.ipa "$REPO" "$TURL" out/altstore.json stable \
+            --alias-url "$SURL" --source-url "$FEED" --news-url "https://github.com/$REPO/releases/tag/$TAG" \
+            $([ -s notes.md ] && printf '%s' "--notes notes.md") \
+            $([ -f out/altstore-prev.json ] && printf '%s' "--previous out/altstore-prev.json")
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/Pageturner.ipa out/altstore.json --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --latest
+          else
+            NOTES=--generate-notes
+            [ -s notes.md ] && NOTES="--notes-file notes.md"
+            # the tag is made here, on the commit that was built
+            gh release create "$TAG" out/Pageturner.ipa out/altstore.json --repo "$REPO" \
+              --target "$SHA" --title "Pageturner $TAG" $NOTES --latest
+          fi
+          if gh release view ios-stable --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload ios-stable out/Pageturner.ipa --repo "$REPO" --clobber
+            gh release upload ios-stable out/altstore.json --repo "$REPO" --clobber
+            gh release edit ios-stable --repo "$REPO" --title "Pageturner — latest stable" --prerelease
+          else
+            gh release create ios-stable out/Pageturner.ipa out/altstore.json --repo "$REPO" \
+              --title "Pageturner — latest stable" --prerelease
+          fi

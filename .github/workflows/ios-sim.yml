@@ -1,0 +1,163 @@
+name: iOS Simulator
+
+# Runs the app for the first time anywhere: a Debug build in the iOS Simulator,
+# launched once per screen with sample books, photographed. The screenshots are
+# the only way to look at the UI without a Mac — read them from the artifact.
+on:
+  # Run workflow with "Pin the screens" ticked photographs every screen and opens a pull request that
+  # copies the shots into screens-baseline — the diff in the pull request is the review.
+  workflow_dispatch:
+    inputs:
+      baselines:
+        description: "Pin the screens photographed as the baselines (opens a pull request)."
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+    paths:
+      - "Pageturner/**"
+      - "Pageturner.xcodeproj/**"
+      - "Resources/**"
+      - "project.yml"
+      - "Tools/simulator-shots.sh"
+      - ".github/workflows/ios-sim.yml"
+      - ".github/actions/ios-env/**"
+
+concurrency:
+  group: ios-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    name: screens (${{ matrix.set }})
+    runs-on: macos-15
+    timeout-minutes: 60
+    # the baselines pull request (its own step below); photographing needs nothing but read
+    permissions:
+      contents: write
+      pull-requests: write
+    # two machines at once: the voices half (a voice download, read-aloud on the page) is the slow part
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [screens, voices]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: iOS build environment
+        uses: ./.github/actions/ios-env
+
+      - name: Create a simulator
+        id: sim
+        run: |
+          xcrun simctl list runtimes
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
+          import sys, json
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS")]
+          rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          print(rs[-1]["identifier"] if rs else "")
+          ')
+          TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
+          import sys, json
+          ts = [t for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith("iPhone")]
+          names = {t["name"]: t["identifier"] for t in ts}
+          for want in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15 Pro"]:
+              if want in names:
+                  print(names[want]); break
+          else:
+              print(ts[-1]["identifier"] if ts else "")
+          ')
+          echo "runtime: $RUNTIME  type: $TYPE"
+          UDID=$(xcrun simctl create PT-Test "$TYPE" "$RUNTIME")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build for the simulator (Debug)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Pageturner.xcodeproj \
+            -scheme Pageturner \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build-sim \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee xcodebuild-sim.log
+
+      - name: Report compiler diagnostics
+        if: always()
+        run: |
+          { echo "### Swift diagnostics (simulator build)"; echo '```';
+            grep -E "(error|warning): " xcodebuild-sim.log | sort -u | head -60 || true;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error: " xcodebuild-sim.log | sort -u | head -40 || true
+
+      - name: Run and photograph every screen
+        run: |
+          mkdir -p shots
+          bash Tools/simulator-shots.sh "${{ steps.sim.outputs.udid }}" \
+            "$PWD/build-sim/Build/Products/Debug-iphonesimulator/Pageturner.app" "$PWD/shots" "${{ matrix.set }}"
+
+      # A baseline is a screen someone looked at and decided is right, so this run never commits to main
+      # itself: it copies the shots in and opens a pull request, where the PNG diff is the review. Only on
+      # the screens half — the halves photograph different sets, and the baselines come from that one.
+      - name: Pin the baselines (a pull request)
+        if: matrix.set == 'screens' && inputs.baselines
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp shots/*.png screens-baseline/
+          if git diff --quiet -- screens-baseline; then
+            echo "The screens already match the pinned baselines." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          BRANCH="baselines/${{ github.run_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git add screens-baseline
+          git commit -m "Pin the simulator screens from run ${{ github.run_number }}"
+          git push origin "$BRANCH"
+          gh pr create --base "${{ github.ref_name }}" --head "$BRANCH" \
+            --title "Pin the simulator screens" \
+            --body "The screens photographed by run ${{ github.run_number }} (${{ github.sha }}), pinned as the baselines the simulator workflow compares against (\`screens-baseline/README.md\`). Look at the PNG diff: what changed on purpose stays, anything else is a regression to fix before merging."
+
+      # Pinned screenshots (screens-baseline/): a screen that changed fails the run instead of
+      # waiting for someone to notice it in the artifact. Skipped until at least one baseline PNG is
+      # committed, so this step cannot break a build before there is something to compare against.
+      # Only the `screens` half: the halves photograph different sets, and the baselines come from
+      # the `simulator-screens-screens` artifact, so the voices half would report them all missing.
+      - name: Compare screenshots with the pinned baselines
+        if: matrix.set == 'screens' && hashFiles('screens-baseline/*.png') != ''
+        run: |
+          # the runner's bash runs with -e: turn it off around the pipeline so the
+          # comparison's own status is captured and the summary is written even on failure
+          set +e
+          node Tools/compare-shots.mjs shots screens-baseline \
+            --threshold 0.005 --diff-dir shots/diff 2>&1 | tee compare-shots.log
+          status=${PIPESTATUS[0]}
+          set -e
+          { echo '### Screenshot comparison'; echo; echo '```'; cat compare-shots.log; echo '```'; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Upload screenshot diffs
+        if: failure() && hashFiles('shots/diff/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diffs-${{ matrix.set }}
+          path: shots/diff
+          if-no-files-found: ignore
+      - name: Upload screenshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screens-${{ matrix.set }}
+          path: shots
+          if-no-files-found: ignore

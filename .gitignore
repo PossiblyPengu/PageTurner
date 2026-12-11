@@ -2,3 +2,24 @@
 xcuserdata/
 build/
 DerivedData/
+/.claude
+/node_modules
+/.dev.vars
+
+# iOS — build products are generated. The Xcode project itself is committed (Run, Xcode and the app's
+# build tool all need one); `xcodegen` regenerates it from project.yml, which CI still does.
+/build/
+/.build/
+/xcodebuild.log
+/DerivedData/
+/dist/
+__pycache__/
+
+# what the tools write: the feeds a release makes (out/)
+/out/
+
+# wrangler's local state (the live check's test servers write it here)
+/.wrangler/
+
+# scratch space — one-off analysers and sample books must not be committed
+/tmp/

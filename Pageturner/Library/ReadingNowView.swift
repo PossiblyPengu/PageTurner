@@ -1,0 +1,264 @@
+import SwiftUI
+
+/// The Reading tab is the book you are in, as the screen's hero: its cover standing on the poured terracotta, the title
+/// and what is left of it in white on it, and one white button. Beneath it: the day's reading, the others you have begun,
+/// and the other reader.
+struct ReadingNowView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(AppRouter.self) private var router
+    @ObservedObject private var log = ReadingLog.shared
+    /// "Open Library" on the empty state.
+    var onBrowse: () -> Void
+    @State private var showHighlights = false
+    /// Paper thrown when the day's goal is reached (once a day, `ReadingGoalCard`).
+    @State private var celebrate = 0
+
+    /// How many highlights and saved words there are, across the library — the row to them shows when there are any.
+    private var notesCount: Int {
+        library.books.reduce(0) { $0 + $1.highlights.count + $1.words.count }
+    }
+
+    private var current: Book? { library.continueBook }
+
+    /// The other books that have been started and not finished, the most recently opened first.
+    private var alsoReading: [Book] {
+        library.books
+            .filter { $0.id != current?.id && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
+            // a PDF and its text version are one book: the one opened last stands for both
+            .filter { !library.isOlderVersion($0) }
+            .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
+            .prefix(9).map { $0 }
+    }
+
+    /// An audiobook on the go that isn't already the continue book — so a
+    /// paused listen isn't lost among the also-reading covers.
+    private var listening: Book? {
+        library.books
+            .filter { $0.isAudio && $0.id != current?.id
+                && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
+            .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
+            .first
+    }
+
+    /// The next volume of a series whose latest book was finished, if it has not been started.
+    private var nextVolume: Book? {
+        library.books
+            .filter { ($0.progression ?? 0) >= 0.995 && $0.series != nil }
+            .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
+            .lazy
+            .compactMap { library.nextInSeries(after: $0) }
+            .first { ($0.progression ?? 0) < 0.001 && $0.id != current?.id }
+    }
+
+    /// "~2 h 10 min left" at this reader's pace, for a book of text.
+    private func timeLeft(_ book: Book) -> String? {
+        guard !book.isAudio, let pace = ReadingPace.minutesPerBook(log.sessions, bookID: book.id),
+              let left = ReadingPace.minutesLeft(progress: book.progression ?? 0, minutesPerBook: pace)
+        else { return nil }
+        return ReadingPace.label(minutesLeft: left)
+    }
+
+    /// "Done around Mar 2 at this pace", from the last three weeks of sittings with this book.
+    private func finishForecast(_ book: Book) -> String? {
+        guard let forecast = ReadingTrends.forecast(log.sessions, bookID: book.id, progress: book.progression ?? 0) else { return nil }
+        return ReadingTrends.label(forecast)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    // the book itself first: the cover is the page, the words are printed on it
+                    if let book = current {
+                        ContinueStage(
+                            book: book,
+                            cover: library.coverThumbnail(for: book, maxPixels: 900),
+                            timeLeft: timeLeft(book),
+                            finish: finishForecast(book)
+                        ) {
+                            router.open(book, library: library)
+                        }
+                        .ptEntrance(0)
+                    } else {
+                        empty
+                    }
+                    if AppPrefs.statsTracking {
+                        ReadingGoalCard { celebrate += 1 }
+                            .padding(.horizontal, 18)
+                            .ptEntrance(1)
+                    }
+                    // what is being listened to and what comes next, side by side under the art
+                    if listening != nil || nextVolume != nil {
+                        HStack(alignment: .top, spacing: 14) {
+                            if let audio = listening {
+                                ReadingTile(book: audio, cover: library.coverThumbnail(for: audio, maxPixels: 400),
+                                            eyebrow: "Keep listening", detail: nil) {
+                                    router.open(audio, library: library)
+                                }
+                            }
+                            if let next = nextVolume {
+                                ReadingTile(book: next, cover: library.coverThumbnail(for: next, maxPixels: 400),
+                                            eyebrow: "Next in the series", detail: SeriesShelf.place(of: next)) {
+                                    router.open(next, library: library)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .ptEntrance(2)
+                    }
+                    PartnerStrip()
+                        .padding(.horizontal, 18)
+                        .ptEntrance(3)
+                    // every highlight and saved word, from every book
+                    if notesCount > 0 {
+                        Button { showHighlights = true } label: { notesRow }
+                            .buttonStyle(PressableStyle())
+                            .padding(.horizontal, 18)
+                            .ptEntrance(4)
+                    }
+                    if !alsoReading.isEmpty {
+                        PTRunningHead(title: "Also reading", folio: "\(alsoReading.count)")
+                            .padding(.horizontal, 18)
+                            .ptEntrance(5)
+                        // the others as a wall of covers, edge to edge, named on the covers themselves
+                        BookGrid(books: alsoReading)
+                            .ptEntrance(6)
+                    }
+                }
+                .padding(.bottom, 28)
+                .ptReadableWidth()
+            }
+            .ptSoftScrollEdges()
+            .ptPage()
+            // the day's goal reached: paper over the whole screen, not just the card
+            .overlay { PTConfetti(trigger: celebrate, origin: UnitPoint(x: 0.5, y: 0.4)).ignoresSafeArea() }
+            .navigationTitle("Read")
+            .toolbar { SettingsToolbarItem(router: router) }
+            .sheet(isPresented: $showHighlights) { HighlightsHubView() }
+        }
+    }
+
+    /// Nothing has been begun: the room is empty, and says what would stand in it.
+    private var empty: some View {
+        ContentUnavailableView {
+            Label("Nothing in progress", systemImage: "book")
+        } description: {
+            Text("Open a book from your library and it waits for you here.")
+        } actions: {
+            Button("Open Library", action: onBrowse)
+            Button { router.showImporter = true } label: {
+                Label("Add Books", systemImage: "plus")
+            }
+        }
+        .padding(.top, 60)
+        .padding(.horizontal, 18)
+        .ptSymbolBounceOnAppear()
+        .ptEntrance(0)
+    }
+
+    /// Everything kept from every book, as one line to it.
+    private var notesRow: some View {
+        HStack(spacing: 14) {
+            PTIconTile(systemImage: "highlighter", size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Highlights & saved words").font(.ptDisplay(.headline))
+                Text("\(notesCount) across your books")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(14)
+        .ptCard(cornerRadius: 22)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens them")
+    }
+}
+
+/// The book you are in, on the screen's one poured surface: the suite's terracotta with its cover standing on it, the
+/// title in the display serif and what is left of it in white, a white bar for where you are, and a white pill to go
+/// back in — the same hero BookMaster opens on.
+struct ContinueStage: View {
+    let book: Book
+    let cover: UIImage?
+    let timeLeft: String?
+    let finish: String?
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var fraction: Double { min(max(book.progression ?? 0, 0), 1) }
+    private var percent: Int { Int((fraction * 100).rounded()) }
+
+    var body: some View {
+        let lines = [timeLeft, finish].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 18) {
+            PTEyebrow(book.isAudio ? "Keep listening" : "Continue reading", colour: .white.opacity(0.92))
+            // the book standing on the pour: it turns in on its spine as the screen opens, and is never quite still after
+            BookSolidView(book: book, cover: cover, delay: 0.2)
+                .frame(height: typeSize.isAccessibilitySize ? 200 : 250)
+                .ptFloat()
+                .frame(maxWidth: .infinity)
+                // lifted off the pour a little, beside its own shadow on it
+                .shadow(color: .black.opacity(0.22), radius: 14, y: 10)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(book.title.trimmingCharacters(in: .whitespaces))
+                    .font(.ptDisplay(.largeTitle))
+                    .lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !book.author.isEmpty {
+                    Text(book.author)
+                        .font(.headline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(1)
+                }
+                if !lines.isEmpty {
+                    Text(lines.joined(separator: "  ·  "))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(2)
+                }
+            }
+            progress
+            Button(action: action) {
+                Label(book.isAudio ? "Play" : "Read",
+                      systemImage: book.isAudio ? "play.fill" : "book.fill")
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PTHeroButtonStyle())
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ptHero()
+        .padding(.horizontal, 18)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Where the reader is: the percent as a figure, and a white bar settling into each new place rather than jumping.
+    private var progress: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                // the percent counts up to where you are as the screen opens
+                PTCountUp(value: Double(percent), format: { "\(Int($0.rounded()))%" }, delay: 0.3)
+                    .font(.ptFigure(.title2))
+                Spacer(minLength: 8)
+                Text(book.isAudio ? "Audiobook" : "Book")
+                    .font(.ptFolio(.caption))
+                    .foregroundStyle(.white.opacity(0.92))
+            }
+            PTRibbon(fraction: fraction, onHero: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Progress")
+        .accessibilityValue("\(percent) percent")
+    }
+}
+

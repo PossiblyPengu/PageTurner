@@ -1,0 +1,11 @@
+# Pageturner is an iPhone app; this site is only its backend (functions/) and these stable addresses.
+# The AltStore / SideStore feeds and the IPA live as rolling-release assets; these paths never change,
+# because installed sources point at them.
+/altstore.json          https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/altstore.json   302
+/altstore-nightly.json  https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/altstore.json    302
+/Pageturner.ipa         https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/Pageturner.ipa   302
+/Pageturner-beta.ipa    https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/Pageturner.ipa   302
+# every app of mine, one source (built from each app's own feed: Tools/apps.json)
+/apps.json              https://github.com/PossiblyPengu/PageTurner/releases/download/apps-latest/apps.json   302
+# The address itself (BookMaster's link flow also lands here with ?bm-link=, which the app intercepts) shows the install page.
+/                       /about.html   200

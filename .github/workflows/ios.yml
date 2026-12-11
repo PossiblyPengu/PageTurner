@@ -1,0 +1,66 @@
+name: iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "Pageturner/**"
+      - "Pageturner.xcodeproj/**"
+      - "Resources/**"
+      - "project.yml"
+      - ".github/workflows/ios.yml"
+      - ".github/workflows/ios-build.yml"
+      - ".github/actions/ios-env/**"
+  # a pull request is built too (never published): nothing else compiles the app before main does
+  pull_request:
+    paths:
+      - "Pageturner/**"
+      - "Pageturner.xcodeproj/**"
+      - "Resources/**"
+      - "project.yml"
+      - ".github/workflows/ios.yml"
+      - ".github/workflows/ios-build.yml"
+      - ".github/actions/ios-env/**"
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/ios-build.yml
+    secrets: inherit
+
+  # Every green build on main becomes the rolling `ios-latest` release (Pageturner.ipa and an AltStore / SideStore
+  # source whose links never change), so a source added once to SideStore offers each build as an update.
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    concurrency:
+      group: ios-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10   # a few commit subjects for the source's "what's new"
+
+      - name: Fetch the IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: Pageturner-ipa
+          path: out
+
+      - name: Publish build and update rolling links
+        run: bash Tools/publish-release.sh out "$GITHUB_SHA" "$GITHUB_RUN_ID"
+
+      # Every app, one source: this build's Pageturner first, then each app's own feed (Tools/apps.json).
+      # Its own step, after the app's feed is published, so a failure here never costs the build its feed.
+      - name: Publish the one source that lists every app
+        run: bash Tools/publish-apps-source.sh out out/altstore.json
