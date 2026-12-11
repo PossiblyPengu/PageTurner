@@ -1,0 +1,15 @@
+{
+  "name": "Pengu Apps",
+  "identifier": "io.github.possiblypengu.apps",
+  "subtitle": "Pageturner, Manitee and the rest",
+  "description": "Every app of mine. Add it once, and each one updates from its own releases.",
+  "iconURL": "https://raw.githubusercontent.com/PossiblyPengu/PageTurner/main/Pageturner/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "tintColor": "A0532A",
+  "website": "https://pageturner.pages.dev/about.html",
+  "sourceURL": "https://pageturner.pages.dev/apps.json",
+  "feeds": [
+    "https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/altstore.json",
+    "https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/altstore.json",
+    "https://raw.githubusercontent.com/PossiblyPengu/Manitee/main/source.json"
+  ]
+}

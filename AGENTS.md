@@ -5,7 +5,7 @@ Pageturner is an iPhone app. Read this file first, then the reference for the tr
 | Tree | What it is |
 |---|---|
 | `Pageturner/`, `Pageturner.xcodeproj/`, `project.yml`, `Resources/` | **Pageturner**, the native SwiftUI reader and audiobook player, built on Readium 3.11.0 and linked to BookMaster. This is where features go — the Xcode project is at the top of the repository. |
-| `Checks/`, `Tools/`, `screens-baseline/` | Its logic checks (run on Linux), its build and screenshot scripts, and the pinned screenshots. |
+| `Checks/`, `Tools/`, `screens-baseline/` | Its logic checks (run on Linux), its build, screenshot and source scripts (`publish-apps-source.sh` writes `apps.json`, the one AltStore source that lists every app, out of `Tools/apps.json`), and the pinned screenshots. |
 | `docs/` | What the Cloudflare Pages site serves besides the functions: the install page (`about.html`, also at `/`), the privacy policy, the stable `/altstore*.json` and IPA redirects that installed AltStore sources point at, and a `sw.js` that only retires the old web app. **There is no web app.** The PWA that lived here was removed (the last commit with it is `f251bbf`); do not rebuild it. |
 | `functions/` + `wrangler.toml` | Cloudflare Pages Functions: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story` (the server fallback for “The Story So Far” / “Who’s This?”). Both are needed by the app. |
 

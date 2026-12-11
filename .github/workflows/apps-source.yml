@@ -1,0 +1,44 @@
+# Every app, one source: apps.json, written out of each app's own feed (Tools/apps.json lists them) and
+# published as the rolling `apps-latest` release. A source added once in AltStore or SideStore then lists
+# every app, Pageturner among them, and offers each one's newest build.
+#
+# The iOS build publishes it too (Tools/publish-release.sh, with the build it just made listed first); this
+# workflow is what keeps the other apps current, since their builds happen on their own repositories. It
+# shares the release's concurrency group, so two runs never write the file at the same moment.
+name: Every app, one source
+
+on:
+  # other apps publish on their own repositories: a look every few hours is what brings their builds in
+  schedule:
+    - cron: "23 */6 * * *"
+  # an app added to the list, or the way it is written, refreshes the source at once
+  push:
+    branches:
+      - main
+    paths:
+      - "Tools/apps.json"
+      - "Tools/make-apps-source.py"
+      - "Tools/publish-apps-source.sh"
+      - ".github/workflows/apps-source.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      # a token that can read an app's private feed, when one is added to the list
+      SOURCES_TOKEN: ${{ secrets.SOURCES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the combined source and publish it
+        run: bash Tools/publish-apps-source.sh out

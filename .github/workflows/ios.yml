@@ -59,3 +59,8 @@ jobs:
 
       - name: Publish build and update rolling links
         run: bash Tools/publish-release.sh out "$GITHUB_SHA" "$GITHUB_RUN_ID"
+
+      # Every app, one source: this build's Pageturner first, then each app's own feed (Tools/apps.json).
+      # Its own step, after the app's feed is published, so a failure here never costs the build its feed.
+      - name: Publish the one source that lists every app
+        run: bash Tools/publish-apps-source.sh out out/altstore.json

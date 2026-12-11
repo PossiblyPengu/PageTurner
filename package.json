@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "apps:source": "python3 Tools/make-apps-source.py Tools/apps.json out/apps.json",
     "verify": "npm run lint && npm run version:check && npm test",
     "test": "vitest run",
     "test:watch": "vitest",
