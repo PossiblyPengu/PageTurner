@@ -30,7 +30,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		0A0000000000000000000011 /* Exceptions for "PageTurnerNext" folder in "PageTurnerNext" target */ = {
+		0A0000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -43,7 +43,7 @@
 		0A0000000000000000000005 /* PageTurnerNext */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				0A0000000000000000000011 /* Exceptions for "PageTurnerNext" folder in "PageTurnerNext" target */,
+				0A0000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
 			);
 			path = PageTurnerNext;
 			sourceTree = "<group>";
@@ -125,6 +125,11 @@
 			);
 			name = PageTurnerNext;
 			packageProductDependencies = (
+				2E3FB5AD7DE8DEB62143474A /* ReadiumShared */,
+				C3D4A100000000000000B1E1 /* ReadiumStreamer */,
+				C3D4A200000000000000B2E2 /* ReadiumNavigator */,
+				044D2F4A50788F55CC1114E0 /* ReadiumZIPFoundation */,
+				1DA20C7B70441C04B01F8309 /* sherpa-onnx */,
 			);
 			productName = PageTurnerNext;
 			productReference = 0A0000000000000000000003 /* PageTurnerNext.app */;
@@ -208,6 +213,11 @@
 			);
 			mainGroup = 0A0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				58659C7DA691F7C19864DE72 /* XCRemoteSwiftPackageReference "swift-toolkit" */,
+				7F312B6A237311B48F27D3CC /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+				D62DFC078698B7E20BFB8C60 /* XCRemoteSwiftPackageReference "sherpa-onnx" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0A0000000000000000000004 /* Products */;
 			projectDirPath = "";
@@ -422,7 +432,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.organizationName.PageTurnerNext;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.possiblypengu.pageturner;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -455,7 +465,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.organizationName.PageTurnerNext;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.possiblypengu.pageturner;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -577,6 +587,61 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		58659C7DA691F7C19864DE72 /* XCRemoteSwiftPackageReference "swift-toolkit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/swift-toolkit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 3.11.0;
+			};
+		};
+		7F312B6A237311B48F27D3CC /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/ZIPFoundation.git";
+			requirement = {
+				kind = exactVersion;
+				version = 3.0.1;
+			};
+		};
+		D62DFC078698B7E20BFB8C60 /* XCRemoteSwiftPackageReference "sherpa-onnx" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/k2-fsa/sherpa-onnx";
+			requirement = {
+				kind = exactVersion;
+				version = 1.13.8;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		044D2F4A50788F55CC1114E0 /* ReadiumZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7F312B6A237311B48F27D3CC /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ReadiumZIPFoundation;
+		};
+		1DA20C7B70441C04B01F8309 /* sherpa-onnx */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D62DFC078698B7E20BFB8C60 /* XCRemoteSwiftPackageReference "sherpa-onnx" */;
+			productName = "sherpa-onnx";
+		};
+		2E3FB5AD7DE8DEB62143474A /* ReadiumShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 58659C7DA691F7C19864DE72 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumShared;
+		};
+		C3D4A100000000000000B1E1 /* ReadiumStreamer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 58659C7DA691F7C19864DE72 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumStreamer;
+		};
+		C3D4A200000000000000B2E2 /* ReadiumNavigator */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 58659C7DA691F7C19864DE72 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumNavigator;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 0A0000000000000000000001 /* Project object */;
 }

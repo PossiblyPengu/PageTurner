@@ -1,0 +1,563 @@
+import SwiftUI
+
+/// A book's cover — the real art when there is some, otherwise a designed
+/// jacket in a colour chosen from the title so the shelf isn't a wall of one
+/// gradient — bound as a book (`ptBound`: nearly square corners, the spine and
+/// hinge, the page block past the fore-edge), as BookMaster draws its covers.
+/// Small badges mark audiobooks and how far you are. The one big cover on a
+/// screen is `BookSolidView`, the same book standing turned in the light.
+struct BookCoverView: View {
+    let book: Book
+    let cover: UIImage?
+    var showsBadges = true
+    /// nil outside select mode; true/false draws the tick.
+    var selected: Bool?
+    /// The book's file has gone from the device.
+    var missing = false
+    /// A book from Google Drive that has not come down (or is on its way): nil for any other.
+    var cloud: DriveDownloads.Badge?
+    /// A PDF that has a text version.
+    var hasTextVersion = false
+
+    var body: some View {
+        // The 2:3 box is a clear base and the art an overlay on it: an overlay never changes its
+        // base's size, so a PDF's or a comic's cover (not exactly 2:3) is cropped to the cell instead
+        // of making the cell wider than its neighbours.
+        Color.clear
+            .aspectRatio(2 / 3, contentMode: .fit)
+            .overlay {
+                if let cover {
+                    Image(uiImage: cover).resizable().scaledToFill()
+                } else {
+                    jacket
+                }
+            }
+            // a book, not a picture: its corners, spine and hinge, and its pages past the fore-edge — the boards' edges
+            // in the jacket's cloth, or the dark default under art
+            .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth)
+            .overlay(alignment: .bottom) {
+                if showsBadges { badges }
+            }
+            // a cover is artwork with a fixed shape: its lettering and badges don't grow with the text size
+            .dynamicTypeSize(...DynamicTypeSize.large)
+            .overlay(alignment: .topTrailing) {
+                if let selected {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(selected ? Color.ptAccent : Color.white)
+                        // ticked, the circle fills with a bounce
+                        .ptSymbolSwap(on: selected)
+                        .ptSymbolBounce(on: selected)
+                        .background(Circle().fill(Color.black.opacity(selected ? 0 : 0.25)))
+                        .padding(6)
+                }
+            }
+            // sitting on the shelf: a tight shadow where it touches and a soft one under it
+            .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
+            .shadow(color: .black.opacity(0.16), radius: 9, y: 6)
+            .accessibilityHidden(true)
+    }
+
+    /// A cloth-bound jacket for a book with no art — `JacketView`.
+    private var jacket: some View { JacketView(title: book.title, author: book.author) }
+
+    private var badges: some View {
+        HStack(alignment: .bottom) {
+            if let cloud {
+                CloudBadge(badge: cloud)
+            }
+            if missing {
+                // a file removed to free the space is not a fault: a quiet mark, not the warning
+                Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(book.fileRemoved ? Color.secondary : Color.orange)
+                    .padding(6)
+                    .ptGlass(in: Circle())
+                    .accessibilityLabel(book.fileRemoved ? "File removed" : "File missing")
+            }
+            if hasTextVersion {
+                Image(systemName: "doc.plaintext")
+                    .font(.caption2.weight(.bold))
+                    .padding(6)
+                    .ptGlass(in: Circle())
+                    .accessibilityLabel("Has a text version")
+            }
+            if book.isAudio {
+                Image(systemName: "headphones")
+                    .font(.caption2.weight(.bold))
+                    .padding(6)
+                    .ptGlass(in: Circle())
+            }
+            Spacer(minLength: 0)
+            if let p = book.progression, p > 0 {
+                Text("\(Int((p * 100).rounded()))%")
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .ptGlassCapsule()
+            }
+        }
+        .padding(6)
+    }
+
+    /// Book cloth: oxblood, forest, navy, ochre… chosen from the book's title and author, so the same
+    /// book always gets the same one and a shelf of plain jackets is a shelf of bound books, not a wall
+    /// of one hue. The colours and the hash are `BookJacket`'s, the same as BookMaster's
+    /// (`src/lib/cloth.ts`), so a book that has no art is one colour here and on BookMaster's pages.
+    static func colour(for title: String, author: String) -> Color {
+        Color(rgb: BookJacket.colour(title: title, author: author))
+    }
+
+    /// The colour a book's pages take on — its cover's, or its jacket's when it has no art.
+    static func tint(for book: Book, cover: UIImage?) -> Color {
+        if let average = cover?.averageColor { return Color(average) }
+        return colour(for: book.title, author: book.author)
+    }
+}
+
+/// The cloth a book with no art is bound in: its colour from title and author, a ruled frame, the title in serif and the author
+/// in small capitals. Lettering is sized to what it is given, so a thumbnail is as tidy as a big one — and a search result, a
+/// catalogue entry or a finished book without art looks as bound as one on the shelf.
+struct JacketView: View {
+    let title: String
+    let author: String
+
+    var body: some View {
+        let base = BookCoverView.colour(for: title, author: author)
+        return GeometryReader { proxy in
+            let w = proxy.size.width
+            ZStack {
+                base
+                LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.24)], startPoint: .top, endPoint: .bottom)
+                RoundedRectangle(cornerRadius: max(1, w * 0.02), style: .continuous)
+                    .strokeBorder(.white.opacity(0.24), lineWidth: max(0.5, w * 0.007))
+                    .padding(w * 0.07)
+                VStack(spacing: w * 0.06) {
+                    Text(title)
+                        .font(.system(size: max(7, w * 0.125), weight: .semibold, design: .serif))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(5)
+                        .minimumScaleFactor(0.7)
+                    if !author.isEmpty, w >= 60 {
+                        Capsule().fill(.white.opacity(0.5)).frame(width: w * 0.2, height: max(0.5, w * 0.008))
+                        Text(author.uppercased())
+                            .font(.system(size: max(5.5, w * 0.066), weight: .medium, design: .serif))
+                            .tracking(w * 0.008)
+                            .opacity(0.88)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, w * 0.15)
+                .padding(.vertical, w * 0.16)
+            }
+        }
+    }
+}
+
+/// What a cover says about a Drive book that is not on the phone: waiting to be downloaded, coming down, or stuck.
+struct CloudBadge: View {
+    let badge: DriveDownloads.Badge
+
+    var body: some View {
+        content
+            .font(.caption2.weight(.bold))
+            .frame(width: 14, height: 14)
+            .padding(6)
+            .ptGlass(in: Circle())
+            .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch badge {
+        case .available:
+            Image(systemName: "icloud.and.arrow.down")
+        case .waiting:
+            Image(systemName: "hourglass").foregroundStyle(.secondary)
+        case let .downloading(fraction):
+            ZStack {
+                if let fraction {
+                    Circle().stroke(Color.primary.opacity(0.18), lineWidth: 2.5)
+                    Circle()
+                        .trim(from: 0, to: max(0.04, fraction))
+                        .stroke(Color.ptAccent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                } else {
+                    ProgressView().controlSize(.mini)
+                }
+                Image(systemName: "arrow.down").font(.system(size: 7, weight: .heavy))
+            }
+        case .failed:
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+    }
+
+    private var label: String {
+        switch badge {
+        case .available: return "In Google Drive, not downloaded"
+        case .waiting: return "Waiting to download"
+        case let .downloading(fraction): return fraction.map { "Downloading, \(Int(($0 * 100).rounded())) percent" } ?? "Downloading"
+        case .failed: return "Download failed"
+        }
+    }
+}
+
+/// The cover grid shared by the library and search — or, with `listStyle`, the
+/// same books one per line. The tap, the menu and the confirms are the same
+/// either way; only the cell changes shape.
+struct BookGrid: View {
+    let books: [Book]
+    /// Set in select mode: taps tick books instead of opening them.
+    var selection: Binding<Set<UUID>>?
+    /// True for one book per row instead of a wall of covers.
+    var listStyle = false
+    /// True on the library's wall, where a cover can be lifted off and dropped on a shelf chip to file it.
+    var dragsToShelves = false
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(AppRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private let downloads = DriveDownloads.shared
+    /// Starting over throws the place away, so it asks first.
+    @State private var restarting: Book?
+    /// Back to "want to read" forgets the place too, so it asks first.
+    @State private var wantToRead: Book?
+    /// The book whose removal is being asked about — over its own cover (`BookCellDialogs`).
+    @State private var removing: Book?
+    /// Where each cover on screen sits, so a book opens from its own cover (`AppRouter.open(_:library:cover:)`).
+    @State private var covers = CoverFrames()
+
+    /// Wider cells at accessibility sizes, so titles under the covers have room. Every cell is aligned to the top of
+    /// its row: the covers on a row sit on one line, however long each book's name is — centred, a one-line title
+    /// lifted its whole cell and the shelf came out ragged.
+    private var columns: [GridItem] {
+        typeSize.isAccessibilitySize
+            ? [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14, alignment: .top)]
+            : [GridItem(.adaptive(minimum: 108, maximum: 168), spacing: 14, alignment: .top)]
+    }
+
+    var body: some View {
+        let textVersions = library.pdfsWithTextVersions
+        return Group {
+            if listStyle {
+                LazyVStack(spacing: 0) {
+                    ForEach(books) { bookCell($0, hasTextVersion: textVersions.contains($0.id)) }
+                }
+            } else {
+                LazyVGrid(columns: columns, spacing: 18) {
+                    ForEach(books) { bookCell($0, hasTextVersion: textVersions.contains($0.id)) }
+                }
+            }
+        }
+        // filtering, sorting, adding and removing glide; ticking a book in select mode eases
+        .ptAnimation(.smooth(duration: 0.35), value: books.map(\.id))
+        .ptAnimation(.snappy(duration: 0.2), value: selection?.wrappedValue)
+        .sensoryFeedback(.selection, trigger: selection?.wrappedValue)
+    }
+
+    /// One book, whichever shape the list takes — the tap, the menu and what it
+    /// says to VoiceOver are the same either way.
+    private func bookCell(_ book: Book, hasTextVersion: Bool) -> some View {
+        let cloud = downloads.badge(for: book.id, inCloud: library.inCloud.contains(book.id))
+        return Button {
+            if let selection {
+                if selection.wrappedValue.contains(book.id) { selection.wrappedValue.remove(book.id) }
+                else { selection.wrappedValue.insert(book.id) }
+            } else {
+                router.open(book, library: library, cover: covers[book.id])
+            }
+        } label: {
+            if listStyle {
+                listRow(book, cloud: cloud, hasTextVersion: hasTextVersion)
+            } else {
+                gridCell(book, cloud: cloud, hasTextVersion: hasTextVersion)
+            }
+        }
+        .buttonStyle(CoverPressStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabel(for: book))
+        .accessibilityAddTraits(selection?.wrappedValue.contains(book.id) == true ? .isSelected : [])
+        .accessibilityHint(selection == nil ? (library.inCloud.contains(book.id) ? "Opens the book’s page, where it can be downloaded" : "Opens the book")
+            : (selection?.wrappedValue.contains(book.id) == true ? "Double tap to deselect" : "Double tap to select"))
+        .contextMenu { bookMenu(book) }
+        // lifted off the wall and dropped on a shelf chip: the book's id is what travels (LibraryView files it)
+        .modifier(BookDrag(book: book, enabled: dragsToShelves && selection == nil))
+        // its dialogs over this cover, not the middle of the screen
+        .modifier(BookCellDialogs(book: book, restarting: $restarting, wantToRead: $wantToRead, removing: $removing))
+    }
+
+    private var ticked: Bool { selection != nil }
+
+    private func gridCell(_ book: Book, cloud: DriveDownloads.Badge?, hasTextVersion: Bool) -> some View {
+        // the art on disk, if this book has any: a generated jacket is not art
+        let cover = library.coverThumbnail(for: book, maxPixels: 640)
+        return VStack(alignment: .leading, spacing: 6) {
+            BookCoverView(
+                book: book, cover: cover,
+                selected: selection.map { $0.wrappedValue.contains(book.id) },
+                missing: library.hasNoFile(book),
+                cloud: cloud,
+                hasTextVersion: hasTextVersion)
+                // the book's page grows out of this cover, and goes back into it (iOS 18)
+                .ptZoomSource(book.id)
+                // and the book itself opens from it — off the shelf while it does (`BookOpeningLayer` draws it)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { covers[book.id] = $0 }
+                .opacity(router.opening?.book.id == book.id ? 0 : 1)
+            // a real jacket has no name printed on it, so the name goes under the cover where it always reads; a
+            // generated jacket already names its book, and is not made to say it twice
+            if cover != nil { coverName(book) }
+            // the ring on the cover says it is coming; this says how far
+            switch cloud {
+            case let .downloading(fraction)?:
+                Text(fraction.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading…")
+                    .font(.ptFolio(.caption2))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            case .failed?:
+                Text("Download failed")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+            case .waiting?:
+                Text("Waiting…")
+                    .font(.ptFolio(.caption2))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            default:
+                EmptyView()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // the shelf comes up to meet the reader as it scrolls into view
+        .ptScrollReveal()
+    }
+
+    /// The book's name under its own art, in quiet type — where it always reads, on light jackets and dark alike.
+    /// (Over the picture it was unreadable: white type on a pale jacket is no title at all.)
+    private func coverName(_ book: Book) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(book.title)
+                .font(.ptSerif(.footnote))
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(.primary)
+            Text(book.author.isEmpty ? (book.series ?? "") : book.author)
+                .font(.caption2)
+                .lineLimit(1, reservesSpace: true)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The row for list style: a small cover, the title, and the facts the grid
+    /// keeps in badges — progress, audio, cloud — as marks beside it.
+    private func listRow(_ book: Book, cloud: DriveDownloads.Badge?, hasTextVersion: Bool) -> some View {
+        HStack(spacing: 12) {
+            ZStack(alignment: .topTrailing) {
+                BookCoverView(
+                    book: book, cover: library.coverThumbnail(for: book, maxPixels: 128),
+                    showsBadges: false)
+                    .ptZoomSource(book.id)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { covers[book.id] = $0 }
+                    .opacity(router.opening?.book.id == book.id ? 0 : 1)
+                if let selection {
+                    Image(systemName: selection.wrappedValue.contains(book.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(selection.wrappedValue.contains(book.id) ? Color.ptAccent : Color.white)
+                        .background(Circle().fill(Color.black.opacity(selection.wrappedValue.contains(book.id) ? 0 : 0.3)))
+                        .padding(3)
+                }
+            }
+            .frame(width: 40, height: 60)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(book.title)
+                    .font(.ptSerif(.subheadline))
+                    .lineLimit(2)
+                    .foregroundStyle(.primary)
+                Text(book.author.isEmpty ? (book.series ?? "") : book.author)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    if book.isAudio {
+                        Image(systemName: "headphones").foregroundStyle(.secondary)
+                    }
+                    if library.hasNoFile(book) {
+                        Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(book.fileRemoved ? Color.secondary : Color.orange)
+                    }
+                    switch cloud {
+                    case let .downloading(fraction)?:
+                        Text(fraction.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading…")
+                            .monospacedDigit()
+                    case .failed?:
+                        Text("Download failed").foregroundStyle(.orange)
+                    case .waiting?:
+                        Text("Waiting…").foregroundStyle(.secondary)
+                    case .available?:
+                        Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary)
+                    default:
+                        EmptyView()
+                    }
+                    if hasTextVersion {
+                        Image(systemName: "doc.plaintext").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption2)
+            }
+            Spacer(minLength: 4)
+            if let p = book.progression, p > 0 {
+                Text("\(Int((p * 100).rounded()))%")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Divider().padding(.leading, 52)
+        }
+    }
+
+    /// The hold-menu on a book — shelved while ticking. Five things: open it, where it stands, its shelves, its
+    /// page, and removing it (one item: the root's dialog offers what removing can mean for this book).
+    @ViewBuilder
+    private func bookMenu(_ book: Book) -> some View {
+        if !ticked {
+            if library.inCloud.contains(book.id) {
+                // on its way or waiting its turn: called off from here
+                if downloads.isRunning(book.id) || downloads.isWaiting(book.id) {
+                    Button { downloads.cancel(book.id) } label: {
+                        Label("Cancel Download", systemImage: "xmark.circle")
+                    }
+                } else {
+                    Button { downloads.start(book, library: library) } label: {
+                        Label("Download", systemImage: "icloud.and.arrow.down")
+                    }
+                }
+            } else {
+                Button { router.open(book, library: library) } label: {
+                    Label(book.isAudio ? "Play" : "Read", systemImage: book.isAudio ? "play.fill" : "book.fill")
+                }
+            }
+            Menu {
+                statusChoices(book)
+            } label: {
+                Label("Status", systemImage: "checkmark.circle")
+            }
+            Button { router.openShelves([book.id]) } label: {
+                Label("Shelves…", systemImage: "books.vertical")
+            }
+            Button { router.detail = book } label: {
+                Label("Book Info", systemImage: "info.circle")
+            }
+            // the title, author, cover, series… — straight from the shelf, not only from Book Info
+            Button { router.editing = book } label: {
+                Label("Edit Details", systemImage: "pencil")
+            }
+            Divider()
+            Button(role: .destructive) { removing = book } label: {
+                Label("Remove…", systemImage: "trash")
+            }
+        }
+    }
+
+    /// Where the book stands: finished, back to the start, and — with BookMaster — want to read or abandoned.
+    @ViewBuilder
+    private func statusChoices(_ book: Book) -> some View {
+        if (book.progression ?? 0) < 0.995 {
+            Button { router.markFinished(book, library: library) } label: {
+                Label(book.isAudio ? "Mark as Listened" : "Mark as Finished", systemImage: "checkmark.circle")
+            }
+        }
+        if (book.progression ?? 0) > 0 {
+            Button { restarting = book } label: {
+                Label(book.isAudio ? "Listen from the Beginning" : "Start from the Beginning", systemImage: "arrow.counterclockwise")
+            }
+        }
+        if BookMaster.shared.isLinked {
+            if book.bmStatus != BMShelfStatus.wantToRead.rawValue {
+                Button {
+                    if (book.progression ?? 0) > 0.001 { wantToRead = book }
+                    else { BookMaster.shared.moveToShelf(.wantToRead, bookID: book.id, library: library) }
+                } label: {
+                    Label("Want to Read", systemImage: "bookmark")
+                }
+            }
+            if book.bmStatus != BMShelfStatus.abandoned.rawValue {
+                Button { BookMaster.shared.moveToShelf(.abandoned, bookID: book.id, library: library) } label: {
+                    Label("Abandoned", systemImage: "pause.circle")
+                }
+            }
+        }
+    }
+
+    private func accessibilityLabel(for book: Book) -> String {
+        var parts = [book.title]
+        if !book.author.isEmpty { parts.append("by \(book.author)") }
+        if book.isAudio { parts.append("audiobook") }
+        if let p = book.progression, p > 0 { parts.append("\(Int((p * 100).rounded())) percent") }
+        if library.hasNoFile(book) { parts.append(book.fileRemoved ? "file removed" : "file missing") }
+        if library.inCloud.contains(book.id) { parts.append("in Google Drive, not downloaded") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+
+/// A cover under a finger: it gives a little, lifts off the shelf and throws a deeper shadow, and settles back on
+/// release. `configuration.isPressed` is the exact touch state — true while held, false on lift — so a drag that
+/// starts a shelf drop ends it too, which a long-press gesture cannot say.
+struct CoverPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && !reduceMotion
+        return configuration.label
+            .scaleEffect(pressed ? 0.94 : 1)
+            .offset(y: pressed ? -8 : 0)
+            .shadow(color: .black.opacity(pressed ? 0.25 : 0.14), radius: pressed ? 12 : 2, y: pressed ? 8 : 2)
+            .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.3), value: pressed)
+    }
+}
+
+/// Where each cover on screen sits, in screen points, kept as the shelf scrolls. A plain class held in `@State`: it is
+/// written as covers move and read only when one is tapped, so nothing is drawn again for it.
+final class CoverFrames {
+    private var frames: [UUID: CGRect] = [:]
+
+    subscript(id: UUID) -> CGRect? {
+        get { frames[id] }
+        set { frames[id] = newValue }
+    }
+}
+
+/// A cover lifted off the wall: the book's id travels, and its jacket comes up under the finger rather than a blank card
+/// with a number on it. Only the library's wall offers it (`BookGrid.dragsToShelves`); a book ticked in select mode or a
+/// list of search results is not something to pick up.
+private struct BookDrag: ViewModifier {
+    let book: Book
+    let enabled: Bool
+    @EnvironmentObject private var library: LibraryStore
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.draggable(book.id.uuidString) {
+                Group {
+                    if let cover = library.coverThumbnail(for: book, maxPixels: 480) {
+                        Image(uiImage: cover).resizable().scaledToFill()
+                    } else {
+                        JacketView(title: book.title, author: book.author)
+                    }
+                }
+                .frame(width: 132, height: 198)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: .black.opacity(0.22), radius: 12, y: 8)
+            }
+        } else {
+            content
+        }
+    }
+}
