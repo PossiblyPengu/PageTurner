@@ -160,6 +160,9 @@ struct Book: Identifiable, Codable, Hashable {
     var coverSource: String?
     var coverAt: Double?
     var coverSquare: Bool?
+    /// The covers this book wore before its current one, newest first (`CoverHistory`). Kept on this phone only, so a
+    /// pick can be undone; never sent to BookMaster.
+    var coverHistory: [CoverHistory.Entry] = []
 
     var ext: String { fileName.split(separator: ".").last.map(String.init)?.lowercased() ?? "" }
     /// The local name keeps the file's extension, except Drive parts whose Drive name
@@ -343,6 +346,7 @@ extension Book {
             .flatMap { CoverSource(rawValue: $0)?.rawValue }
         coverAt = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .coverAt), in: 0 ... 1e15)
         coverSquare = (try? c.decodeIfPresent(Bool.self, forKey: .coverSquare)).flatMap { $0 }
+        coverHistory = (try? c.decodeIfPresent([CoverHistory.Entry].self, forKey: .coverHistory)) ?? []
     }
 
     /// The cover this book wears, as `CoverRule` weighs it — `hasCover` being whether its cover file is there. A
@@ -638,6 +642,7 @@ final class LibraryStore: ObservableObject {
                   ifStill expected: CoverState? = nil) -> Bool {
         guard let book = books.first(where: { $0.id == id }) else { return false }
         if let expected, coverState(for: book) != expected { return false }
+        keepCoverInHistory(book)
         do {
             try jpeg.write(to: coverURL(for: book), options: .atomic)
         } catch {
@@ -649,6 +654,41 @@ final class LibraryStore: ObservableObject {
         coverChanged()
         return true
     }
+
+    /// Keep the cover a book is about to lose, so the reader can undo the change (`CoverHistory`). The file is copied
+    /// into the covers folder under its own name; the oldest kept covers beyond the limit are removed.
+    private func keepCoverInHistory(_ book: Book) {
+        let current = coverState(for: book)
+        guard let source = current.source else { return }
+        let key = CoverHistory.newKey(for: book.id)
+        let kept = CoverHistory.Entry(key: key, source: source, at: current.at ?? 0, square: current.square)
+        do {
+            try fm.copyItem(at: coverURL(for: book), to: keptCoverURL(key))
+        } catch {
+            Log.error("library", "cover not kept for undo: \(error.localizedDescription)")
+            return
+        }
+        let (entries, dropped) = CoverHistory.pushing(kept, onto: book.coverHistory)
+        for entry in dropped { try? fm.removeItem(at: keptCoverURL(entry.key)) }
+        mutate(book.id) { $0.coverHistory = entries }
+    }
+
+    /// Where a cover kept for undo lives: beside the covers, under the key `CoverHistory` made for it.
+    func keptCoverURL(_ key: String) -> URL { coversDir.appendingPathComponent(key + ".jpg") }
+
+    /// A small thumbnail of a cover kept for undo — read from the file, never decoded whole (the earlier covers are
+    /// shown in a strip of thumbnails, three at most).
+    func keptCoverThumbnail(_ key: String, maxPixels: Int = 200) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(keptCoverURL(key) as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+              ] as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
 
     /// Offer a book a cover of some kind: it lands only where it beats the one there (`CoverRule.beats`) — the art
     /// of a file that finished downloading does not replace a jacket the reader picked meanwhile.
@@ -671,9 +711,34 @@ final class LibraryStore: ObservableObject {
     /// The book's cover taken off.
     func removeCover(_ id: UUID) {
         guard let book = books.first(where: { $0.id == id }) else { return }
+        keepCoverInHistory(book)
         try? fm.removeItem(at: coverURL(for: book))
         mutate(id) { $0.noteCover(nil, square: nil) }
         coverChanged()
+    }
+
+    /// Put back the cover this book wore before its current one. The current cover is kept in turn, so the undo can be
+    /// undone. False when there is nothing kept to go back to, or the kept file has gone.
+    @discardableResult
+    func undoCoverChange(_ id: UUID) -> Bool {
+        guard let book = books.first(where: { $0.id == id }), let previous = book.coverHistory.first,
+              fm.fileExists(atPath: keptCoverURL(previous.key).path) else { return false }
+        keepCoverInHistory(book)
+        do {
+            try? fm.removeItem(at: coverURL(for: book))
+            try fm.copyItem(at: keptCoverURL(previous.key), to: coverURL(for: book))
+        } catch {
+            Log.error("library", "cover undo failed: \(error.localizedDescription)")
+            return false
+        }
+        // the restored cover leaves the history: it is the current one now
+        try? fm.removeItem(at: keptCoverURL(previous.key))
+        mutate(id) { current in
+            current.coverHistory.removeAll { $0.key == previous.key }
+            current.noteCover(previous.source, at: previous.at, square: previous.square)
+        }
+        coverChanged()
+        return true
     }
 
     /// The cover as it goes up to BookMaster: at most `CoverRule.uploadPixels` on its long side, as JPEG — a
@@ -1963,7 +2028,7 @@ final class LibraryStore: ObservableObject {
         missing.remove(book.id)
         for url in fileURLs(for: book) { try? fm.removeItem(at: url) }
         try? fm.removeItem(at: coverURL(for: book))
-        // a restored backup can resurrect the id with different art
+        for entry in book.coverHistory { try? fm.removeItem(at: keptCoverURL(entry.key)) }
         coverThumbs.removeAllObjects()
         books.removeAll { $0.id == book.id }
         save()

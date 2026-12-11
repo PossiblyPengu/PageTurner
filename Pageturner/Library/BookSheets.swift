@@ -330,6 +330,44 @@ struct BookDetailSheet: View {
                 .ptButtonStyle(prominent: false)
                 .controlSize(.small)
             }
+            if !keptCovers.isEmpty {
+                earlierCovers
+            }
+        }
+    }
+
+    /// The jackets the book wore before this one, newest first — tap one to put it back. This device's own history
+    /// (`CoverHistory`), so a pick made by mistake is never lost.
+    private var keptCovers: [CoverHistory.Entry] {
+        library.books.first { $0.id == book.id }?.coverHistory ?? []
+    }
+
+    private var earlierCovers: some View {
+        VStack(spacing: 4) {
+            Text("Earlier Covers")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(keptCovers, id: \.key) { entry in
+                        Button {
+                            // putting one back is a pick too: it goes up to BookMaster
+                            if library.undoCoverChange(book.id) {
+                                BookMaster.shared.coverChosen(book.id, library: library)
+                            }
+                        } label: {
+                            KeptCover(key: entry.key)
+                                .frame(width: 40, height: 60)
+                                .ptBound(pages: false)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityLabel("Put this cover back")
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+            .frame(height: 62)
         }
     }
 
@@ -558,6 +596,29 @@ struct BookDetailSheet: View {
                 else { coverFailed = true; return }
                 BookMaster.shared.coverChosen(book.id, library: library)
             }))
+    }
+}
+
+/// A jacket the book wore before, from its kept file — read small, once, as the strip appears.
+private struct KeptCover: View {
+    let key: String
+    @EnvironmentObject private var library: LibraryStore
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.secondary.opacity(image == nil ? 0.15 : 0)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                }
+            }
+            .clipped()
+            .task(id: key) {
+                image = library.keptCoverThumbnail(key)
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -948,34 +1009,22 @@ struct BookLookupSheet: View {
 
     var body: some View {
         NavigationStack {
-            PTList {
-                if modeSwitchable {
-                    Picker("", selection: $coverOnly) {
-                        Text("Details & Cover").tag(false)
-                        Text("Cover Only").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if modeSwitchable { modePicker }
+                    searchBar
+                    refineRow
+                    results
                 }
-                DisclosureGroup("Refine", isExpanded: $refining) {
-                    TextField("Author", text: $author)
-                    TextField("ISBN", text: $isbn)
-                        .keyboardType(.numbersAndPunctuation)
-                        .autocorrectionDisabled()
-                }
-                .submitLabel(.search)
-                .onSubmit { search() }
-                resultsSection
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .padding(.bottom, 30)
             }
-            .ptSoftScrollEdges()
+            .background(PTRoom().ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
+            .ptSoftScrollEdges()
             .navigationTitle(coverOnly ? "Pick a Cover" : "Find Details")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $title,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Title or ISBN")
-            .onSubmit(of: .search) { search() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
@@ -1005,61 +1054,139 @@ struct BookLookupSheet: View {
             }
             .task { if candidates == nil { search() } }
         }
-        // a grid of jackets wants the height: at the medium stop one row shows under the fields
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
-    /// The search state and the matches — one status row, then the grid.
-    @ViewBuilder
-    private var resultsSection: some View {
-        Section {
-            if searching {
-                HStack {
-                    ProgressView()
-                    Text(book.isAudio
-                        ? "Searching Open Library, Apple Books, Google Books and Audible…"
-                        : "Searching Open Library, Apple Books and Google Books…")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+    /// Details or the jacket alone — the sheet's own switch, at its head.
+    private var modePicker: some View {
+        Picker("", selection: $coverOnly) {
+            Text("Details & Cover").tag(false)
+            Text("Cover Only").tag(true)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    /// The one place to type, with the search button beside it. (It was a navigation search field, above
+    /// everything and apart from the grid it searched.)
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.ptMuted)
+                TextField("Title or ISBN", text: $title)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { search() }
+                if !title.isEmpty {
+                    Button { title = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.ptMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear the title")
                 }
-            } else {
-                Button("Search Again") { search() }
             }
-            if let candidates {
-                if candidates.isEmpty {
-                    Text("No matches found — check the title and author, and the connection.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .ptCard(cornerRadius: 16)
+
+            Button { search() } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 48, height: 48)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .ptGlass(in: Circle(), interactive: true)
+            .accessibilityLabel("Search again")
+        }
+    }
+
+    /// The author and ISBN that narrow a search, closed until they are wanted.
+    private var refineRow: some View {
+        DisclosureGroup(isExpanded: $refining) {
+            VStack(spacing: 10) {
+                TextField("Author", text: $author)
+                    .textInputAutocapitalization(.words)
+                Divider().overlay(Color.ptHairline)
+                TextField("ISBN", text: $isbn)
+                    .keyboardType(.numbersAndPunctuation)
+                    .autocorrectionDisabled()
+            }
+            .padding(.top, 10)
+        } label: {
+            Label("Refine", systemImage: "slider.horizontal.3")
+                .font(.subheadline.weight(.medium))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .ptCard(cornerRadius: 18)
+        .submitLabel(.search)
+        .onSubmit { search() }
+    }
+
+    /// The search's state and its matches.
+    @ViewBuilder
+    private var results: some View {
+        if searching {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(book.isAudio
+                    ? "Searching Open Library, Apple Books, Google Books and Audible…"
+                    : "Searching Open Library, Apple Books and Google Books…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let candidates {
+            if candidates.isEmpty {
+                nothing("No matches found", "Check the title and author, and the connection.")
+            } else {
+                // a pick is only a jacket when it brings one
+                let pickable = coverOnly ? candidates.filter { !$0.coverURLs.isEmpty } : candidates
+                let keys = sources(in: pickable)
+                // a chip set on a previous search can name a source this one lacks
+                let active = keys.contains(sourceFilter ?? "") ? sourceFilter : nil
+                if keys.count >= 2 {
+                    sourceChips(keys, active: active)
+                }
+                if pickable.isEmpty {
+                    nothing("No jackets turned up", "The matches have no cover art.")
                 } else {
-                    // a pick is only a jacket when it brings one
-                    let pickable = coverOnly ? candidates.filter { !$0.coverURLs.isEmpty } : candidates
-                    let keys = sources(in: pickable)
-                    // a chip set on a previous search can name a source this one lacks
-                    let active = keys.contains(sourceFilter ?? "") ? sourceFilter : nil
-                    if keys.count >= 2 {
-                        sourceChips(keys, active: active)
-                    }
-                    if pickable.isEmpty {
-                        Text("No jackets turned up for that — the matches have no cover art.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
                     let shown = pickable.filter { active == nil || sourceKeys($0).contains(active!) }
-                    let groups = editionGroups(of: shown)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 126), spacing: 14)], spacing: 18) {
-                        ForEach(groups) { set in card(set) }
-                    }
-                    .padding(.vertical, 8)
-                    .ptAnimation(.smooth(duration: 0.35), value: groups.map(\.id))
-                    Text(coverOnly
-                        ? "Tap a jacket to see it full size — the book's words stay as they are."
-                        : "Tap a cover to take its details — the jacket comes with it.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    grid(editionGroups(of: shown))
                 }
             }
         }
+    }
+
+    /// The matches themselves, in a plain grid of their own — never in a `List` row, which takes every
+    /// button inside it for one and runs the last one's action for a tap on the first.
+    private func grid(_ groups: [PreviewSet]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 132), spacing: 14)], spacing: 18) {
+                ForEach(groups) { set in card(set) }
+            }
+            .ptAnimation(.smooth(duration: 0.35), value: groups.map(\.id))
+            Text(coverOnly
+                ? "Tap a jacket to see it full size — the book's words stay as they are."
+                : "Tap a cover to take its details — the jacket comes with it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// A quiet card that says why there is nothing to show.
+    private func nothing(_ title: String, _ detail: String) -> some View {
+        VStack(spacing: 6) {
+            Text(title).font(.headline)
+            Text(detail).font(.footnote).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 26)
+        .ptCard(cornerRadius: 20)
     }
 
     /// One match — or one card for a work's editions: art, title, source — a
@@ -1124,6 +1251,7 @@ struct BookLookupSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .top)
         }
+        .buttonStyle(PressableStyle())
         .foregroundStyle(.primary)
         .accessibilityHint(coverOnly || set.editions.count > 1
             ? "Shows this jacket full size" : "Takes this match's details and jacket")

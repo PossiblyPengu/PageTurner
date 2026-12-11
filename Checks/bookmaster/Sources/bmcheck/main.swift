@@ -168,6 +168,7 @@ func runData() async {
     runBookEndingChecks()
     runCoverWriteChecks()
     runCoverRuleChecks()
+    runCoverHistoryChecks()
     runBookSolidChecks()
     runBookOpeningChecks()
     runBMWebNavChecks()
