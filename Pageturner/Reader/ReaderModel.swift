@@ -188,6 +188,10 @@ final class ReaderModel: ObservableObject {
         self.library = library
         openedUnfinished = (book.progression ?? 0) < 0.995
         endReached = (book.progression ?? 0) >= 0.995
+        #if DEBUG
+        // CI's Open-in run: a second reader made for the book being read aloud is the voice's controls lost
+        NSLog("PTReaderMade %@", book.title)
+        #endif
         // after the change has landed (a sink runs inside the library's own write), and read from the library
         // then — a queued value can be older than a save this reader made meanwhile
         libraryChanges = library.$books

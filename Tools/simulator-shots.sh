@@ -109,6 +109,9 @@ xcrun simctl spawn "$UDID" log show --style compact --last 4m \
   --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTCurlReveal"' > "$OUT/curl-reveal.txt" 2>/dev/null || true
 cat "$OUT/curl-reveal.txt"
 shot 15-reader-autohide 14 -PTDebugScreen reader
+# a cover tapped on the shelf: half way through the book opening from it (held there), and the reader it ends in
+shot 93-book-opening 8 -PTDebugScreen opening -PTDebugOpeningAt 0.45
+shot 94-book-opened 16 -PTDebugScreen opening
 shot 16-reader-jump 18 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet jump
 shot 17-reader-footnote 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet footnote
 shot 18-reader-highlight 14 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet highlight
@@ -247,6 +250,77 @@ else
   fi
   if grep -q "PTSecondVoice" "$OUT/readaloud-return.txt"; then echo "::error::coming back started a second voice"; FAILED=1; fi
 fi
+
+# read aloud in the neural voice, the app sent behind another one and a book file handed to it on the way back, as
+# "Open in Pageturner" from Files does (-PTDebugOpenInOnReturn): the reader in front must still know its voice (its
+# own, and speaking) and the marks must go on. 96 again with the background keep-alive's silent loop playing behind
+# the other app, as on a phone linked to BookMaster.
+openin() {
+  local name=$1; shift
+  shot "$name-before" 30 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
+    -PTDebugHighlights sentence,word -PTDebugOpenInOnReturn 1 "$@"
+  local started; started=$(date +%s)
+  xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
+  sleep 10
+  if [[ -n "${KILL_PAGES:-}" ]]; then
+    # what iOS does to a background app's web pages when another app needs the memory: their processes are ended
+    # (the simulator's are the Mac's own processes). Readium makes the pages again; the voice's marks must follow.
+    local pages; pages=$(pgrep -f 'com.apple.WebKit.WebContent' | wc -l | tr -d ' ')
+    pkill -9 -f 'com.apple.WebKit.WebContent' || true
+    echo "       ended $pages web page processes behind the app"
+    sleep 3
+  fi
+  xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  sleep 22
+  xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
+  xcrun simctl spawn "$UDID" log show --style compact --last "$(( $(date +%s) - started + 5 ))s" \
+    --predicate 'process == "Pageturner" AND (eventMessage CONTAINS "PTOpenIn" OR eventMessage CONTAINS "PTVoiceCheck" OR eventMessage CONTAINS "PTInFront" OR eventMessage CONTAINS "PTReaderMade" OR eventMessage CONTAINS "PTSecondVoice" OR eventMessage CONTAINS "PTReadAloud word" OR eventMessage CONTAINS "PTNarrated" OR eventMessage CONTAINS "PTAppLog")' \
+    > "$OUT/$name.txt" 2>/dev/null || true
+  grep -E "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice" "$OUT/$name.txt" | sed 's/^.*\(PT[A-Za-z]*\)/\1/' || true
+  if ! grep -q "PTOpenIn" "$OUT/$name.txt"; then
+    echo "::warning::$name: the file was never handed in (the app may not have gone behind)"
+    return
+  fi
+  local words; words=$(sed -n '/PTOpenIn/,$p' "$OUT/$name.txt" | grep -c "PTReadAloud word" || true)
+  local first; first=$(grep -o 'PTVoiceCheck.*' "$OUT/$name.txt" | head -1)
+  local last; last=$(grep -o 'PTVoiceCheck.*' "$OUT/$name.txt" | tail -1)
+  # marks sent to the page by the reader in front, at the first check and at the last (ten seconds on)
+  local m1 m2
+  m1=$(sed -n 's/.* marks=\([0-9][0-9]*\).*/\1/p' <<<"$first"); m2=$(sed -n 's/.* marks=\([0-9][0-9]*\).*/\1/p' <<<"$last")
+  if sed -n '/PTOpenIn/,$p' "$OUT/$name.txt" | grep -q "PTReaderMade"; then
+    echo "::error::$name: a second reader was made for the book being read aloud"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && "$last" != *"mine=speaking"* ]]; then
+    echo "::error::$name: after the file came in, the voice went on and the reader didn't know it ($last)"; FAILED=1
+  elif [[ "$words" -eq 0 && "$last" == *"app=speaking"* ]]; then
+    echo "::error::$name: after the file came in, the voice went on and its marks stopped"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && "$last" == *"covered=yes"* ]]; then
+    echo "::error::$name: after the file came in, a photograph of the page was left over it ($last)"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && "$last" == *"onScreen=false"* ]]; then
+    echo "::error::$name: after the file came in, the reader in front was left hidden from its voice ($last)"; FAILED=1
+  elif [[ "$last" == *"app=speaking"* && -n "$m1" && -n "$m2" && "$m2" -le "$m1" ]]; then
+    echo "::error::$name: after the file came in, the page stopped being marked (marks $m1 → $m2: $last)"; FAILED=1
+  else
+    echo "ok     $name the reader knows its voice after the file came in ($last; $words words marked)"
+  fi
+  if grep -q "PTSecondVoice" "$OUT/$name.txt"; then echo "::error::$name: a second voice was started"; FAILED=1; fi
+  # the app's own look ten seconds after coming back (`ReadAloud.checkUpSoon`): anything after a dash is a mismatch it found
+  local checkup; checkup=$(grep -o '10 s back in front.*' "$OUT/$name.txt" | tail -1)
+  if [[ -z "$checkup" ]]; then
+    echo "::warning::$name: the app took no look ten seconds after coming back"
+  elif [[ "$checkup" == *" — "* ]]; then
+    echo "::error::$name: $checkup"; FAILED=1
+  else
+    echo "       $checkup"
+  fi
+}
+openin 95-readaloud-openin
+openin 96-readaloud-openin-keepalive -PTDebugKeepAlive 1
+# as a real "Open in" comes: an EPUB, handed over before the app is active again, with BookMaster linked (its cover
+# look and shelf sync run on the new book); and the book being read handed in again (the "Already in Your Library" alert)
+openin 97-readaloud-openin-epub -PTDebugOpenInKind epub -PTDebugOpenInAt inactive -PTDebugLinked 1
+openin 98-readaloud-openin-same -PTDebugOpenInKind same -PTDebugOpenInAt inactive
+# the book's pages taken back behind the app (as iOS does when the other app needs memory) while it read on
+KILL_PAGES=1 openin 99-readaloud-openin-pages-ended -PTDebugOpenInKind epub -PTDebugOpenInAt inactive
 
 fi
 

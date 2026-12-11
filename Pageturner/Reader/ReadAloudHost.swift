@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Keeps a book being read aloud going after its reader is left.
 ///
@@ -19,6 +20,8 @@ final class ReadAloudHost {
     private(set) var held: ReaderModel?
     /// The reader in front, if any (not retained: its view owns it).
     @ObservationIgnored private weak var shown: ReaderModel?
+    /// The reader in front, for the voice's look after the app comes back (`ReadAloud.checkUpSoon`).
+    var inFront: ReaderModel? { shown }
 
     private init() {}
 
@@ -56,6 +59,19 @@ final class ReadAloudHost {
         held = nil
         model.readerLetGo()
     }
+
+    #if DEBUG
+    /// What the reader in front makes of the app's voice, for the simulator's Open-in run (95, 96): whether it is
+    /// speaking by that reader's own controls, by the voice itself, and whether the two are the same voice.
+    var debugState: String {
+        let mine = shown.map { $0.readAloud.map { $0.isPlaying ? "speaking" : "paused" } ?? "none" } ?? "no-reader"
+        let same = shown?.readAloud != nil && shown?.readAloud === ReadAloud.debugCurrent
+        let covered = (shown?.navigatorController as? ReaderContainerViewController)?.debugCovered == true
+        let page = shown?.readAloud?.debugMarks ?? "marks=none"
+        return "mine=\(mine) app=\(ReadAloud.summary) same=\(same ? "yes" : "no") held=\(held == nil ? "no" : "yes")"
+            + " covered=\(covered ? "yes" : "no") \(page)"
+    }
+    #endif
 
     /// Stop the narration of a book (being deleted), held or in front, or of whatever is held.
     func stop(bookID: UUID? = nil) {

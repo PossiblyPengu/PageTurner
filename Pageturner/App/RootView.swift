@@ -31,7 +31,8 @@ struct RootView: View {
 
     var body: some View {
         // grouped, so no one expression is a long chain the compiler has to solve at once
-        routing(alerts(bookSheets(shell.overlay { chatButton }.overlay(alignment: .top) {
+        // a book opening from its cover goes over the chat button and the tab bar too
+        routing(alerts(bookSheets(shell.overlay { chatButton }.overlay { BookOpeningLayer() }.overlay(alignment: .top) {
             VStack(spacing: 8) {
                 BMBannerHost()
                 RemovalUndoHost()

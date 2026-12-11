@@ -163,7 +163,15 @@ design rules.
   white with a soft shadow, never a block over it (`BookGrid.coverName`). The standing book answers a hand: a finger
   tilts it on its spine toward the touch and holds it down slightly (`BookSolidView`'s simultaneous drag, on a
   `contentShape` because `SolidBook` itself is hit-test free). A tap still reaches whatever the book sits in, so Book
-  Info's cover picker and the Reading tab's card are unaffected. A screen on `List`/`Form` writes
+  Info's cover picker and the Reading tab's card are unaffected. An ebook tapped on the shelf **opens from its cover**
+  (`Design/BookOpeningLayer.swift`, over the whole shell): the cover comes off the shelf and grows to fill the screen while
+  it swings open on its spine — the flip turn's projection, hinged on the leading edge — over a page in the reader's own
+  colour, and the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked;
+  BookMaster's `src/lib/bookOpening.ts` is its twin, same numbers). `AppRouter.launch` holds the reader back until the page
+  fills the screen (`openingCovered`), and the loading reader then shows that page alone (`openedByCover`), not the standing
+  book leaning in again. The grid's and list's covers say where they sit (`CoverFrames`, written as they move, read on a
+  tap); every other way into a book (Book Info, search, Siri, after the resume question) and everything under Reduce Motion
+  opens as before. `-PTDebugScreen opening` (with `-PTDebugOpeningAt 0.45`, held part way) is its photograph. A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
   (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `Pageturner/DESIGN.md` lists
   them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).
@@ -231,6 +239,17 @@ design rules.
   views to wake, then paints the marks afresh and moves the page once, without the slide (`followQuietly`), and `ReaderModel.refreshAwakeSoon` asks for
   a repaint again as they come up. The neural voice times each sentence's words whenever words are wanted and only says them while the page is watched
   (`NeuralTTSEngine.watched`), so a sentence that was half said when the phone was unlocked has its word mark at the next tick, not after the sentence.
+  Ten seconds after the app is back in front with a voice going (`ReadAloud.checkUpSoon`, from the app's `.active`) the log says `10 s back in front: …`
+  — speaking or paused, sentences begun and marks sent in those ten seconds, whether the page is watched, the page's answer, whether the neural voice is
+  sounding, and whose reader is in front. Read it first when the voice and the page disagree after another app was used ("Open in" a book while one is
+  read aloud): a dash ends a mismatch it found — the controls paused while the voice is heard (logged only), its own reader in front but hidden from it
+  (given back, `setOnScreen(true)`), or two sentences said on a watched page with no mark sent (`takeUpPage`: whatever held the marks is let go). The
+  simulator's Open-in runs (`openin` in `Tools/simulator-shots.sh`, 95–99) read aloud with the neural voice, go to Settings and come back as a file is
+  handed in the way "Open in" does (`-PTDebugOpenInOnReturn`): a text file, with the keep-alive's silent loop, an EPUB handed over before the app is
+  active with BookMaster linked, the open book's own file again (the "Already in Your Library" alert), and the book's web page processes ended behind
+  the app (as iOS does for memory). Each fails if a second reader or voice appears, the reader's controls disagree with the voice, the page stops being
+  marked, the sleep photograph stays up, or the look ten seconds on found a mismatch. None of these reproduced the report that set them up (Dec 2026:
+  after a book was added from another app, the controls acted as if nothing played and the highlights froze while the neural voice went on).
 - Marks and page turns keep up with the voice (`ReadAloud.syncMarks` / `lookAtPage`): the page runs what it is sent in order, so a mark per word
   that takes longer to anchor than a word takes to say piles up, the highlight trails the voice by more and more, and the `go` that turns the page
   waits behind it. Now one update is in flight: paint, wait ~45 ms (Readium draws on the next animation frame), then ask the page for the first mark
@@ -429,8 +448,14 @@ design rules.
   needs the device: the link and its sync (`BookMasterClient`: progress, sessions, quotes, covers, shelf pull, shelving a book, comments and
   suggestions on a book's page), the notifications and inbox (`Notifier`, `BMInbox*`), the floating chat button, and the barcode scanner. Do not
   rebuild a BookMaster screen natively: change the web page, and every app shows it. `BMDot` (`BMDot.swift`) is the notification dot.
-- Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat`, with its two tabs), shown full screen by
-  `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Quest Log's room inside it is Quest Log's
+- Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat?close=pageturner`, with its two rooms), shown
+  full screen by `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Once the page is on
+  screen and has said so — it posts `{type: "chat-header"}` to `window.webkit.messageHandlers.pageturner` (`BMWebPolicy.announcesOwnClose`,
+  `BMWebPage.hasOwnClose`) — its own header (name, status, the room switch, an X) is the only one, as in Kindred and Quest Log. Until then (loading,
+  a failure, an older page that never says it, a sign-in) the app's bar stays, so the chat can never be left without a way out. With the
+  bar hidden, the strips above and below the page (status bar, home indicator) wear the page's `theme-color` (`BMWebPage.pageColor`, KVO on
+  `WKWebView.themeColor`) — the app's paper there was a white or black band against a page of the other colour. The X leaves for `/embed/chat/close`,
+  which `BMWebDelegate` catches (`BMWebPolicy.isChatClose`, `BMWebPage.onClose`) and never loads: the screen closes. Quest Log's room inside it is Quest Log's
   own page (`/quest-log/?embed=chat`, framed same-origin), so it asks for its passphrase itself and is the same screen as in Quest Log and
   BookMaster; the app holds no keys and no cipher. Receipts, typing and reactions are those apps' business. `BMChat` (pure, Linux-checked) is what
   is left here: the feed's `bookmaster:chat:<id>` notice that says a message waits (`BMChat.unreadNotice`), which the dot on the button shows and

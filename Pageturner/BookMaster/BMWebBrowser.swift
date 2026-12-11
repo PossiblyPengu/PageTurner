@@ -24,6 +24,18 @@ final class BMWebPage {
     var downloadError: String?
     /// A link in this page that belongs to another app: the browser switches to it.
     @ObservationIgnored var onSwitch: ((BMWebApp, URL) -> Void)?
+    /// The page's own close button was pressed (the chat's, which leaves for `BMWebPolicy.isChatClose`): whatever
+    /// shows the page closes it. Nil where nothing does — the address is then let through, and is the chat again.
+    @ObservationIgnored var onClose: (() -> Void)?
+    /// The page has drawn its own header with a close button, and said so (BookMaster's chat posts it,
+    /// `BMWebPolicy.announcesOwnClose`). Until it has, whatever shows the page keeps a way back of its own — a page
+    /// that never says it (an older one, an error) can never leave the reader without one. Cleared when the page
+    /// goes anywhere else.
+    var hasOwnClose = false
+    /// The colour the page asks to be framed in (its `<meta name="theme-color">`), nil while it names none: what a
+    /// screen that hides its own bar paints the status bar's strip and the home indicator's in, so the page runs to the
+    /// edges instead of stopping at a white or black band.
+    private(set) var pageColor: UIColor?
     /// What was last asked for, so trying again after a failure goes there and not to the front door.
     @ObservationIgnored private(set) var requested: URL?
 
@@ -39,6 +51,8 @@ final class BMWebPage {
         configuration.allowsInlineMediaPlayback = true
         // sites can tell it is Pageturner asking
         configuration.applicationNameForUserAgent = "Pageturner"
+        // what a page tells the app (window.webkit.messageHandlers.pageturner)
+        configuration.userContentController.add(delegate, name: BMWebPolicy.messageHandler)
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.allowsBackForwardNavigationGestures = false
         view.isOpaque = false
@@ -79,6 +93,10 @@ final class BMWebPage {
         observers.append(view.observe(\.estimatedProgress) { [weak self] v, _ in
             let value = v.estimatedProgress
             Task { @MainActor in self?.progress = value }
+        })
+        observers.append(view.observe(\.themeColor) { [weak self] v, _ in
+            let value = v.themeColor
+            Task { @MainActor in self?.pageColor = value }
         })
         observers.append(view.observe(\.isLoading) { [weak self] v, _ in
             let value = v.isLoading
@@ -199,7 +217,7 @@ final class BMWebPages {
 /// What the web view asks of the app: what it may show, what to hand to iOS, the page's own
 /// dialogs, and a download it cannot display.
 @MainActor
-final class BMWebDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class BMWebDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     weak var page: BMWebPage?
     private var destinations: [ObjectIdentifier: URL] = [:]
 
@@ -212,6 +230,10 @@ final class BMWebDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
+        if mainFrame, BMWebPolicy.isChatClose(url), let close = page?.onClose {
+            close()
+            return .cancel
+        }
         switch BMWebPolicy.decide(url, mainFrame: mainFrame) {
         case .block:
             return .cancel
@@ -275,6 +297,20 @@ final class BMWebDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         page?.failure = nil
+        // the chat again (a pull to refresh) says so again as it is drawn; anywhere else has not said it
+        if !(webView.url.map(BMWebPolicy.isChat) ?? false) { page?.hasOwnClose = false }
+    }
+
+    // MARK: What the page says
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        // only the page itself, on BookMaster's own host — not a frame inside it
+        let origin = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, origin.protocol == "https",
+              origin.host.lowercased() == BMLinkURL.bookMasterHost,
+              BMWebPolicy.announcesOwnClose(message.body)
+        else { return }
+        page?.hasOwnClose = true
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

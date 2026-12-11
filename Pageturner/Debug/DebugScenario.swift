@@ -23,6 +23,13 @@ import UIKit
 ///     -PTDebugSpeechProbe 1     log the installed voices and how long speech takes at each rate
 ///     -PTDebugNeuralProbe <key> download that neural voice, speak with it, log the result (+ -PTDebugNeuralPlay 1)
 ///     -PTDebugVoiceSource neural  open the voice list on its Neural tab
+///     -PTDebugScreen opening    tap Moby-Dick's cover on the shelf: the book opens from it (`BookOpeningLayer`)
+///     -PTDebugOpeningAt 0.5     with `opening`: hold the opening at that point (0…1), for its photograph
+///     -PTDebugOpenInOnReturn 1  back in front from behind another app, a book file is handed in as "Open in" hands one,
+///                               and what the reader makes of the voice is logged after (`phase`)
+///     -PTDebugOpenInKind epub|same  with OpenInOnReturn: hand in a book made as an EPUB, or the open book's own file
+///     -PTDebugOpenInAt inactive with OpenInOnReturn: hand it in on the way back in, before the app is active, as iOS does
+///     -PTDebugKeepAlive 1       the background keep-alive's silent loop plays behind other apps, as when linked
 ///
 /// Debug builds only — none of this is in the IPA.
 @MainActor
@@ -32,6 +39,8 @@ enum DebugScenario {
     static var readerSheet: String? { defaults.string(forKey: "PTDebugReaderSheet") }
     static var settingsPush: String? { defaults.string(forKey: "PTDebugSettingsPush") }
     static var voiceSource: String? { defaults.string(forKey: "PTDebugVoiceSource") }
+    /// Where `opening` holds the book part way open, if it does.
+    static var openingAt: Double? { defaults.object(forKey: "PTDebugOpeningAt") == nil ? nil : defaults.double(forKey: "PTDebugOpeningAt") }
 
     /// The highlights and voice a `readaloud` launch asks for.
     static func configureReadAloud(_ settings: inout ReaderSettings) {
@@ -87,6 +96,60 @@ enum DebugScenario {
             title: "The Name of the Wind", authors: "Patrick Rothfuss", year: "2007",
             summary: "A hero tells how heroism led him astray.", source: "Apple Books")
         return [moby, piranesi, neuromancer1, neuromancer2, leftHand, nameOfWind]
+    }
+
+    private static var wentBehind = false
+    private static var handedIn = false
+
+    /// `-PTDebugOpenInOnReturn`: the first time the app comes back from behind another app, a book file is handed in
+    /// the way "Open in Pageturner" hands one (`PageturnerApp.addOpened`), and what the reader in front then makes of
+    /// the voice is said three times, five seconds apart — with the app's own log of it (CI's 95 and 96).
+    static func phase(_ phase: ScenePhase, library: LibraryStore) {
+        guard defaults.bool(forKey: "PTDebugOpenInOnReturn"), !handedIn else { return }
+        if phase == .background { wentBehind = true }
+        // iOS hands an opened file over on the way back in, before the app is active: `-PTDebugOpenInAt inactive`
+        let at: ScenePhase = defaults.string(forKey: "PTDebugOpenInAt") == "inactive" ? .inactive : .active
+        guard phase == at, wentBehind else { return }
+        handedIn = true
+        guard let file = fileToHandIn(library) else {
+            NSLog("PTOpenIn no file to hand in")
+            return
+        }
+        NSLog("PTOpenIn handing in %@ at %@ — %@", file.lastPathComponent, "\(phase)", ReadAloudHost.shared.debugState)
+        PageturnerApp.addOpened(file, library: library)
+        Task { @MainActor in
+            for _ in 0 ..< 3 {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                NSLog("PTVoiceCheck %@", ReadAloudHost.shared.debugState)
+            }
+            let wanted = ["lifecycle", "readaloud", "keepalive", "neural", "import", "library", "reader"]
+            for line in Log.tail(lines: 160).split(separator: "\n") where wanted.contains(where: { line.contains($0) }) {
+                NSLog("PTAppLog %@", String(line))
+            }
+        }
+    }
+
+    /// The file "Open in" hands over (`-PTDebugOpenInKind`): a text file (the default), a book made as an EPUB, or the
+    /// file of the book being read aloud, copied out under another name — the same book again, which the library
+    /// answers with "Already in Your Library". A new text each run: the library outlives a relaunch.
+    private static func fileToHandIn(_ library: LibraryStore) -> URL? {
+        let mark = UUID().uuidString.prefix(6)
+        let folder = FileManager.default.temporaryDirectory
+        let text = (1 ... 40).map { "Paragraph \($0) of book \(mark), handed in from another app while one was read aloud." }
+            .joined(separator: "\n\n")
+        switch defaults.string(forKey: "PTDebugOpenInKind") {
+        case "epub":
+            guard let made = TextBook.convert(Data(text.utf8), format: .plain, fallbackTitle: "Handed In \(mark)") else { return nil }
+            let file = folder.appendingPathComponent("Handed In \(mark).epub")
+            return (try? made.epub.write(to: file)) == nil ? nil : file
+        case "same":
+            guard let id = ReadAloud.debugCurrent?.bookID, let book = library.books.first(where: { $0.id == id }) else { return nil }
+            let file = folder.appendingPathComponent("Copy of \(book.title) \(mark).\(book.ext)")
+            return (try? FileManager.default.copyItem(at: library.fileURL(for: book), to: file)) == nil ? nil : file
+        default:
+            let file = folder.appendingPathComponent("Handed In \(mark).txt")
+            return (try? text.write(to: file, atomically: true, encoding: .utf8)) == nil ? nil : file
+        }
     }
 
     static func run(library: LibraryStore, router: AppRouter, selectTab: @escaping (AppTab) -> Void) async {
@@ -165,6 +228,11 @@ enum DebugScenario {
             selectTab(.library)
         case "shelves": if let text { router.openShelves([text.id]) }
         case "reader": router.reading = text; selectTab(.reading)
+        // a cover tapped on the shelf (where the library's second row would put it): the book opens from it
+        case "opening":
+            selectTab(.library)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if let text { router.open(text, library: library, cover: CGRect(x: 141, y: 420, width: 112, height: 168)) }
         case "pdf": router.reading = library.books.first { $0.ext == "pdf" }; selectTab(.reading)
         case "cbz": router.reading = library.books.first { $0.ext == "cbz" }; selectTab(.reading)
         case "player": if let audio { PlaybackCoordinator.shared.start(audio, library: library); selectTab(.reading) }

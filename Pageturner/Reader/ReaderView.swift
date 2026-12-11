@@ -428,8 +428,31 @@ struct ReaderView: View {
     }
 
     /// While the book loads: its jacket leans in over the page's own colour, so the flip
-    /// to the text is a settling fade, not a spinner on blank.
+    /// to the text is a settling fade, not a spinner on blank. A book whose cover was opened a moment ago
+    /// (`BookOpeningLayer`) shows its page alone: the cover leaning in again would be the book shutting.
+    @ViewBuilder
     private var openingCover: some View {
+        if router.openedByCover == model.book.id {
+            openedPage
+        } else {
+            standingCover
+        }
+    }
+
+    /// The page the opened cover left, until the text is on it — a spinner only if that takes a while.
+    private var openedPage: some View {
+        pageBackground
+            .ignoresSafeArea()
+            .overlay {
+                ProgressView()
+                    .controlSize(.small)
+                    .opacity(opening ? 0.6 : 0)
+            }
+            .onAppear { withAnimation(.easeIn(duration: 0.3).delay(0.8)) { opening = true } }
+            .transition(.opacity)
+    }
+
+    private var standingCover: some View {
         VStack(spacing: 24) {
             Spacer(minLength: 0)
             BookSolidView(book: model.book, cover: library.coverThumbnail(for: model.book, maxPixels: 720), delay: 0.05)

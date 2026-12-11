@@ -140,8 +140,10 @@ enum BMWebTab: String, CaseIterable, Identifiable {
 
     /// Where the tab opens.
     var url: URL {
-        // the chat page is drawn alone already; the others are asked to be
-        BMWebPlace.address(path, alone: self != .chat)
+        // the chat page is drawn alone already, and its own close button is asked to leave for the address the app
+        // catches (`BMWebPolicy.isChatClose`); the others are asked to be drawn alone
+        if self == .chat { return BMWebPlace.address(path, query: [URLQueryItem(name: "close", value: "pageturner")]) }
+        return BMWebPlace.address(path, alone: true)
     }
 }
 
@@ -176,11 +178,16 @@ enum BMWebPlace: String, CaseIterable, Identifiable {
 
     /// A page on BookMaster's host, asked to be drawn alone (`?in=pageturner`) when it is not already.
     static func address(_ path: String, alone: Bool) -> URL {
+        address(path, query: alone ? [URLQueryItem(name: "in", value: "pageturner")] : [])
+    }
+
+    /// A page on BookMaster's host, with what it is asked.
+    static func address(_ path: String, query: [URLQueryItem]) -> URL {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = BMLinkURL.bookMasterHost
         parts.path = path
-        if alone { parts.queryItems = [URLQueryItem(name: "in", value: "pageturner")] }
+        if !query.isEmpty { parts.queryItems = query }
         return parts.url!
     }
 }
@@ -272,6 +279,33 @@ enum BMWebPolicy {
             // includes javascript:, file: and pageturner:// — a page may not steer the app
             return .block
         }
+    }
+
+    /// The name the pages post to the app under: `window.webkit.messageHandlers.pageturner`.
+    static let messageHandler = "pageturner"
+
+    /// A page's post says it draws its own header with a close button (BookMaster's chat: `{type: "chat-header"}`).
+    static func announcesOwnClose(_ body: Any) -> Bool {
+        (body as? [String: Any])?["type"] as? String == "chat-header"
+    }
+
+    /// The chat page itself, on BookMaster's host: while it is on screen, and has said so, its own header is the only one.
+    static func isChat(_ url: URL) -> Bool {
+        onBookMaster(url) && trimmed(url.path) == "/embed/chat"
+    }
+
+    /// Where the chat's close button goes, inside Pageturner (BookMaster's `CLOSE_PATH`): caught, never loaded —
+    /// the chat screen closes instead.
+    static func isChatClose(_ url: URL) -> Bool {
+        onBookMaster(url) && trimmed(url.path) == "/embed/chat/close"
+    }
+
+    private static func onBookMaster(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host?.lowercased() == BMLinkURL.bookMasterHost
+    }
+
+    private static func trimmed(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 
     /// A name safe to save a download under: the file's own name, no folders, no oddities.

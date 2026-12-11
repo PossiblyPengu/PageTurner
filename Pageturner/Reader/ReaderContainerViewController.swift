@@ -64,6 +64,11 @@ final class ReaderContainerViewController: UIViewController {
         asleepCover = nil
     }
 
+    #if DEBUG
+    /// A photograph of the page is over it (the simulator's Open-in runs: a cover left up is a page that stopped).
+    var debugCovered: Bool { asleepCover != nil }
+    #endif
+
     // MARK: Turning the page
 
     private var turning: UIView?

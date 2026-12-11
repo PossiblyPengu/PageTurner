@@ -603,7 +603,7 @@ struct LibraryView: View {
     /// How big the chip is showing: lifted under a cover dragged over it, bouncing once when a cover lands on it.
     private func shelfChipScale(_ key: String) -> CGFloat {
         let lifted = hovering == key ? 1.05 : 1.0
-        let bounced = filed > 0 && lastFiled == key ? 1.18 : 1.0
+        let bounced = lastFiled == key ? 1.18 : 1.0
         return max(lifted, bounced)
     }
 
@@ -621,7 +621,9 @@ struct LibraryView: View {
         // the bounce is one moment, not a new size: the chip settles back when it is over
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 400_000_000)
-            if lastFiled == key { lastFiled = nil }
+            if lastFiled == key {
+                withAnimation(.spring(duration: 0.35, bounce: 0.4)) { lastFiled = nil }
+            }
         }
         let name = ids.count == 1
             ? "“\(library.books.first { $0.id == ids[0] }?.title ?? "The book")”"

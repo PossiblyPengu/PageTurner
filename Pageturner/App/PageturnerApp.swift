@@ -52,6 +52,15 @@ struct PageturnerApp: App {
         AutoBackup.register()
     }
 
+    /// A file handed to the app ("Open in Pageturner" from Files, Mail, the share sheet): added to the library, and the
+    /// library says what came in.
+    static func addOpened(_ url: URL, library: LibraryStore) {
+        Task {
+            let added = await library.add([url])
+            if !added.isEmpty { IntentRouter.shared.request = .added(added) }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -78,10 +87,7 @@ struct PageturnerApp: App {
                             Log.event("open", "left a \(url.scheme ?? "scheme-less") address alone: only files are added")
                             return
                         }
-                        Task {
-                            let added = await library.add([url])
-                            if !added.isEmpty { IntentRouter.shared.request = .added(added) }
-                        }
+                        Self.addOpened(url, library: library)
                     }
                 }
                 // a tapped Spotlight result
@@ -94,9 +100,15 @@ struct PageturnerApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     Log.event("lifecycle", "scene → \(String(describing: phase))")
+                    #if DEBUG
+                    // CI's Open-in run (Tools/simulator-shots.sh, 95 and 96): a file handed in on the way back
+                    DebugScenario.phase(phase, library: library)
+                    #endif
                     switch phase {
                     case .active:
                         Log.markForeground()
+                        // a voice that went on behind another app: ten seconds on, the log says if its page kept up
+                        ReadAloud.checkUpSoon()
                         BackgroundKeepAlive.shared.update(background: false)
                         library.refreshMissing()
                     case .background:
