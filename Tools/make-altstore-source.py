@@ -138,11 +138,17 @@ app = {
     "versions": versions,
     "appPermissions": {"entitlements": [], "privacy": privacy},
 }
+# what the source page in AltStore and SideStore says: short, and true of the channel it is
+source_subtitle = "Each tagged release" if variant == "stable" else "Every green build"
+source_description = (
+    "The tagged releases of Pageturner, with what changed in each." if variant == "stable"
+    else "Every green build of Pageturner on main, as soon as it is made."
+)
 source = {
     "name": "Pageturner" + (f" ({variant})" if variant else ""),
     "identifier": f"{bundle}.source" + (f".{variant}" if variant else ""),
-    "subtitle": "Updates for Pageturner",
-    "description": "Pageturner builds, published from GitHub Actions.",
+    "subtitle": source_subtitle,
+    "description": source_description,
     "iconURL": f"{raw}/Pageturner/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
     "tintColor": "A0532A",
     "website": f"https://github.com/{repo}",
