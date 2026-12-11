@@ -339,7 +339,9 @@ struct BookDetailSheet: View {
     /// The jackets the book wore before this one, newest first — tap one to put it back. This device's own history
     /// (`CoverHistory`), so a pick made by mistake is never lost.
     private var keptCovers: [CoverHistory.Entry] {
-        library.books.first { $0.id == book.id }?.coverHistory ?? []
+        let history = library.books.first { $0.id == book.id }?.coverHistory ?? []
+        // a kept file that has gone (an old restore, a cleanup) is no cover to go back to, so it is not offered
+        return history.filter { FileManager.default.fileExists(atPath: library.keptCoverURL($0.key).path) }
     }
 
     private var earlierCovers: some View {
