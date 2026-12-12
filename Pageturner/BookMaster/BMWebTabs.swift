@@ -1,82 +1,66 @@
 import SwiftUI
 
-/// BookMaster's chat as Pageturner's page — the very page the web shows (`BMWebTab.chat`), drawn alone, so there
-/// is no second copy of it here to keep in step. Its shelf, Together and the stats are drawn here instead
-/// (`BMNativePages.swift`, from the copy of the shelf and the notices the app keeps, and the phone's own reading log);
-/// Pageturner draws what is around a page: the tab bar, the notifications bell, the settings button, the banners and
-/// the floating chat button.
-/// The BookMaster tab: every BookMaster page from one menu, its title at the top (`BMWebNav`) — the chat in a web view
-/// of its own (`AppRouter.bmPage`), the shelf, Together and the stats drawn here, and a place over the app. There used
-/// to be a switch for three of them, a "BookMaster pages" menu that listed them again, and BookMaster itself in the
-/// "Open an app" menu: three ways to the same pages.
+/// The BookMaster tab: every BookMaster page, drawn natively from what the bridge answers (`BMNative.swift`,
+/// `BookMasterPages.swift`), behind **one** menu — the title, which names the page on screen (`BMPage`). A book, a
+/// series, the notifications, the badges and the quotes open below a page (`AppRouter.bmPath`). Only the chat is still
+/// BookMaster's own page (`BMChatScreen`): Quest Log's room in it is Quest Log's encrypted page, and the app holds no
+/// keys. Pageturner draws what is around a page: the tab bar, the notifications bell, Kindred and Quest Log, Settings.
 struct BookMasterTabView: View {
     @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        BMWebTabView(tab: router.bmPage)
-    }
-}
-
-struct BMWebTabView: View {
-    let tab: BMWebTab
-    @Environment(AppRouter.self) private var router
-    @State private var showInbox = false
     private let bookMaster = BookMaster.shared
     private let inbox = BMInboxStore.shared
 
     var body: some View {
-        NavigationStack {
+        @Bindable var router = router
+        NavigationStack(path: $router.bmPath) {
             Group {
                 if bookMaster.isLinked {
-                    // the shelf, Together and the stats are drawn here, from the copy the app keeps; the chat is
-                    // still BookMaster's own page
-                    switch tab {
-                    case .shelf:
-                        BMShelfPage().id(tab)
-                    case .together:
-                        BMTogetherPage().id(tab)
-                    case .stats:
-                        BMStatsPage().id(tab)
-                    case .chat:
-                        BMWebTabContent(tab: tab)
-                            .id(tab)
-                    }
+                    page(router.bmPage).id(router.bmPage)
                 } else {
                     ScrollView { BMLinkPrompt().padding(16).ptReadableWidth() }
                         .ptPage()
                 }
             }
-            .navigationTitle("BookMaster")
+            .navigationTitle(router.bmPage.title)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(isPresented: $showInbox) { BMInboxView() }
+            .navigationDestination(for: BMDestination.self) { destination(for: $0) }
             .toolbar { barItems }
         }
     }
 
-    /// The page this tab keeps — made only when a linked reader's toolbar asks for it, and only the chat has one:
-    /// asking a native page for its web view made a `WKWebView` that was never shown.
-    private var page: BMWebPage { BMWebPages.shared.tab(tab) }
-
-    /// The page on screen, by its address; the tab's own until it has loaded. A page drawn here has no web
-    /// history, so it is the tab itself.
-    private var current: BMWebNav {
-        guard tab == .chat else { return .tab(tab) }
-        return page.currentURL.flatMap { BMWebNav.at(path: $0.path) } ?? .tab(tab)
+    @ViewBuilder
+    private func page(_ page: BMPage) -> some View {
+        switch page {
+        case .today: BMTodayPage()
+        case .shelf: BMShelfPage()
+        case .together: BMTogetherPage()
+        case .progress: BMProgressPage()
+        case .find: BMFindPage()
+        case .series: BMSeriesPage()
+        case .wrapped: BMWrappedPage()
+        case .profile: BMProfilePage()
+        }
     }
 
-    /// Back through the pages the tab has been sent to; the notifications bell and the other apps; the page menu as
-    /// the title; Settings. The same on every page.
+    @ViewBuilder
+    private func destination(for destination: BMDestination) -> some View {
+        switch destination {
+        case let .book(key): BMBookScreen(key: key)
+        case let .series(id): BMSeriesScreen(id: id)
+        case .inbox: BMInboxView()
+        case .badges: BMBadgesPage()
+        case .phoneStats: BMPhoneStatsPage().navigationTitle("On This iPhone")
+        case .kept: BMKeptPage()
+        }
+    }
+
+    /// The notifications bell and the other apps; the page menu as the title; Settings. The same on every page.
     @ToolbarContentBuilder
     private var barItems: some ToolbarContent {
         if bookMaster.isLinked {
-            if tab == .chat, page.canGoBack {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { page.goBack() } label: { Label("Back", systemImage: "chevron.backward") }
-                }
-            }
             ToolbarItem(placement: .topBarLeading) {
                 let unread = inbox.unreadCount
-                Button { showInbox = true } label: {
+                Button { router.bmPath.append(.inbox) } label: {
                     Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
                 }
                 .accessibilityLabel(unread > 0 ? "Notifications, \(unread) unread" : "Notifications")
@@ -99,47 +83,34 @@ struct BMWebTabView: View {
         SettingsToolbarItem(router: router)
     }
 
-    /// Every BookMaster page, once: the title says which is on screen.
+    /// Every BookMaster page, once: the title says which is on screen. Choosing one goes to its top.
     private var pageMenu: some View {
         Menu {
-            ForEach(BMWebNav.all) { nav in
-                Button { go(nav) } label: {
-                    if nav == current {
-                        Label(nav.title, systemImage: "checkmark")
+            ForEach(BMPage.allCases) { page in
+                Button {
+                    router.bmPath = []
+                    router.bmPage = page
+                } label: {
+                    if page == router.bmPage {
+                        Label(page.title, systemImage: "checkmark")
                     } else {
-                        Text(nav.title)
+                        Label(page.title, systemImage: page.symbol)
                     }
                 }
             }
+            Divider()
+            Button { router.showChat = true; Notifier.shared.noteChatOpened() } label: {
+                Label("Chat", systemImage: "bubble.left.and.bubble.right")
+            }
         } label: {
             HStack(spacing: 4) {
-                Text(current.title).font(.headline)
+                Text(router.bmPage.title).font(.headline)
                 Image(systemName: "chevron.down").font(.caption.weight(.bold))
             }
             .foregroundStyle(.primary)
         }
         .accessibilityLabel("BookMaster page")
-        .accessibilityValue(current.title)
-    }
-
-    /// A tab is shown where it is drawn: the shelf, Together and the stats natively, the chat in its own page (chosen
-    /// again, the chat starts over). A place has no native page, so on a native tab it opens BookMaster's own page over
-    /// the app, and in the chat's page while the chat is on screen.
-    private func go(_ nav: BMWebNav) {
-        switch nav {
-        case let .tab(other):
-            if other != tab {
-                router.bmPage = other
-            } else if other == .chat {
-                page.open()
-            }
-        case let .place(place):
-            if tab == .chat {
-                page.open(place.url)
-            } else {
-                router.browser = BMWebLaunch(app: .bookmaster, url: place.url)
-            }
-        }
+        .accessibilityValue(router.bmPage.title)
     }
 }
 

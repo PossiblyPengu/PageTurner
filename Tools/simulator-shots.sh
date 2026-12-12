@@ -78,6 +78,14 @@ shot 72-reading-now 8 -PTDebugScreen reading
 shot 70-bookmaster 8 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen together
 shot 71-bookmaster-shelf 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen shelf
 shot 73-bookmaster-progress 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen stats
+# the rest of the BookMaster tab, every page drawn natively from the made-up account's fixtures
+shot 73a-bookmaster-today 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen today
+shot 73b-bookmaster-book 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen bmbook
+shot 73c-bookmaster-find 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen find
+shot 73d-bookmaster-series 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen seriesdetail
+shot 73e-bookmaster-wrapped 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen wrapped
+shot 73f-bookmaster-profile 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen profile
+shot 73g-bookmaster-badges 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen badges
 shot 08-search 6 -PTDebugScreen search
 shot 08a-library-author 8 -PTDebugScreen author
 shot 08b-library-added 4 -PTDebugScreen added

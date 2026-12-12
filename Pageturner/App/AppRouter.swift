@@ -2,8 +2,7 @@ import Foundation
 import Observation
 
 enum AppTab: Hashable {
-    /// `bookmaster` holds BookMaster's own pages — the shelf, the other reader, the numbers — behind one switch
-    /// (`AppRouter.bmPage`). They had grown into three tabs of their own.
+    /// `bookmaster` holds every one of BookMaster's pages, drawn natively, behind one menu (`AppRouter.bmPage`).
     case reading, library, bookmaster
 }
 
@@ -71,8 +70,9 @@ final class AppRouter {
     /// An ebook is open in the Reading tab and that tab is up: the reader, where nothing floats.
     var readerOpen: Bool { tab == .reading && reading != nil }
 
-    /// Which of BookMaster's pages its tab shows.
-    var bmPage: BMWebTab = .shelf
+    /// Which of BookMaster's pages its tab shows, and what has been opened below it (a book, a series…).
+    var bmPage: BMPage = .today
+    var bmPath: [BMDestination] = []
 
     /// The tab a book was opened from: leaving the book goes back there (it always went to the Library, from the
     /// Reading tab's list too).
@@ -91,9 +91,10 @@ final class AppRouter {
         tab = .reading
     }
 
-    /// The BookMaster tab, at `page`.
-    func showBookMaster(_ page: BMWebTab) {
+    /// The BookMaster tab, at `page` — and, with `then`, at what lies below it (a book's page on the shelf).
+    func showBookMaster(_ page: BMPage, then path: [BMDestination] = []) {
         bmPage = page
+        bmPath = path
         tab = .bookmaster
     }
 
@@ -222,21 +223,20 @@ final class AppRouter {
             Notifier.shared.noteChatOpened()
             showChat = true
         case let .web(app, url) where app == .bookmaster:
-            // the chat is not one of the tab's pages (`BMWebNav`): it is its own screen, with its own way out
-            if BMWebPolicy.isChat(url) {
+            // every BookMaster page is drawn here (`BMRoute`): a link to one shows it in the tab, a book or a series
+            // under the page that has it. The chat is its own screen, with its own way out; an address none of these
+            // is (a `/link/…` hand-off, a page BookMaster adds later) is BookMaster's own page over the app.
+            switch BMRoute.of(url) {
+            case .chat:
                 showChat = true
-                BMWebPages.shared.tab(.chat).open(BMWebNav.embedded(url))
-                return
-            }
-            // BookMaster's pages are the BookMaster tab's, shown there, not a second copy full screen. The shelf,
-            // Together and the stats are drawn natively, so a link to one of them shows that page. A place (Today,
-            // Find a Book, Series, Wrapped, Profile), or one of the tab's pages asked for something below it (a book
-            // in the library), has no native page to show it: it opens BookMaster's own page over the app. Asking a
-            // native page for its web view made one that was never shown, so a link to a place went nowhere.
-            let path = BMWebNav.trimmed(url.path)
-            if let nav = BMWebNav.at(path: path), case let .tab(tab) = nav, path == nav.path {
-                showBookMaster(tab)
-            } else {
+                if BMWebPolicy.isChat(url) { BMWebPages.shared.tab(.chat).open(BMWebNav.embedded(url)) }
+            case let .page(page):
+                showBookMaster(page)
+            case let .book(pin):
+                showBookMaster(.shelf, then: [.book(.pin(pin))])
+            case let .series(id):
+                showBookMaster(.series, then: [.series(id)])
+            case let .web(url):
                 browser = BMWebLaunch(app: .bookmaster, url: BMWebNav.embedded(url))
             }
         case let .web(app, url):

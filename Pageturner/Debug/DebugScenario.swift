@@ -176,10 +176,20 @@ enum DebugScenario {
         switch screen {
         case "library", "search": selectTab(.library)
         case "reading": selectTab(.reading)
-        case "stats": router.showBookMaster(.stats)
+        // the BookMaster tab's pages, drawn natively (with `-PTDebugLinked 1` they read the made-up account)
+        case "stats", "progress": router.showBookMaster(.progress)
         case "together": router.showBookMaster(.together)
-        // the tabs that are BookMaster's own pages
         case "shelf": router.showBookMaster(.shelf)
+        case "today": router.showBookMaster(.today)
+        case "find": router.showBookMaster(.find)
+        case "series": router.showBookMaster(.series)
+        case "seriesdetail": router.showBookMaster(.series, then: [.series("s1")])
+        case "wrapped": router.showBookMaster(.wrapped)
+        case "profile": router.showBookMaster(.profile)
+        case "badges": router.showBookMaster(.progress, then: [.badges])
+        case "kept": router.showBookMaster(.profile, then: [.kept])
+        // a book's page: Moby-Dick's shelf row, with its sittings, a quote, the other reader's copy and the thread
+        case "bmbook": router.showBookMaster(.shelf, then: [.book(.pin("u1"))])
         case "settings": router.showSettings = true
         case "detail": router.detail = text
         // a book page's author tapped: the library shows that author's books, with the chip that goes back

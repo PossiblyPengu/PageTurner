@@ -436,23 +436,33 @@ design rules.
   Nothing of the web site is involved — the address is never loaded. (`pageturner://link?code=`, which the removed
   web app used to hand over, is the older route; the app still handles both.) Why not
   `ASWebAuthenticationSession`: its callback came from a page that was never deployed, so linking never completed.
-- BookMaster's chat and its other pages are BookMaster's own pages, not a native copy; its shelf, Together and the
-  stats are drawn here. The **BookMaster** tab (`BookMasterTabView`; go there with
-  `router.showBookMaster(_:)` — Shelf, Together and Stats were three tabs) has **one** way between its pages: the title is a menu of every page,
-  each once (`BMWebNav.all`, Linux-checked: Today, Shelf, Together, Stats, Find a Book, Series, Wrapped, Profile; the title is the page on screen,
-  `BMWebNav.at(path:)`). The chat is a web view of `/embed/chat` in `BMWebTabView` / `BMWebTabContent` (`BMWebTabs.swift`),
-  opened with `?in=pageturner` (remembered for the life of the view, `BookMaster/src/lib/embedded.ts`): BookMaster then draws the page alone — no bars,
-  bell, banners or chat button, and no heartbeat of its own — and Pageturner draws those around it (tab bar, Settings, the Together bell and the
-  "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). One `WKWebView` is kept alive
-  for the chat (`BMWebPages.tab(_:)`), pull to refresh is the web view's own; a place (`BMWebPlace`) has no native page, so it opens in a browser
-  over the app (`router.browser`), and so does one of the tab's own pages asked for something below it (a book in the library). The bar is
-  the same on the chat: Back (while sent somewhere), the bell, Kindred/Quest Log (not BookMaster — this is it), the page menu, Settings. A notice
-  or link to a page the tab draws opens that tab (`AppRouter.present`, `BMWebNav.at(path:)`); a link to the chat opens its own screen (`BMChatScreen`).
-  Unlinked, a tab shows `BMLinkPrompt` instead. A link out of a tab into Kindred or
-  Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and `pageturner://open`. What stays native is what
-  needs the device: the link and its sync (`BookMasterClient`: progress, sessions, quotes, covers, shelf pull, shelving a book, comments and
-  suggestions on a book's page), the notifications and inbox (`Notifier`, `BMInbox*`), the floating chat button, and the barcode scanner. Do not
-  rebuild a BookMaster screen natively beyond the shelf, Together and the stats (`BMNativePages.swift`): change the web page, and every app shows it. `BMDot` (`BMDot.swift`) is the notification dot.
+- **The BookMaster tab is BookMaster, native** (`BookMasterTabView` in `BMWebTabs.swift`; Dec 2026 — it used to be three native pages and
+  the rest BookMaster's web pages over the app). Every page is drawn here from what the bridge answers, behind **one** menu, the title
+  (`BMPage`, Linux-checked: Today, Shelf, Together, Progress, Find a Book, Series, Wrapped, Profile — BookMaster's own pages, with its
+  `REDIRECTS` kept in `BMPage.formerPaths`), and what lies below a page is pushed on the tab's stack (`AppRouter.bmPath` of `BMDestination`:
+  a book, a series, the notifications, the badges, this phone's figures, the quotes). Go there with `router.showBookMaster(_:then:)`.
+  The layers: `BMNative.swift` (pure, Linux-checked — the answers' shapes, decoded leniently through `BMKey`/`BMLossy` because D1 sends
+  snake_case and camelCase side by side, a boolean as 0/1 and a list row this build cannot read must not take the answer with it; and the
+  arithmetic the pages show: `BMShelfView`, `BMToday`, `BMUpNext`, `BMPercent`, `BMNumber`), `BookMasterPages.swift` (one call per bridge
+  route: `read`/`readData`/`write` in `BookMasterClient`; writes are never queued — a page shows what came back), `BMNativeKit.swift` (the
+  pieces every page uses: `BMPageScroll`, `BMCover`, `BMStars`, `BMRowCard`, `BMRowMenu` + `BMRemoveDialog` — the one hold menu for a shelf
+  row — `BMGoalCard`, `BMBars`, `BMFlow`, `BMShelfMatchKey`, and `BookMaster.setStatus/rate/unshelve/toggleUpNext`), and a file per page
+  (`BMTodayPage`, `BMNativePages` (Shelf, Together, `BMPhoneStatsPage`), `BMBookScreen`, `BMProgressPage`, `BMFindPage`, `BMSeriesPages`,
+  `BMWrappedPage`, `BMProfilePage`). Each route must be in the bridge function's `ROUTES` (they all are: link … import). A change of
+  status on a row whose book is on this phone goes through `moveToShelf` so the book's own fields follow (Want to read forgets the place).
+  The shelf's library match is worked out in `.task(id: BMShelfMatchKey)`, not in `body`: a row × book match per redraw was a
+  thousand-book shelf squared per keystroke. A suggestion is answered on Together (`nudge-answer`: accept shelves it on Want to read;
+  then the shelf is pulled and its inbox item read). Every notice or link into BookMaster goes where it names (`AppRouter.present`,
+  `BMRoute`, Linux-checked): a page to that page, `/library/<id>` to its book under Shelf, `/series/<id>` to that series, the chat to
+  `BMChatScreen`; only an address none of these is (a `/link/…` hand-off, a page BookMaster adds later) opens BookMaster's own page
+  over the app (`router.browser`). With `-PTDebugLinked 1`, `BMFake.answer` gives every read a fixture (`Checks` decodes each one), and
+  `-PTDebugScreen today|shelf|together|progress|find|series|seriesdetail|wrapped|profile|badges|kept|bmbook` photographs them.
+  **The chat is the one page that stays BookMaster's own** (`BMWebTab.chat`, the only case left): Quest Log's room in it is Quest Log's
+  encrypted page and the app holds no keys or cipher. Unlinked, the tab shows `BMLinkPrompt`. The bar is the same on every page: the
+  bell (pushes the notifications), Kindred/Quest Log (not BookMaster — this is it), the page menu (with Chat at its foot), Settings.
+  A link out of a page into Kindred or Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and
+  `pageturner://open`. A new BookMaster page is a `BMPage` case, its route call in `BookMasterPages.swift`, its shapes in `BMNative.swift`
+  with a fixture in `BMFake` and a decode check, and its view — not a web view. `BMDot` (`BMDot.swift`) is the notification dot.
 - Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat?close=pageturner`, with its two rooms), shown
   full screen by `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Once the page is on
   screen and has said so — it posts `{type: "chat-header"}` to `window.webkit.messageHandlers.pageturner` (`BMWebPolicy.announcesOwnClose`,
@@ -485,10 +495,10 @@ design rules.
   from CI with `--branch=main`; without that the deploy lands as a *preview* and the bridge in production silently stays old — the app then
   answers "Unknown bridge route" for anything newer than the last real deploy.
 - Web apps in the app (`BMWebApps.swift` is pure and Linux-checked; `BMWebBrowser.swift` is the WebKit layer): BookMaster, Kindred and Quest Log
-  open inside Pageturner — BookMaster's pages as the tabs, and each app full screen from the Together tab's "Open an app" menu, a notice or a link
+  open inside Pageturner — BookMaster's chat as its own screen, and each app full screen from the BookMaster tab's other-apps menu, a notice or a link
   out of a tab (`router.browser`, one `BMWebBrowserView` with a switch between the three). All three live on
   `bookmaster.pages.dev` (BookMaster at the root, `/kindred/`, `/quest-log/`), so one persistent `WKWebsiteDataStore.default()` signs in once for
-  all; Settings → Chat & web apps clears it. One `WKWebView` per app, and per tab, is kept alive (`BMWebPages`, shed on a memory warning). `BMWebPolicy.decide` is the
+  all; Settings → Chat & web apps clears it. One `WKWebView` per app, and one for the chat, is kept alive (`BMWebPages`, shed on a memory warning). `BMWebPolicy.decide` is the
   only rule for where a page may go: our host is shown, a link into another of the three switches the browser to that app, every other site, `mailto:`
   and `tel:` go to iOS, and `pageturner://`, `file:`, `javascript:` and plain `http` are refused. The web view needs the app to supply what Safari does:
   JS alert/confirm/prompt panels (without them `confirm()` silently answers no), `target=_blank` links, and `WKDownload` for files a page saves
@@ -506,8 +516,8 @@ design rules.
   while the app is open (`PageturnerApp`), and tells what is new — a **banner** (`BMBannerHost` over the shell, not over the reader, not
   for a message arriving while the chat is open) when the app is active, a **local notification** when it is not (and the reader allowed
   it). Everything told is kept in the **inbox** (`BMInbox` pure and Linux-checked, `BMInboxStore` saves it per account, `BMInboxView` is
-  the list: the Together tab's bell and Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together
-  tab, or a page of a web app, `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The Together tab badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back (`dismissed`, saved with the history), or the next look would bring it back unread.
+  the list: the BookMaster tab's bell and Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together
+  page, or a page of a web app, `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The BookMaster tab's badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back (`dismissed`, saved with the history), or the next look would bring it back unread.
   Behind the app, iOS wakes Pageturner for a background refresh when it likes; **Stay connected** (`BackgroundKeepAlive`, off by default,
   `BMKeepAlive` holds the rules) loops a silent sound so the app is kept running and looks every 30 s (90 s in Low Power Mode). It mixes
   with other sound, leaves a book's audio session alone (the category is only set when it is not already `.playback`), and stops when the

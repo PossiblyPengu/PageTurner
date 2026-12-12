@@ -33,10 +33,17 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
 - **Liquid Glass:** built for iOS 26 — a tab bar that shrinks as you scroll, a mini player docked above it, floating glass controls in the reader and the player.
   Earlier versions (iOS 17+) get plain materials.
 - **BookMaster:** link once and your progress and finished sessions go to BookMaster as you read or listen (with a switch to pause that without unlinking);
-  see the other reader, accept their suggestions, comment on a book, send a passage as a quote, and see your streaks and goals. When BookMaster has you further on
-  than this phone, opening the book asks whether to jump there. Everything the other apps tell you — a suggestion, a chat message, news from Kindred or Quest Log — comes as a **banner** while Pageturner is open and is kept in a **notification list** (the bell on BookMaster's Together page); with it closed, Pageturner posts its own notification (with its own icon), and **Stay connected** (off by default) keeps it running quietly in the background so that happens within about a minute. Books are matched by ISBN / Open Library id as well as title.
+  see the other reader, accept their suggestions, comment on a book, send a passage as a quote, and see your streaks, goals and badges (the BookMaster tab, below). When BookMaster has you further on
+  than this phone, opening the book asks whether to jump there. Everything the other apps tell you — a suggestion, a chat message, news from Kindred or Quest Log — comes as a **banner** while Pageturner is open and is kept in a **notification list** (the bell at the top of the BookMaster tab); with it closed, Pageturner posts its own notification (with its own icon), and **Stay connected** (off by default) keeps it running quietly in the background so that happens within about a minute. Books are matched by ISBN / Open Library id as well as title.
   Pushes made offline are queued and replayed in order.
-- **BookMaster tab (Shelf, Together, Stats — drawn in the app now, not in BookMaster's web pages):** the shelf, the notices the rest of the suite sends, and reading time, streaks and a two-week chart from the phone itself — no account needed; when BookMaster is linked its streaks, goals, achievements, your shelf, the other reader and suggestions are on the same screen (the chat is still BookMaster's own page)
+- **BookMaster tab — all of BookMaster, native:** with BookMaster linked, every page of it is drawn by the app from one menu —
+  **Today** (streak, the year so far, what's on the go with a Continue button for books on the phone, Up next, goals, badges),
+  **Shelf** (filters, search and order; hold a book to move it, rate it, queue it on Up next or take it off), a page for every
+  **book** (stars, status, sittings, quotes and the shared thread, with notes further on sealed until you ask),
+  **Together** (the other reader, suggestions you accept or turn down right there, their shelf), **Progress** (level, figures,
+  goals you set and remove, the last 30 days, badges, and this phone's own reading time), **Find a Book** (the catalogues, a
+  barcode, the other reader's favourites), **Series**, **Wrapped** and **Profile** (your name, all your quotes, CSV/JSON export).
+  Only the chat is still BookMaster's own page, because Quest Log's encrypted room lives inside it. Unlinked, the tab offers the link.
 - **Siri, Shortcuts and Spotlight:** "Continue reading in Pageturner", "Open *Dune* in Pageturner"; every book is a Spotlight result (switch it off in Settings)
 - **Home Screen quick actions:** press and hold the app icon — continue the book you're in, open one of the others you have going, or add books
 - **Backup:** export the whole library to one zip and restore it here — also restores a backup made by the old web app (the format is in `docs/backup-format.md`)
