@@ -90,6 +90,9 @@ func fakeBookMasterChecks() {
     check("the fake series in order, the next one up the first not finished",
           run?.books.map(\.position) == [1, 2, 3, 4] && run?.next?.title == "The Fall of Hyperion"
               && run?.books[2].key == .book("b8") && run?.books[0].key == .pin("u4"))
+    check("…counted from its books, since the answer's series row carries no tally (it read \"0 of 4\")",
+          run?.series.read == 0 && run?.read == 1 && run?.progressLabel == "1 of 4 read" && run?.fraction == 0.25,
+          run?.progressLabel ?? "nil")
     check("…and a series it has no answer for is not found", BMFake.answer("series-detail", query: ["id": "zz"],
                                                                          shelf: shelf, together: together) == nil)
     let moby: BMBookPage? = answer("book", ["ub": "u1"])

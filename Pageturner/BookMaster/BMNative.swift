@@ -910,6 +910,14 @@ struct BMSeriesDetail: Decodable, Hashable {
 
     /// The first in order the reader has not finished — "next up" in the series.
     var next: Entry? { books.first { $0.status != "read" } }
+
+    /// How many of its books are read, counted here: this answer's series is the bare table row, with none of the series
+    /// list's tallies, so its own `read` is always 0 ("0 of 4 read" over a series half finished).
+    var read: Int { books.filter { $0.status == "read" }.count }
+    /// What it runs to: what it was said to have, else the books filed under it.
+    var length: Int { max(series.length, books.count) }
+    var progressLabel: String { "\(read) of \(max(length, read)) read" }
+    var fraction: Double { length > 0 ? min(1, Double(read) / Double(length)) : 0 }
 }
 
 /// What to read next, from the shelves (`/pageturner/recommendations`): authors and subjects to search, and the other

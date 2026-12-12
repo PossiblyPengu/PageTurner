@@ -321,7 +321,9 @@ struct BMBadgesPage: View {
                 ForEach(kinds, id: \.self) { kind in
                     let inKind = all.filter { BMBadgeWall.category($0) == kind }
                     VStack(spacing: 3) {
+                        // one height for every symbol, or the counts under a tall one sat lower than the rest
                         Image(systemName: BMBadgeLook.symbol(kind)).font(.footnote.weight(.semibold))
+                            .frame(height: 18)
                         Text("\(inKind.filter(\.earned).count)/\(inKind.count)")
                             .font(.subheadline.weight(.semibold)).monospacedDigit()
                         Text(BMBadgeWall.title(kind)).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)

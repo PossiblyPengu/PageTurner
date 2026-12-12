@@ -126,9 +126,9 @@ struct BMSeriesScreen: View {
             if let author = series.author, !author.isEmpty {
                 Text(author).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
             }
-            PTRibbon(fraction: series.length > 0 ? Double(series.read) / Double(series.length) : 0, onHero: true)
+            PTRibbon(fraction: detail.fraction, onHero: true)
                 .padding(.top, 4)
-            Text(series.progressLabel).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
+            Text(detail.progressLabel).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
