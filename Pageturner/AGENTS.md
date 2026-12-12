@@ -40,6 +40,12 @@ design rules.
   cannot break a build the app can't fix), and **Committed Xcode project matches project.yml** *fails* when the
   project differs from what xcodegen makes — with the pinned `XCODEGEN_PIN` version in that step; another
   xcodegen only warns, since a tool bump can rewrite the project by itself. Raise the pin when a newer tool is wanted.
+- **The compiled packages are cached between runs** (`.github/actions/ios-env` restores them, `ios-keep-packages` saves
+  them after a build that worked): Readium, sherpa-onnx and the rest compile once per Xcode build and package versions,
+  not on every push, so a run compiles only the app. The app's own outputs are never cached, so the app always
+  compiles and the warnings gate always reads a fresh compile. A new entry is saved only when the resolved versions or
+  `project.yml` change. Suspect a stale cache: raise `ios-packages-v1` in `ios-env` (or delete the `ios-packages-*`
+  entries under Actions → Caches) and the next run compiles everything again.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
   `phonindex`, `intonations` and `phondata-manifest` whatever the language). Run it again when a voice is added.
