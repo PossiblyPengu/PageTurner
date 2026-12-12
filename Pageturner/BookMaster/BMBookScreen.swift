@@ -147,17 +147,16 @@ struct BMBookScreen: View {
 
     private func shelfControls(_ row: BMShelfRow, book: Book?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(BMShelfStatus.allCases) { status in
-                        Button {
-                            bookMaster.setStatus(status, pin: row.userBookId, book: book, library: library)
-                        } label: {
-                            Text(status.label).font(.footnote.weight(.semibold)).ptChip(row.status == status.rawValue)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(row.status == status.rawValue ? .isSelected : [])
+            // wrapped, not scrolled: a sideways row was cut through a word at the card's edge ("Abando…")
+            BMFlow(spacing: 8) {
+                ForEach(BMShelfStatus.allCases) { status in
+                    Button {
+                        bookMaster.setStatus(status, pin: row.userBookId, book: book, library: library)
+                    } label: {
+                        Text(status.label).font(.footnote.weight(.semibold)).ptChip(row.status == status.rawValue)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(row.status == status.rawValue ? .isSelected : [])
                 }
             }
             HStack {
