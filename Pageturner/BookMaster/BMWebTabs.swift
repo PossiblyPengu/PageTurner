@@ -23,7 +23,9 @@ struct BookMasterTabView: View {
             }
             .navigationTitle(router.bmPage.title)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: BMDestination.self) { destination(for: $0) }
+            // inline below the pages too: a pushed page left on the automatic mode drew its large title over its own content
+            // (a series' "Series", "Badges"), since BMPageScroll's content starts under the inline bar
+            .navigationDestination(for: BMDestination.self) { destination(for: $0).navigationBarTitleDisplayMode(.inline) }
             .toolbar { barItems }
         }
     }
