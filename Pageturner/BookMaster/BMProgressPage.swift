@@ -262,22 +262,25 @@ struct BMGoalSheet: View {
     }
 }
 
-/// Every badge, by kind: the earned ones in colour with the day, the rest grey with how far along.
+/// Every badge — BookMaster's trophy wall (`AchievementsPanel`), drawn here: the whole collection at a glance on the poured
+/// surface, a switch between all, earned and locked, and a shelf per category (`BMBadgeWall`) of tiles that are all the same
+/// height whatever they hold, so the wall reads as a grid rather than a scatter.
 struct BMBadgesPage: View {
     @State private var badges: [BMBadge]?
     @State private var failure: String?
+    @State private var show: BMBadgeWall.Show = .all
     private let bookMaster = BookMaster.shared
 
     var body: some View {
         BMPageScroll(refresh: load) {
             if let badges {
-                ForEach(groups(badges), id: \.0) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        PTRunningHead(title: group.0, folio: "\(group.1.filter(\.earned).count) of \(group.1.count)")
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                            ForEach(group.1) { BMBadgeTile(badge: $0) }
-                        }
-                    }
+                if badges.isEmpty {
+                    ContentUnavailableView("No Badges Yet", systemImage: "trophy",
+                                           description: Text("Log a sitting and your first will land here."))
+                } else {
+                    summary(badges)
+                    picker(badges)
+                    wall(badges)
                 }
             } else if let failure {
                 BMFailure(message: failure) { Task { await load() } }
@@ -298,14 +301,190 @@ struct BMBadgesPage: View {
         }
     }
 
-    private func groups(_ badges: [BMBadge]) -> [(String, [BMBadge])] {
-        var order: [String] = []
-        var byKind: [String: [BMBadge]] = [:]
-        for badge in badges {
-            let kind = (badge.category ?? "other").replacingOccurrences(of: "_", with: " ").capitalized
-            if byKind[kind] == nil { order.append(kind) }
-            byKind[kind, default: []].append(badge)
+    /// How many of how many, the XP they brought, and each category's share.
+    private func summary(_ all: [BMBadge]) -> some View {
+        let earned = BMBadgeWall.count(all, .earned)
+        let xp = BMBadgeWall.xp(all)
+        let kinds = Array(BMBadgeWall.categories(all).prefix(5))
+        return VStack(alignment: .leading, spacing: 14) {
+            PTEyebrow("Badges earned", colour: .white.opacity(0.92))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(earned)").font(.ptFigure(.largeTitle))
+                Text("of \(all.count)").font(.headline).foregroundStyle(.white.opacity(0.9))
+                Spacer(minLength: 8)
+                if xp > 0 {
+                    Text("\(BMNumber.grouped(xp)) XP").font(.headline).foregroundStyle(.white.opacity(0.9))
+                }
+            }
+            PTRibbon(fraction: all.isEmpty ? 0 : Double(earned) / Double(all.count), onHero: true)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(kinds, id: \.self) { kind in
+                    let inKind = all.filter { BMBadgeWall.category($0) == kind }
+                    VStack(spacing: 3) {
+                        Image(systemName: BMBadgeLook.symbol(kind)).font(.footnote.weight(.semibold))
+                        Text("\(inKind.filter(\.earned).count)/\(inKind.count)")
+                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Text(BMBadgeWall.title(kind)).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.top, 2)
         }
-        return order.map { ($0, byKind[$0] ?? []) }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .ptHero(cornerRadius: 26)
+    }
+
+    private func picker(_ all: [BMBadge]) -> some View {
+        Picker("Show", selection: $show) {
+            ForEach(BMBadgeWall.Show.allCases) { choice in
+                Text("\(choice.label) \(BMBadgeWall.count(all, choice))").tag(choice)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    @ViewBuilder
+    private func wall(_ all: [BMBadge]) -> some View {
+        let shelves = BMBadgeWall.shelves(all, show: show)
+        if shelves.isEmpty {
+            ContentUnavailableView(show == .earned ? "Nothing Earned Yet" : "Every Badge Earned",
+                                   systemImage: show == .earned ? "trophy" : "sparkles",
+                                   description: Text(show == .earned ? "Log a sitting and your first will land here."
+                                                                     : "There is nothing left to earn. Remarkable."))
+        } else {
+            ForEach(shelves) { shelf in
+                VStack(alignment: .leading, spacing: 12) {
+                    PTRunningHead(title: shelf.title, folio: "\(shelf.earned) of \(shelf.total)")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                              spacing: 12) {
+                        ForEach(shelf.badges) { BMBadgeCard(badge: $0) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A badge category's symbol and colour (BookMaster tints its tiles the same way: books amber, pages blue, streaks rose,
+/// habit green, special purple — here in the app's own quiet colours).
+enum BMBadgeLook {
+    static func symbol(_ category: String) -> String {
+        switch category {
+        case "books": return "book.fill"
+        case "pages": return "doc.text.fill"
+        case "streak": return "flame.fill"
+        case "habit": return "leaf.fill"
+        case "special": return "sparkles"
+        default: return "trophy.fill"
+        }
+    }
+
+    static func tint(_ category: String) -> Color {
+        switch category {
+        case "pages": return .ptDenim
+        case "streak": return .ptBrick
+        case "habit": return .ptSage
+        case "special": return .ptPlum
+        default: return .ptAccent
+        }
+    }
+}
+
+/// One tile on the wall. Earned: the icon on its category's colour, a seal, the day. Locked: grey, with how far along — or,
+/// not begun, what it is worth. The description always has its two lines, so every tile is the same height.
+struct BMBadgeCard: View {
+    let badge: BMBadge
+
+    var body: some View {
+        let tint = BMBadgeLook.tint(BMBadgeWall.category(badge))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Text(badge.icon)
+                    .font(.system(size: 26))
+                    .grayscale(badge.earned ? 0 : 1)
+                    .opacity(badge.earned ? 1 : 0.5)
+                    .frame(width: 48, height: 48)
+                    .background(tint.opacity(badge.earned ? 0.16 : 0.06),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(tint.opacity(badge.earned ? 0.35 : 0.12), lineWidth: 1)
+                    }
+                Spacer(minLength: 4)
+                if badge.earned {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.body)
+                        .foregroundStyle(tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(badge.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(badge.earned ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(badge.description ?? " ")
+                    .font(.caption)
+                    .foregroundStyle(Color.ptMuted)
+                    .lineLimit(2, reservesSpace: true)
+            }
+            footer(tint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .ptCard(cornerRadius: 20)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func footer(_ tint: Color) -> some View {
+        if badge.earned {
+            HStack(spacing: 6) {
+                if let day = BMNumber.day(badge.earnedAt) {
+                    Text(day).foregroundStyle(Color.ptMuted)
+                }
+                Spacer(minLength: 4)
+                if let xp = badge.xpReward, xp > 0 {
+                    Text("+\(BMNumber.grouped(xp)) XP").foregroundStyle(tint)
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .frame(height: 16)
+        } else if badge.percent > 0 {
+            HStack(spacing: 8) {
+                PTRibbon(fraction: badge.progress)
+                Text("\(badge.percent)%")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.ptMuted)
+            }
+            .frame(height: 16)
+        } else {
+            Text(badge.xpReward.map { "+\(BMNumber.grouped($0)) XP" } ?? "Not begun")
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.ptMuted)
+                .frame(height: 16)
+        }
+    }
+
+    private var label: String {
+        var parts = [badge.name]
+        if let about = badge.description, !about.isEmpty { parts.append(about) }
+        if badge.earned {
+            parts.append(BMNumber.day(badge.earnedAt).map { "earned \($0)" } ?? "earned")
+        } else {
+            parts.append("\(badge.percent)% of the way")
+        }
+        if let xp = badge.xpReward, xp > 0 { parts.append("\(xp) XP") }
+        return parts.joined(separator: ", ")
     }
 }

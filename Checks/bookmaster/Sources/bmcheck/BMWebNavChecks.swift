@@ -56,6 +56,27 @@ func runBMWebNavChecks() {
     check("a badge reads 0/1 for earned", badge?.earned == true && badge?.progress == 1)
     let recent: BMBadge? = decode(#"{"id":"a","name":"Bookworm","icon":"🐛","earned_at":"2026-01-01"}"#)
     check("…and the overview's, which carry only their date, are earned", recent?.earned == true && recent?.progress == 1)
+    let wall = [
+        BMBadge(id: "x", name: "Odd One", icon: "?", category: "Seasonal_Event", earned: true, earnedAt: "2026-05-01"),
+        BMBadge(id: "s1", name: "Week", icon: "🔥", category: "streak", earned: false, progress: 0.2),
+        BMBadge(id: "s2", name: "Month", icon: "🗓", category: "streak", earned: false, progress: 0.7),
+        BMBadge(id: "b1", name: "Old", icon: "📖", category: "books", earned: true, earnedAt: "2026-01-01"),
+        BMBadge(id: "b2", name: "New", icon: "📚", category: "Books", earned: true, earnedAt: "2026-06-01"),
+        BMBadge(id: "n", name: "Nameless", icon: "🏆", category: nil, earned: false),
+    ]
+    let all = BMBadgeWall.shelves(wall, show: .all)
+    check("badge shelves go in BookMaster's order, a category it doesn't know after, then those with none",
+          all.map(\.category) == ["books", "streak", "seasonal_event", "other"]
+              && all.map(\.title) == ["Books", "Streaks", "Seasonal Event", "Other"], all.map(\.category).joined(separator: ","))
+    check("…earned newest first, locked closest first",
+          all[0].badges.map(\.id) == ["b2", "b1"] && all[1].badges.map(\.id) == ["s2", "s1"])
+    let locked = BMBadgeWall.shelves(wall, show: .locked)
+    check("showing the locked ones drops a shelf with none, and a shelf still counts its whole category",
+          locked.map(\.category) == ["streak", "other"] && locked[0].total == 2 && locked[0].earned == 0
+              && BMBadgeWall.shelves(wall, show: .earned).map(\.category) == ["books", "seasonal_event"])
+    check("the filter's counts", BMBadgeWall.count(wall, .all) == 6 && BMBadgeWall.count(wall, .earned) == 3
+              && BMBadgeWall.count(wall, .locked) == 3 && BMBadgeWall.shelves([], show: .all).isEmpty)
+    check("a badge's percent", BMBadge(id: "p", name: "P", icon: "", progress: 0.676).percent == 68)
     let lossy: BMOverview? = decode(#"{"stats":{"currentStreak":"4"},"goals":[{"id":"g","target":3},{"target":5},7],"booksThisYear":9}"#)
     check("a list keeps what it can read and leaves out what it cannot",
           lossy?.goals.count == 1 && lossy?.stats.currentStreak == 4 && lossy?.booksThisYear == 9 && lossy?.pagesThisYear == 0)

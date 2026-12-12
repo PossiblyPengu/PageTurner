@@ -53,9 +53,19 @@ func fakeBookMasterChecks() {
         init(from decoder: Decoder) throws { achievements = try decoder.container(keyedBy: BMKey.self).list("achievements") }
     }
     let badges: Badges? = answer("achievements")
-    check("the fake badge wall: two earned, two on their way",
-          badges?.achievements.count == 4 && badges?.achievements.filter(\.earned).count == 2
-              && badges?.achievements.first { !$0.earned }?.progress == 0.68)
+    check("the fake badge wall: nine badges in BookMaster's five categories, five earned",
+          badges?.achievements.count == 9 && badges?.achievements.filter(\.earned).count == 5
+              && badges?.achievements.first { !$0.earned }?.progress == 0.68
+              && Set(badges?.achievements.map(BMBadgeWall.category) ?? []) == Set(BMBadgeWall.order))
+    if let wall = badges?.achievements {
+        let shelves = BMBadgeWall.shelves(wall, show: .all)
+        check("…shelved in BookMaster's order, each led by what was earned, newest first, then the closest",
+              shelves.map(\.category) == BMBadgeWall.order
+                  && shelves.first?.badges.map(\.name) == ["Bookworm", "First Chapter", "Bibliophile"]
+                  && shelves.first.map { "\($0.earned) of \($0.total)" } == "2 of 3",
+              shelves.map { "\($0.category): \($0.badges.map(\.name))" }.joined(separator: "; "))
+        check("…and the XP is the earned badges' (200 + 100 + 50 + 250 + 150)", BMBadgeWall.xp(wall) == 750)
+    }
     let theirs: BMTheirShelf? = answer("partner-shelf")
     check("the fake partner shelf: Sam, a year, four books", theirs?.name == "Sam" && theirs?.books.count == 4
               && theirs?.booksThisYear == 17 && theirs?.books.first?.percent == 41)

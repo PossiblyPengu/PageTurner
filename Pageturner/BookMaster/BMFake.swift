@@ -66,13 +66,18 @@ enum BMFake {
                          {"id":"u4","title":"Hyperion","author":"Dan Simmons","percent":64,"status":"reading"}]}
     """
 
-    /// The badge wall: two earned, two on their way.
+    /// The badge wall, in BookMaster's categories: some earned, some on their way, one not begun (it shows its XP).
     static let badgesJSON = """
     {"achievements":[
-      {"id":"a1","name":"Bookworm","description":"Finish 25 books","icon":"🐛","category":"reading","xp_reward":200,"earned":true,"earned_at":"2026-12-02 10:00:00","progress":1},
-      {"id":"a2","name":"Week Warrior","description":"Read seven days in a row","icon":"🔥","category":"streaks","xp_reward":100,"earned":true,"earned_at":"2026-11-28 21:15:00","progress":1},
-      {"id":"a3","name":"Bibliophile","description":"Finish 50 books","icon":"📚","category":"reading","xp_reward":400,"earned":false,"earned_at":null,"progress":0.68},
-      {"id":"a4","name":"Month of Pages","description":"Read thirty days in a row","icon":"🗓️","category":"streaks","xp_reward":300,"earned":false,"earned_at":null,"progress":0.2}]}
+      {"id":"a1","name":"Bookworm","description":"Finish 25 books","icon":"🐛","category":"books","xp_reward":200,"earned":true,"earned_at":"2026-12-02 10:00:00","progress":1},
+      {"id":"a2","name":"Week Warrior","description":"Read seven days in a row","icon":"🔥","category":"streak","xp_reward":100,"earned":true,"earned_at":"2026-11-28 21:15:00","progress":1},
+      {"id":"a3","name":"Bibliophile","description":"Finish 50 books","icon":"📚","category":"books","xp_reward":400,"earned":false,"earned_at":null,"progress":0.68},
+      {"id":"a4","name":"Month of Pages","description":"Read thirty days in a row","icon":"🗓️","category":"streak","xp_reward":300,"earned":false,"earned_at":null,"progress":0.2},
+      {"id":"a5","name":"First Chapter","description":"Finish your first book","icon":"📖","category":"books","xp_reward":50,"earned":true,"earned_at":"2026-01-09 19:40:00","progress":1},
+      {"id":"a6","name":"Ten Thousand","description":"Read 10,000 pages","icon":"📜","category":"pages","xp_reward":250,"earned":true,"earned_at":"2026-10-14 22:05:00","progress":1},
+      {"id":"a7","name":"Page Mountain","description":"Read 25,000 pages","icon":"⛰️","category":"pages","xp_reward":500,"earned":false,"earned_at":null,"progress":0.48},
+      {"id":"a8","name":"Night Owl","description":"Log a sitting after midnight","icon":"🦉","category":"habit","xp_reward":75,"earned":false,"earned_at":null,"progress":0},
+      {"id":"a9","name":"Kindred Spirits","description":"Finish a book your reading partner suggested","icon":"🤝","category":"special","xp_reward":150,"earned":true,"earned_at":"2026-08-03 12:00:00","progress":1}]}
     """
 
     /// Sam's shelf and year.

@@ -443,7 +443,8 @@ design rules.
   a book, a series, the notifications, the badges, this phone's figures, the quotes). Go there with `router.showBookMaster(_:then:)`.
   The layers: `BMNative.swift` (pure, Linux-checked — the answers' shapes, decoded leniently through `BMKey`/`BMLossy` because D1 sends
   snake_case and camelCase side by side, a boolean as 0/1 and a list row this build cannot read must not take the answer with it; and the
-  arithmetic the pages show: `BMShelfView`, `BMToday`, `BMUpNext`, `BMPercent`, `BMNumber`), `BookMasterPages.swift` (one call per bridge
+  arithmetic the pages show: `BMShelfView`, `BMToday`, `BMUpNext`, `BMBadgeWall` — the badges shelved as BookMaster's
+  trophy wall shelves them —, `BMPercent`, `BMNumber`), `BookMasterPages.swift` (one call per bridge
   route: `read`/`readData`/`write` in `BookMasterClient`; writes are never queued — a page shows what came back), `BMNativeKit.swift` (the
   pieces every page uses: `BMPageScroll`, `BMCover`, `BMStars`, `BMRowCard`, `BMRowMenu` + `BMRemoveDialog` — the one hold menu for a shelf
   row — `BMGoalCard`, `BMBars`, `BMFlow`, `BMShelfMatchKey`, and `BookMaster.setStatus/rate/unshelve/toggleUpNext`), and a file per page

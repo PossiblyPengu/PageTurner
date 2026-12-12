@@ -338,6 +338,98 @@ struct BMBadge: Decodable, Hashable, Identifiable {
         earned = c.bool("earned") ?? (earnedAt != nil)
         progress = min(1, max(0, c.double("progress") ?? (earned ? 1 : 0)))
     }
+
+    /// How far along, as a whole percent — what a locked badge's bar says beside it.
+    var percent: Int { Int((progress * 100).rounded()) }
+}
+
+/// The badge wall, arranged as BookMaster's own (`AchievementsPanel`): shelves in its category order, each leading with what
+/// was earned, newest first, and then what is closest — sixty-odd tiles in one grid, most of them locked, read as noise.
+/// A shelf's count is always out of the whole category, whatever is being shown.
+enum BMBadgeWall {
+    enum Show: String, CaseIterable, Identifiable, Hashable {
+        case all, earned, locked
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .all: return "All"
+            case .earned: return "Earned"
+            case .locked: return "Locked"
+            }
+        }
+        func admits(_ badge: BMBadge) -> Bool {
+            switch self {
+            case .all: return true
+            case .earned: return badge.earned
+            case .locked: return !badge.earned
+            }
+        }
+    }
+
+    struct Shelf: Hashable, Identifiable {
+        var category: String
+        var earned: Int
+        var total: Int
+        var badges: [BMBadge]
+        var id: String { category }
+        var title: String { BMBadgeWall.title(category) }
+    }
+
+    /// BookMaster's categories, in its order (`Achievement['category']`); anything newer follows, as it first comes.
+    static let order = ["books", "pages", "streak", "habit", "special"]
+
+    static func category(_ badge: BMBadge) -> String {
+        let named = (badge.category ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        return named.isEmpty ? "other" : named
+    }
+
+    static func title(_ category: String) -> String {
+        switch category {
+        case "books": return "Books"
+        case "pages": return "Pages"
+        case "streak": return "Streaks"
+        case "habit": return "Habit"
+        case "special": return "Special"
+        default: return category.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    /// Earned before locked; earned newest first; locked closest first; then by name, so the order never shuffles.
+    static func byRelevance(_ a: BMBadge, _ b: BMBadge) -> Bool {
+        if a.earned != b.earned { return a.earned }
+        if a.earned {
+            let left = a.earnedAt ?? "", right = b.earnedAt ?? ""
+            if left != right { return left > right }
+        } else if a.progress != b.progress {
+            return a.progress > b.progress
+        }
+        return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+    }
+
+    static func categories(_ all: [BMBadge]) -> [String] {
+        var seen: [String] = []
+        for badge in all {
+            let kind = category(badge)
+            if !seen.contains(kind) { seen.append(kind) }
+        }
+        return order.filter(seen.contains) + seen.filter { !order.contains($0) }
+    }
+
+    static func shelves(_ all: [BMBadge], show: Show) -> [Shelf] {
+        categories(all).compactMap { kind in
+            let inKind = all.filter { category($0) == kind }
+            let shown = inKind.filter(show.admits).sorted(by: byRelevance)
+            guard !shown.isEmpty else { return nil }
+            return Shelf(category: kind, earned: inKind.filter(\.earned).count, total: inKind.count, badges: shown)
+        }
+    }
+
+    /// The XP the earned badges brought.
+    static func xp(_ all: [BMBadge]) -> Int {
+        all.filter(\.earned).reduce(0) { $0 + max(0, $1.xpReward ?? 0) }
+    }
+
+    static func count(_ all: [BMBadge], _ show: Show) -> Int { all.filter(show.admits).count }
 }
 
 /// What the Today page and the Progress page lead with (`/pageturner/overview`).
