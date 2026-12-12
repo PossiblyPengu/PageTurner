@@ -36,7 +36,7 @@ const run = (extra = {}) => spawnSync("bash", [resolve("Tools/publish-release.sh
 });
 const calls = () => readFileSync(join(dir, "commands"), "utf8").trim().split("\n").map(JSON.parse);
 
-// The script hands the AltStore source to Python, as the macOS runner has it. Where the shell has no
+// The script hands the update feed to Python, as the runner has it. Where the shell has no
 // working python3 (Windows' Store alias answers but runs nothing), there is nothing here to check.
 const hasPython = spawnSync("bash", ["-c", "python3 --version"], { encoding: "utf8" }).status === 0;
 
@@ -50,12 +50,34 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
     expect(publish).toBeGreaterThan(-1);
     expect(rolling).toBeGreaterThan(publish);
     expect(commands.some((c) => c.includes("delete"))).toBe(false);
-    const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
-    // SideStore's quick fields point at the rolling alias (always the newest build); the
-    // versions row keeps this build's own URL so the history it grows installs what it names.
-    expect(source.apps[0].downloadURL).toBe("https://github.com/owner/repo/releases/download/ios-latest/Pageturner.ipa");
-    expect(source.apps[0].versions[0].downloadURL).toBe("https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa");
-    expect(source.apps[0].versions[0].buildVersion).toBe("110");
+    const feed = JSON.parse(readFileSync(join(dir, "update.json")));
+    // what Settings → Updates reads: the newest build first, its own IPA (never the rolling alias), read off the IPA
+    expect(feed.channel).toBe("nightly");
+    expect(feed.bundleIdentifier).toBe("io.github.possiblypengu.pageturner");
+    expect(feed.builds[0]).toMatchObject({
+      version: "2.7.0",
+      build: 110,
+      ipa: "https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa",
+    });
+    expect(feed.builds[0].notes).toContain("Build 42");
+    expect(commands.some((c) => c.some((a) => String(a).includes("altstore")))).toBe(false);
+  });
+
+  it("carries the published history forward, newest first, and drops rows that point at a rolling alias", () => {
+    writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash
+# stands in for the published feed: write it where -o says
+while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
+cat > "$out" <<'JSON'
+{"builds":[{"version":"2.6.0","build":100,"ipa":"https://github.com/owner/repo/releases/download/ios-build-41/Pageturner.ipa"},
+           {"version":"2.6.0","build":99,"ipa":"https://github.com/owner/repo/releases/download/ios-latest/Pageturner.ipa"},
+           {"version":"2.7.0","build":110,"ipa":"https://github.com/owner/repo/releases/download/ios-build-40/Pageturner.ipa"}]}
+JSON
+`, { mode: 0o755 });
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    const feed = JSON.parse(readFileSync(join(dir, "update.json")));
+    expect(feed.builds.map((b) => b.build)).toEqual([110, 100]);
+    expect(feed.builds[0].ipa).toContain("ios-build-42");
   });
 
   it.each(["create:ios-build-42", "edit:ios-build-42"])("does not touch the working release when %s fails", (step) => {

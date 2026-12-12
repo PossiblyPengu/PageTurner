@@ -19,7 +19,7 @@ design rules.
 - There is no Mac on this machine — builds run on GitHub Actions macOS runners.
   `.github/workflows/ios.yml` installs XcodeGen, generates the project from `project.yml`,
   builds Release unsigned (`CODE_SIGNING_ALLOWED=NO`) and uploads `Pageturner.ipa` (artifact
-  `Pageturner-ipa`). Install it with AltStore/SideStore/Sideloadly unless the project only needs a look:
+  `Pageturner-ipa`). Install it with Sideloadly unless the project only needs a look:
   `Pageturner.xcodeproj` **is committed** (Xcode 16 synchronized folders, so a new Swift file under
   `Pageturner/` joins the target with no project edit), because Run and the app's build tool both need
   a project in the repository. CI still regenerates it from `project.yml` before building, so a
@@ -43,17 +43,20 @@ design rules.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
   `phonindex`, `intonations` and `phondata-manifest` whatever the language). Run it again when a voice is added.
-- AltStore/SideStore feeds: `Tools/make-altstore-source.py` writes `altstore.json` (versions history,
-  news, `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys — AltStore refuses a mismatch).
-  `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`);
-  `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes both as
-  `pageturner.pages.dev/altstore[-nightly].json`; screens are pinned from a simulator run (`screens-baseline/README.md`).
+- **Installed with Sideloadly** (Dec 2026: the AltStore / SideStore sources, the combined "every app" source and their
+  install buttons were removed — do not bring them back). Update feeds: `Tools/make-update-feed.py` writes `update.json`
+  (`{app, bundleIdentifier, channel, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
+  fifteen at most, read off the IPA itself; each row's `ipa` is that build's own release asset, never a rolling alias).
+  `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`, tested in
+  `tests/ios-release.test.js`); `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes them as
+  `pageturner.pages.dev/update[-nightly].json` and the IPAs as `/Pageturner.ipa` and `/Pageturner-beta.ipa`.
   `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
-  `buildVersion` with `CFBundleVersion` (every build number rises, which is what AltStore/SideStore compare) and tells
-  the reader a newer build is published — it never installs one, because a sideloaded app can't replace itself. The
-  reader follows one channel (`updater-channel`: stable unless chosen): a build on it is what the row reports, and one on
-  the other only says that a newer build is published over there (`Updater.elsewhere`, with the way to switch). A build
-  the reader skipped (`updater-skip-build`, one number, not a watermark) is not offered again; the ones after it are.
+  `build` with `CFBundleVersion` (every build number rises) and tells the reader a newer build is published, with **Send
+  the IPA to Your Computer** (a share sheet with the build's IPA link, for Sideloadly) — it never installs one, because a
+  sideloaded app can't replace itself. The reader follows one channel (`updater-channel`: stable unless chosen): a build
+  on it is what the row reports, and one on the other only says that a newer build is published over there
+  (`Updater.elsewhere`, with the way to switch). A build the reader skipped (`updater-skip-build`, one number, not a
+  watermark) is not offered again; the ones after it are. Screens are pinned from a simulator run (`screens-baseline/README.md`).
 - `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`Tools/simulator-shots.sh`) and photographed; the
   `simulator-screens` artifact holds PNGs, the app's log and any crash report. The launch arguments

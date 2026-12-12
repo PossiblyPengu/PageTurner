@@ -83,8 +83,8 @@ jobs:
           path: sdk-probe.txt
           if-no-files-found: ignore
 
-      # The build number is this run's number, so every build is newer than the last and AltStore / SideStore
-      # (which update only when it rises) see each one as an update.
+      # The build number is this run's number, so every build is newer than the last — which is what the app's own
+      # update check (Settings → Updates, reading update.json) compares.
       - name: Build unsigned app
         env:
           HARDCOVER_API: ${{ secrets.HARDCOVER_API }}

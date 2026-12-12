@@ -58,26 +58,19 @@ The app isn't on the App Store. Releases on GitHub carry an unsigned `Pageturner
 - **Stable:** the [latest release](https://github.com/PossiblyPengu/PageTurner/releases/latest) — cut from the *iOS release* workflow (Actions → Run workflow; it makes the `v*` tag) or a pushed `v*` tag.
 - **Nightly:** the [ios-latest build](https://github.com/PossiblyPengu/PageTurner/releases/tag/ios-latest) — every green build on `main`.
 
-Install it with [AltStore](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), signing with your Apple ID. A free Apple ID signs for 7 days — keep AltStore or SideStore running to refresh it automatically.
+Install it with [Sideloadly](https://sideloadly.io) on a Mac or PC: download the IPA, plug the iPhone in, drop the IPA into Sideloadly and sign with your Apple ID. A free Apple ID's signature lasts 7 days; Sideloadly can renew it over Wi-Fi while the computer is on. [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the download links: `pageturner.pages.dev/Pageturner.ipa` (the latest release) and `pageturner.pages.dev/Pageturner-beta.ipa` (the nightly).
 
 To link BookMaster, tap the gear in the library → **Link BookMaster** (or the button on the BookMaster tab).
 
-### Update without reinstalling by hand
+### Updates
 
-Add a source once in AltStore or SideStore (Sources → +) and new builds show up as updates — [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has tap-to-add buttons for both apps:
+**Settings → Updates** says whether a newer build is published, which channel it is from (stable or nightly — you pick which to follow; a newer build on the other is mentioned quietly) and what changed, and **Send the IPA to Your Computer** hands that build's IPA to AirDrop, Messages or Mail for Sideloadly. A build you skip is not offered again. The app can't install the update itself (a sideloaded app can't replace itself); Sideloadly installs it over the app, which keeps your library when it is signed with the same Apple ID.
 
-- Stable: `https://pageturner.pages.dev/altstore.json`
-- Nightly: `https://pageturner.pages.dev/altstore-nightly.json`
+It reads two small feeds, `pageturner.pages.dev/update.json` (stable) and `/update-nightly.json` (nightly), which redirect to `update.json` on the rolling `ios-stable` and `ios-latest` releases. Each lists the newest builds first — version, build, date, notes and that build's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
 
-(Those redirect to the rolling-release feeds, so `releases/download/ios-stable/altstore.json` and `releases/download/ios-latest/altstore.json` work too.) The feed lists recent versions with notes and the permissions the IPA actually declares; a news entry per stable release is what makes the apps badge the update.
+Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again.
 
-One source lists every app of mine, Pageturner among them: `https://pageturner.pages.dev/apps.json` (`releases/download/apps-latest/apps.json`). It is written out of each app's own feed — `Tools/apps.json` names them, in the order they are listed — and published with every Pageturner build, every few hours for the others, and on demand (**Every app, one source** in Actions). Adding another app is one line in that list; an app whose feed is in a private repository takes a `SOURCES_TOKEN` secret that can read it.
-
-Pageturner checks those same feeds itself: **Settings → Updates** says whether a newer build is published, which channel it is from, and what changed — with the source link to copy. It follows the channel you pick (stable or nightly) and says, quietly, when a newer build is on the other one; a build you skip is not offered again. It can't install the update (a sideloaded app can't replace itself): AltStore or SideStore does, from the source added once.
-
-Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again. (An update over the app keeps your library; a lapsed signature deletes it.)
-
-Every green build on `main` publishes the nightly source (the **Publish iOS build** workflow does the same by hand for any run you pick); every `v*` tag refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
+Every green build on `main` publishes the nightly; every release (the **iOS release** workflow, or a pushed `v*` tag) refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
 
 ### Build
 
@@ -109,8 +102,8 @@ else. The old web app is in git history (the last commit that has it is `f251bbf
 Cloudflare Pages, because the app or its installs depend on it:
 
 - **The backend** — `functions/`: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story`. See **The iOS app** above.
-- **Stable addresses** — `docs/_redirects`: `/altstore.json`, `/altstore-nightly.json` and the IPA, which installed
-  AltStore / SideStore sources already point at. They redirect to the rolling GitHub releases.
+- **Stable addresses** — `docs/_redirects`: the IPAs (`/Pageturner.ipa`, `/Pageturner-beta.ipa`) and the update feeds the
+  app reads (`/update.json`, `/update-nightly.json`). They redirect to the rolling GitHub releases.
 - **Two pages** — `docs/about.html` (the install page, also served at `/`) and `docs/privacy.html` (the privacy policy).
 - **`docs/sw.js`** — a service worker that only retires the old web app in a browser that still has it installed:
   it clears that app's caches and unregisters itself. Delete it once nobody could still have the app installed.
