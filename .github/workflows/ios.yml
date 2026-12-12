@@ -12,6 +12,7 @@ on:
       - ".github/workflows/ios.yml"
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
+      - ".github/actions/ios-keep-packages/**"
   # a pull request is built too (never published): nothing else compiles the app before main does
   pull_request:
     paths:
@@ -22,6 +23,7 @@ on:
       - ".github/workflows/ios.yml"
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
+      - ".github/actions/ios-keep-packages/**"
 
 concurrency:
   group: ios-${{ github.ref }}

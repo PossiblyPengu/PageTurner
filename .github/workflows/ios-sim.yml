@@ -23,6 +23,7 @@ on:
       - "Tools/simulator-shots.sh"
       - ".github/workflows/ios-sim.yml"
       - ".github/actions/ios-env/**"
+      - ".github/actions/ios-keep-packages/**"
 
 concurrency:
   group: ios-sim-${{ github.ref }}
@@ -50,6 +51,9 @@ jobs:
 
       - name: iOS build environment
         uses: ./.github/actions/ios-env
+        with:
+          derived-data: build-sim
+          products: Debug-iphonesimulator
 
       - name: Create a simulator
         id: sim
@@ -88,6 +92,13 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee xcodebuild-sim.log
+
+      # both halves build the same app: whichever saves first keeps the packages, the other's save is turned away
+      - name: Keep the compiled packages
+        continue-on-error: true
+        uses: ./.github/actions/ios-keep-packages
+        with:
+          log: xcodebuild-sim.log
 
       - name: Report compiler diagnostics
         if: always()

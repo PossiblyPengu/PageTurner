@@ -1,5 +1,13 @@
 name: iOS build environment
-description: Xcode, the SwiftPM cache and a generated XcodeGen project — shared by the IPA and simulator builds so versions pin in one place.
+description: Xcode, the compiled Swift packages from the last run and a generated XcodeGen project — shared by the IPA and simulator builds so versions pin in one place.
+
+inputs:
+  derived-data:
+    description: "The build's -derivedDataPath (the IPA build uses build, the simulator build build-sim)."
+    default: build
+  products:
+    description: "The products folder the build writes under Build/Products (Release-iphoneos, Debug-iphonesimulator)."
+    default: Release-iphoneos
 
 runs:
   using: composite
@@ -10,7 +18,59 @@ runs:
         # and the app stopped compiling until it was patched
         xcode-version: "26"
 
+    # Readium, sherpa-onnx and the rest compiled again on every run: about five of the IPA build's eleven minutes.
+    # Their sources and compiled output (and the build's module cache) are kept between runs instead, so only the
+    # app recompiles. The app's own outputs are left out — a fresh checkout dates every app source "now", so they
+    # would be rebuilt whatever the cache held. The entry is per Xcode build (a module from another compiler cannot
+    # be reused) and per products folder; the key's tail says which package versions it holds and is written after
+    # the build by ios-keep-packages, which saves a new entry only when that tail changed. The restore asks for no
+    # tail at all, so it always takes the most recent entry for this Xcode.
+    - name: Name the package cache
+      id: packages-key
+      shell: bash
+      env:
+        DD: ${{ inputs.derived-data }}
+        PRODUCTS: ${{ inputs.products }}
+      run: |
+        xcode=$(xcodebuild -version | awk '/^Xcode/ {v=$2} /^Build version/ {b=$3} END {print v "-" b}')
+        prefix="ios-packages-v1-${RUNNER_ARCH}-xcode${xcode}-${PRODUCTS}-"
+        # A pattern naming a folder takes all of it, so the build folders are listed entry by entry (the `*`) and
+        # the app's own entries struck out after them.
+        paths=$(printf '%s\n' \
+          "$DD/SourcePackages" \
+          "$DD/ModuleCache.noindex" \
+          "$DD/Build/Intermediates.noindex/*" \
+          "!$DD/Build/Intermediates.noindex/Pageturner.build" \
+          "$DD/Build/Products/$PRODUCTS/*" \
+          "!$DD/Build/Products/$PRODUCTS/Pageturner*" \
+          "!$DD/Build/Products/$PRODUCTS/Payload")
+        # the step's outputs for the restore below, the job's environment for ios-keep-packages after the build
+        printf 'prefix=%s\npaths<<PT_EOF\n%s\nPT_EOF\n' "$prefix" "$paths" >> "$GITHUB_OUTPUT"
+        printf 'PT_PACKAGES_PREFIX=%s\nPT_PACKAGES_PATHS<<PT_EOF\n%s\nPT_EOF\n' "$prefix" "$paths" >> "$GITHUB_ENV"
+        # Xcode's build system also compares a file's device and inode, which every restore changes: without this
+        # it would take each restored package output for a new file and compile everything again.
+        defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
+
+    - name: Restore the compiled packages
+      id: packages
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.packages-key.outputs.paths }}
+        key: ${{ steps.packages-key.outputs.prefix }}latest
+        restore-keys: ${{ steps.packages-key.outputs.prefix }}
+
+    - name: Note what was restored
+      shell: bash
+      env:
+        MATCHED: ${{ steps.packages.outputs.cache-matched-key }}
+      run: |
+        echo "PT_PACKAGES_MATCHED=$MATCHED" >> "$GITHUB_ENV"
+        echo "Compiled packages: ${MATCHED:-none (this run compiles them all)}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+    # SwiftPM's own clone cache only matters when there are no packages to restore (a new Xcode): then it saves
+    # cloning sherpa-onnx and the rest afresh. When the packages were restored it would be 430 MB fetched for nothing.
     - name: Cache Swift packages (Readium)
+      if: steps.packages.outputs.cache-matched-key == ''
       uses: actions/cache@v4
       with:
         path: ~/Library/Caches/org.swift.swiftpm
@@ -24,6 +84,10 @@ runs:
         # workflow carries: with the pinned tool the committed project must match, with another one it only warns
         echo "xcodegen $(xcodegen --version 2>&1 | head -1)" | tee -a "$GITHUB_STEP_SUMMARY"
       shell: bash
+      env:
+        # brew otherwise updates itself first: seconds spent on formulae this job never installs
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
     - name: Generate Xcode project
       run: xcodegen

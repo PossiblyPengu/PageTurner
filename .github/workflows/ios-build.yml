@@ -98,10 +98,20 @@ jobs:
             -derivedDataPath build \
             -skipPackagePluginValidation \
             -skipMacroValidation \
+            -showBuildTimingSummary \
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             HARDCOVER_API="$HARDCOVER_API" \
             build 2>&1 | tee xcodebuild.log
+
+      # The packages this build compiled, kept for the next run (ios-env restored the last ones before it). Straight
+      # after the build, so a check failing further down does not throw away packages that compiled fine. The app's
+      # own outputs are never kept, so the app compiles on every run and the warnings gate below always reads it.
+      - name: Keep the compiled packages
+        continue-on-error: true   # a cache that could not be saved costs the next run time, never this build
+        uses: ./.github/actions/ios-keep-packages
+        with:
+          log: xcodebuild.log
 
       # The Readium sources the build resolved, so the UI code can be written
       # against the real 3.x signatures instead of memory (read them from the artifact).
