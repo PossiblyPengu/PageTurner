@@ -1,7 +1,7 @@
 # Pageturner — Liquid Glass design plan
 
 Target: the iOS 26 design language (Liquid Glass), with plain-material fallbacks
-down to the iOS 17 deployment target. Built with Xcode 26, so system controls
+down to the iOS 17 deployment target. Built with Xcode 27, so system controls
 (navigation bars, toolbars, tab bars, sheets, menus, alerts) pick up the glass
 look on their own. Custom glass is added only where the system doesn't supply
 it: floating reader chrome, the mini player, the library's hero card.

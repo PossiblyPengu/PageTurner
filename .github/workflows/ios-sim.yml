@@ -35,7 +35,7 @@ permissions:
 jobs:
   screens:
     name: screens (${{ matrix.set }})
-    runs-on: macos-15
+    runs-on: xcode-27   # the same image and Xcode as the IPA build (ios-build.yml)
     timeout-minutes: 60
     # the baselines pull request (its own step below); photographing needs nothing but read
     permissions:

@@ -38,8 +38,12 @@ design rules.
 - Two gates in `ios-build.yml` keep that true: **No warnings in the app's own code** fails the build on any
   `warning:` whose path is under `Pageturner/` (not `build/SourcePackages`, so a Readium or SDK deprecation
   cannot break a build the app can't fix), and **Committed Xcode project matches project.yml** *fails* when the
-  project differs from what xcodegen makes — with the pinned `XCODEGEN_PIN` version in that step; another
-  xcodegen only warns, since a tool bump can rewrite the project by itself. Raise the pin when a newer tool is wanted.
+  project differs from what xcodegen makes, and uploads the project it made as the `xcodeproj-generated` artifact —
+  commit that. XcodeGen is installed at one exact version (`XCODEGEN_VERSION` in `.github/actions/ios-env`, from
+  its GitHub release, not brew), so the gate is always strict; raising the version means committing its project too.
+- **Xcode:** CI builds on GitHub's `xcode-27` runner image (macOS 27) with the newest stable Xcode 27.x
+  (`xcode-version: "27"` in `ios-env`). The major is pinned on purpose: moving to Xcode 28 is an edit to `runs-on`
+  in `ios-build.yml` and `ios-sim.yml` and to `ios-env`, made when the app is ready for it.
 - **The compiled packages are cached between runs** (`.github/actions/ios-env` restores them, `ios-keep-packages` saves
   them after a build that worked): Readium, sherpa-onnx and the rest compile once per Xcode build and package versions,
   not on every push, so a run compiles only the app. The app's own outputs are never cached, so the app always
