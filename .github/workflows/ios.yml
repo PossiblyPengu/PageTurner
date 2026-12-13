@@ -13,6 +13,8 @@ on:
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
       - ".github/actions/ios-keep-packages/**"
+  # Run workflow, on any branch: a build to try out, never published (only a push to main publishes)
+  workflow_dispatch:
   # a pull request is built too (never published): nothing else compiles the app before main does
   pull_request:
     paths:
