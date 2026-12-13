@@ -12,6 +12,15 @@ struct ReadingSession: Codable, Identifiable, Hashable {
     var progressStart: Double
     var progressEnd: Double
     var audio: Bool
+    /// Of a book's sitting, the part the read-aloud voice read (`VoiceTally`): the minutes it spoke, those minutes as
+    /// they would have run at 1×, and the share of the book it covered. Nil without read-aloud, and in sittings kept
+    /// before these were (they decode as nil, and a backup from here reads on an older app that ignores them).
+    var voiceMinutes: Double? = nil
+    var voiceMinutesAt1x: Double? = nil
+    var voiceSpan: Double? = nil
+
+    /// Read aloud more than read: the voice spoke for at least half of it.
+    var mostlyListened: Bool { !audio && (voiceMinutes ?? 0) * 2 >= minutes && (voiceMinutes ?? 0) > 0 }
 }
 
 /// Totals, streaks and a daily chart worked out from the sittings. Pure logic —

@@ -56,17 +56,17 @@ struct ReadingNowView: View {
             .first { ($0.progression ?? 0) < 0.001 && $0.id != current?.id }
     }
 
-    /// "~2 h 10 min left": at this reader's pace for a book of text, and at the speed it plays at for an audiobook.
+    /// "~2 h 10 min left": for an audiobook at the speed it plays at; for a book of text at this reader's pace, or —
+    /// one they have been listening to — at the read-aloud voice's, at the speed it is set to.
     private func timeLeft(_ book: Book) -> String? {
         if book.isAudio {
             return ReadingPace.listeningLeft(position: book.audioPosition, progress: book.progression,
                                              rate: AudioPlayer.startingRate(for: book))
                 .map { ReadingPace.label(minutesLeft: $0) }
         }
-        guard let pace = ReadingPace.minutesPerBook(log.sessions, bookID: book.id),
-              let left = ReadingPace.minutesLeft(progress: book.progression ?? 0, minutesPerBook: pace)
-        else { return nil }
-        return ReadingPace.label(minutesLeft: left)
+        return ReadingPace.bookMinutesLeft(log.sessions, bookID: book.id, progress: book.progression ?? 0,
+                                           voiceRate: ReaderSettings.load().speechRate)
+            .map { ReadingPace.label(minutesLeft: $0) }
     }
 
     /// "Done around Mar 2 at this pace", from the last three weeks of sittings with this book.

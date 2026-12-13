@@ -25,7 +25,7 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
   **sentence**, the **line** (a soft band across the page at the line the voice is on) and the **word**. Device voices report each word; for a neural voice the word is worked out from
   how far the audio has played, and the next sentence is made while the current one is said so they follow without a gap. Voices are labelled Siri / Enhanced / Premium (iOS decides which of Siri's
   voices apps may use; whatever it offers is listed), and the neural ones cover the rest
-- **Reading tab:** the book you are in — cover, how far along, time left at your pace — one tap back to where you stopped, and the others you have begun.
+- **Reading tab:** the book you are in — cover, how far along, time left at your pace (or the read-aloud voice's at its set speed, for a book you have been listening to) — one tap back to where you stopped, and the others you have begun.
 - **Library:** All / Books / Audiobooks, a status filter, **shelves** (named collections, and a cover dragged onto one is filed there), an **Up next** shelf from BookMaster, search, sort, a **select mode** for
   bulk shelves / find details / remove, covers (designed jackets when there's no art), book details with description, year and ISBN, metadata lookup
   (Hardcover first, then Open Library, Google Books and Apple Books for what it lacks — a hit already on the BookMaster shelf is pinned, never duplicated), mark as finished / start over; import from Files, a **zip of books**, or "Open in Pageturner";

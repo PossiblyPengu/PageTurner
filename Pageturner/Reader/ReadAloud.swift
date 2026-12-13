@@ -180,6 +180,9 @@ final class ReadAloud: NSObject, ObservableObject {
     /// Called for each sentence begun while the page is not on screen — the narration has carried the reader's
     /// place to it, and nothing else will say so.
     var onNarrated: ((Locator) -> Void)?
+    /// Called with each stretch the voice spoke: its seconds, the speed it was said at, and where in the book (0…1)
+    /// it went from and to — the reader keeps them with its sitting (`VoiceTally`), on screen or not.
+    var onSpoke: ((_ seconds: TimeInterval, _ rate: Double, _ from: Double, _ to: Double) -> Void)?
     /// The page is in front of the reader. Left (to another tab, or the library) the narration goes on, but
     /// nothing is chased, painted or measured per word on a page nobody sees; coming back catches the page up.
     private(set) var onScreen = true
@@ -735,9 +738,19 @@ final class ReadAloud: NSObject, ObservableObject {
 
     /// Takes effect from the next sentence.
     func setRate(_ value: Double) {
+        let was = rate
         rate = value
         tuning.multiplier = value
         neural.speed = value
+        guard was != value else { return }
+        // the time left follows the new speed at once (twice as fast, half as long), and the measuring starts again
+        // from here: time spoken at the old speed says nothing of the new one
+        estimatedDuration = NarrationProgress.rescaled(estimatedDuration, from: was, to: value)
+        estimatedRemaining = estimatedDuration.map { max($0 * (1 - currentProgression), 0) }
+        startProgression = nil
+        playedSeconds = 0
+        if lastTickAt != nil { lastTickAt = Date() }
+        if isActive { publishNowPlaying() }
     }
 
     /// What is lit changes at once, even in the middle of a sentence.
@@ -1305,19 +1318,24 @@ final class ReadAloud: NSObject, ObservableObject {
         if let deadline = sleepDeadline {
             sleepRemaining = max(0, deadline.timeIntervalSince(now))
         }
+        var spoken: TimeInterval = 0
         if case .playing = synthesizer.state, let last = lastTickAt {
-            playedSeconds += now.timeIntervalSince(last)
+            spoken = now.timeIntervalSince(last)
+            playedSeconds += spoken
         }
         // key off the synthesizer, not isPlaying: a .paused report arrives a moment after the pause,
         // and the time since the last sentence is spoken time only if it is still being said
         if case .playing = synthesizer.state { lastTickAt = now } else { lastTickAt = nil }
         guard let prog = locator.locations.totalProgression, prog.isFinite else { return }
+        if spoken > 0 { onSpoke?(spoken, rate, currentProgression, prog) }
         if startProgression == nil { startProgression = prog }
         currentProgression = prog
-        // under ~0.2% read the ratio is mostly noise; past it, the estimate holds
-        guard let start = startProgression, prog - start >= 0.002, playedSeconds >= 10 else { return }
-        let whole = playedSeconds / (prog - start)
-        if whole.isFinite { estimatedDuration = whole }
+        // under ~0.2% read the ratio is mostly noise; past it, the estimate holds — and until then one carried over
+        // from a change of speed (`setRate`) keeps counting down with the voice
+        if let start = startProgression, prog - start >= 0.002, playedSeconds >= 10 {
+            let whole = playedSeconds / (prog - start)
+            if whole.isFinite { estimatedDuration = whole }
+        }
         estimatedRemaining = estimatedDuration.map { max($0 * (1 - prog), 0) }
     }
 

@@ -48,12 +48,16 @@ final class ReadingLog: ObservableObject {
     /// Note a finished sitting. Anything under six seconds is a tap, not reading.
     /// The bounds are finite-checked too: one NaN in a stored session makes every
     /// later encode of the whole log fail — the sitting is lost, not the log.
-    func record(book: Book, minutes: Double, from start: Double, to end: Double, audio: Bool, at date: Date = Date()) {
+    /// `voice` is what read-aloud read of it, kept apart so it is not taken for the reader's own pace.
+    func record(book: Book, minutes: Double, from start: Double, to end: Double, audio: Bool,
+                voice: VoiceTally = VoiceTally(), at date: Date = Date()) {
         guard AppPrefs.statsTracking, minutes.isFinite, minutes >= 0.1, start.isFinite, end.isFinite else { return }
+        let minutes = min(minutes, Self.longestSession)
+        let part = voice.part(of: minutes, span: abs(end - start))
         sessions.append(ReadingSession(
-            bookID: book.id, title: book.title, end: date,
-            minutes: min(minutes, Self.longestSession),
-            progressStart: start, progressEnd: end, audio: audio))
+            bookID: book.id, title: book.title, end: date, minutes: minutes,
+            progressStart: start, progressEnd: end, audio: audio,
+            voiceMinutes: part?.minutes, voiceMinutesAt1x: part?.minutesAt1x, voiceSpan: part?.span))
         save()
     }
 
