@@ -22,6 +22,21 @@ func runQolChecks() {
           && ReadingPace.minutesPerBook([sitting(a, minutes: 360, from: 0.1, to: 0.12)]) == nil)
     check("time left is what remains at that pace", ReadingPace.minutesLeft(progress: 0.5, minutesPerBook: 300) == 150
           && ReadingPace.minutesLeft(progress: 0.999, minutesPerBook: 300) == nil && ReadingPace.minutesLeft(progress: .nan, minutesPerBook: 300) == nil)
+    // 3 h of a 10 h recording heard: 7 h left at 1×, 5 h 36 min at 1.25×
+    check("an audiobook's time left is the rest of the recording at its speed",
+          ReadingPace.listeningLeft(position: 10_800, progress: 0.3, rate: 1) == 420
+          && ReadingPace.listeningLeft(position: 10_800, progress: 0.3, rate: 1.25) == 336)
+    check("no time left before anything is heard, near the end, or at no speed",
+          ReadingPace.listeningLeft(position: nil, progress: 0.3, rate: 1) == nil
+          && ReadingPace.listeningLeft(position: 0, progress: 0, rate: 1) == nil
+          && ReadingPace.listeningLeft(position: 36_000, progress: 0.999, rate: 1) == nil
+          && ReadingPace.listeningLeft(position: 10_800, progress: 0.3, rate: 0) == nil
+          && ReadingPace.listeningLeft(position: .infinity, progress: 0.3, rate: 1) == nil)
+    check("an audiobook opens at its own speed, else the last one used, else 1×; one speed for every book wins",
+          ReadingPace.startingRate(own: 1.5, lastUsed: 1.25, everyBook: false) == 1.5
+          && ReadingPace.startingRate(own: nil, lastUsed: 1.25, everyBook: false) == 1.25
+          && ReadingPace.startingRate(own: nil, lastUsed: 0, everyBook: false) == 1
+          && ReadingPace.startingRate(own: 1.5, lastUsed: 1.25, everyBook: true) == 1.25)
     check("it reads as people say it", ReadingPace.label(minutesLeft: 72) == "~1 h 12 min left" && ReadingPace.label(minutesLeft: 120) == "~2 h left"
           && ReadingPace.label(minutesLeft: 8.4) == "~8 min left" && ReadingPace.label(minutesLeft: 0.2) == "under a minute left")
 

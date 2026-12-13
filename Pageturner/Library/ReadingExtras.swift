@@ -177,12 +177,13 @@ struct PartnerStrip: View {
     }
 }
 
-/// A book beside the one being read — what is being listened to, or what comes next: its cover, what it is, and its
-/// name, in a tile narrow enough for two to stand side by side with nothing framed around them.
+/// A book beside the one being read — what comes next in a series: its cover, what it is, and its name, in a tile
+/// narrow enough for two to stand side by side with nothing framed around them. (What is being listened to has a hero
+/// of its own, `ContinueStage`.)
 struct ReadingTile: View {
     let book: Book
     let cover: UIImage?
-    /// "Keep listening", "Next in the series".
+    /// "Next in the series".
     let eyebrow: String
     let detail: String?
     let action: () -> Void

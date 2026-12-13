@@ -24,6 +24,22 @@ enum ReadingPace {
         return (1 - progress) * minutesPerBook
     }
 
+    /// Minutes of listening left in an audiobook, at the speed it plays at. Its progress is the share of the recording
+    /// heard (`BookEnding.heardShare`), so the place in seconds over that share is the recording's length, and the rest
+    /// of it, at `rate`, is what is left. Nil before anything is heard (no length to go on) and once it is all but done.
+    static func listeningLeft(position: Double?, progress: Double?, rate: Double) -> Double? {
+        guard let position, let progress, position.isFinite, position > 0, progress.isFinite,
+              progress > 0.001, progress < 0.995, rate.isFinite, rate > 0 else { return nil }
+        return (position / progress - position) / rate / 60
+    }
+
+    /// The speed an audiobook opens at (`AudioPlayer`): its own if it has one, else the last one used — or, with one
+    /// speed for every book, that one — else 1×.
+    static func startingRate(own: Double?, lastUsed: Double, everyBook: Bool) -> Double {
+        let own = everyBook ? 0 : (own ?? 0)
+        return own > 0 ? own : (lastUsed > 0 ? lastUsed : 1)
+    }
+
     static func label(minutesLeft: Double) -> String {
         let minutes = Int(minutesLeft.rounded())
         if minutes < 1 { return "under a minute left" }

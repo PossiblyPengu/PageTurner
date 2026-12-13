@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The Reading tab is the book you are in, as the screen's hero: its cover standing on the poured terracotta, the title
-/// and what is left of it in white on it, and one white button. Beneath it: the day's reading, the others you have begun,
-/// and the other reader.
+/// and what is left of it in white on it, and one white button — and the audiobook you are listening to, the same, under
+/// it. Beneath them: the day's reading, the others you have begun, and the other reader.
 struct ReadingNowView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
@@ -20,18 +20,20 @@ struct ReadingNowView: View {
 
     private var current: Book? { library.continueBook }
 
-    /// The other books that have been started and not finished, the most recently opened first.
+    /// The other books that have been started and not finished, the most recently opened first — not the ones with a
+    /// card of their own above.
     private var alsoReading: [Book] {
-        library.books
-            .filter { $0.id != current?.id && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
+        let shown = Set([current?.id, listening?.id].compactMap { $0 })
+        return library.books
+            .filter { !shown.contains($0.id) && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
             // a PDF and its text version are one book: the one opened last stands for both
             .filter { !library.isOlderVersion($0) }
             .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
             .prefix(9).map { $0 }
     }
 
-    /// An audiobook on the go that isn't already the continue book — so a
-    /// paused listen isn't lost among the also-reading covers.
+    /// An audiobook on the go that isn't already the continue book — so a paused listen isn't lost among the
+    /// also-reading covers. It gets a hero of its own, the same as the book being read.
     private var listening: Book? {
         library.books
             .filter { $0.isAudio && $0.id != current?.id
@@ -50,9 +52,14 @@ struct ReadingNowView: View {
             .first { ($0.progression ?? 0) < 0.001 && $0.id != current?.id }
     }
 
-    /// "~2 h 10 min left" at this reader's pace, for a book of text.
+    /// "~2 h 10 min left": at this reader's pace for a book of text, and at the speed it plays at for an audiobook.
     private func timeLeft(_ book: Book) -> String? {
-        guard !book.isAudio, let pace = ReadingPace.minutesPerBook(log.sessions, bookID: book.id),
+        if book.isAudio {
+            return ReadingPace.listeningLeft(position: book.audioPosition, progress: book.progression,
+                                             rate: AudioPlayer.startingRate(for: book))
+                .map { ReadingPace.label(minutesLeft: $0) }
+        }
+        guard let pace = ReadingPace.minutesPerBook(log.sessions, bookID: book.id),
               let left = ReadingPace.minutesLeft(progress: book.progression ?? 0, minutesPerBook: pace)
         else { return nil }
         return ReadingPace.label(minutesLeft: left)
@@ -82,47 +89,55 @@ struct ReadingNowView: View {
                     } else {
                         empty
                     }
+                    // the book being listened to, poured the same way: a second book you are in
+                    if let audio = listening {
+                        ContinueStage(
+                            book: audio,
+                            cover: library.coverThumbnail(for: audio, maxPixels: 900),
+                            timeLeft: timeLeft(audio),
+                            finish: finishForecast(audio)
+                        ) {
+                            router.open(audio, library: library)
+                        }
+                        .ptEntrance(1)
+                    }
                     if AppPrefs.statsTracking {
                         ReadingGoalCard { celebrate += 1 }
                             .padding(.horizontal, 18)
-                            .ptEntrance(1)
+                            .ptEntrance(2)
                     }
-                    // what is being listened to and what comes next, side by side under the art
-                    if listening != nil || nextVolume != nil {
+                    // what comes next, at the size it stood beside the listening tile: alone at full width its cover
+                    // filled the screen
+                    if let next = nextVolume {
                         HStack(alignment: .top, spacing: 14) {
-                            if let audio = listening {
-                                ReadingTile(book: audio, cover: library.coverThumbnail(for: audio, maxPixels: 400),
-                                            eyebrow: "Keep listening", detail: nil) {
-                                    router.open(audio, library: library)
-                                }
+                            ReadingTile(book: next, cover: library.coverThumbnail(for: next, maxPixels: 400),
+                                        eyebrow: "Next in the series", detail: SeriesShelf.place(of: next)) {
+                                router.open(next, library: library)
                             }
-                            if let next = nextVolume {
-                                ReadingTile(book: next, cover: library.coverThumbnail(for: next, maxPixels: 400),
-                                            eyebrow: "Next in the series", detail: SeriesShelf.place(of: next)) {
-                                    router.open(next, library: library)
-                                }
-                            }
+                            Color.clear
+                                .frame(maxWidth: .infinity, maxHeight: 0)
+                                .accessibilityHidden(true)
                         }
                         .padding(.horizontal, 18)
-                        .ptEntrance(2)
+                        .ptEntrance(3)
                     }
                     PartnerStrip()
                         .padding(.horizontal, 18)
-                        .ptEntrance(3)
+                        .ptEntrance(4)
                     // every highlight and saved word, from every book
                     if notesCount > 0 {
                         Button { showHighlights = true } label: { notesRow }
                             .buttonStyle(PressableStyle())
                             .padding(.horizontal, 18)
-                            .ptEntrance(4)
+                            .ptEntrance(5)
                     }
                     if !alsoReading.isEmpty {
                         PTRunningHead(title: "Also reading", folio: "\(alsoReading.count)")
                             .padding(.horizontal, 18)
-                            .ptEntrance(5)
+                            .ptEntrance(6)
                         // the others as a wall of covers, edge to edge, named on the covers themselves
                         BookGrid(books: alsoReading)
-                            .ptEntrance(6)
+                            .ptEntrance(7)
                     }
                 }
                 .padding(.bottom, 28)
@@ -177,9 +192,9 @@ struct ReadingNowView: View {
     }
 }
 
-/// The book you are in, on the screen's one poured surface: the suite's terracotta with its cover standing on it, the
-/// title in the display serif and what is left of it in white, a white bar for where you are, and a white pill to go
-/// back in — the same hero BookMaster opens on.
+/// The book you are in, on the screen's poured surface: the suite's terracotta with its cover standing on it, the title
+/// in the display serif and what is left of it in white, a white bar for where you are, and a white pill to go back in —
+/// the same hero BookMaster opens on. An audiobook on the go beside the book being read gets one of its own, the same.
 struct ContinueStage: View {
     let book: Book
     let cover: UIImage?

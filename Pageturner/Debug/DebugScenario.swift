@@ -455,6 +455,15 @@ enum DebugScenario {
             b.lastOpenedAt = Date().addingTimeInterval(-86_400)
             library.update(b)
         }
+        // the audiobook part heard (48 s of its two minutes), so the Reading tab shows the one being listened to as a
+        // hero of its own under the one being read; opened an hour before Moby-Dick, which stays the book you are in
+        if let listening = books.first(where: { $0.isAudio && $0.drive == nil }) {
+            var b = listening
+            b.audioPosition = 48
+            b.progression = 0.4
+            b.lastOpenedAt = Date().addingTimeInterval(-3_600)
+            library.update(b)
+        }
         if let shelf = library.addShelf("Favourites") {
             library.setShelf(shelf, on: books.prefix(2).map(\.id), member: true)
         }

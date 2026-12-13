@@ -28,6 +28,14 @@ final class AudioPlayer: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: rateForEveryBookKey) }
     }
 
+    /// The speed a book opens at: its own if it has one, else the last one used — or, with one speed for every book,
+    /// that one (`ReadingPace.startingRate`). The Reading tab says how long is left at it.
+    static func startingRate(for book: Book) -> Double {
+        ReadingPace.startingRate(own: book.audioRate,
+                                 lastUsed: UserDefaults.standard.double(forKey: "audioPlaybackRate"),
+                                 everyBook: rateForEveryBook)
+    }
+
     @Published var rate: Float {
         didSet {
             if isPlaying { player?.rate = trimmedRate }
@@ -114,10 +122,7 @@ final class AudioPlayer: ObservableObject {
         } else {
             urls = local
         }
-        let saved = UserDefaults.standard.double(forKey: "audioPlaybackRate")
-        // this book's own speed if it has one, else the last one used — or, with one speed for every book, that one
-        let own = Self.rateForEveryBook ? 0 : (book.audioRate ?? 0)
-        rate = own > 0 ? Float(own) : (saved > 0 ? Float(saved) : 1.0)
+        rate = Float(Self.startingRate(for: book))
         clips = book.audioClips
         libraryChanges = library.$books.sink { [weak self] books in
             guard let self, !self.closed, let latest = books.first(where: { $0.id == self.book.id }) else { return }
