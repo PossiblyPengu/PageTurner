@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The Reading tab is the book you are in, as the screen's hero: its cover standing on the poured terracotta, the title
-/// and what is left of it in white on it, and one white button — and the audiobook you are listening to, the same, under
-/// it. Beneath them: the day's reading, the others you have begun, and the other reader.
+/// and what is left of it in white on it, and one white button — and, the same under it, the latest of the other kind:
+/// the audiobook you are listening to, or the book you are reading when the audiobook was opened last. Beneath them:
+/// the day's reading, the others you have begun, and the other reader.
 struct ReadingNowView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
@@ -23,7 +24,7 @@ struct ReadingNowView: View {
     /// The other books that have been started and not finished, the most recently opened first — not the ones with a
     /// card of their own above.
     private var alsoReading: [Book] {
-        let shown = Set([current?.id, listening?.id].compactMap { $0 })
+        let shown = Set([current?.id, otherKind?.id].compactMap { $0 })
         return library.books
             .filter { !shown.contains($0.id) && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
             // a PDF and its text version are one book: the one opened last stands for both
@@ -32,14 +33,17 @@ struct ReadingNowView: View {
             .prefix(9).map { $0 }
     }
 
-    /// An audiobook on the go that isn't already the continue book — so a paused listen isn't lost among the
-    /// also-reading covers. It gets a hero of its own, the same as the book being read.
-    private var listening: Book? {
-        library.books
-            .filter { $0.isAudio && $0.id != current?.id
+    /// The latest book of the other kind on the go — the audiobook when the book in front is one you read, the book you
+    /// read when it is an audiobook — so neither is lost among the also-reading covers whichever was opened last. It
+    /// gets a hero of its own, the same as the first.
+    private var otherKind: Book? {
+        guard let current else { return nil }
+        return library.books
+            .filter { $0.isAudio != current.isAudio && $0.id != current.id
                 && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
-            .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
-            .first
+            // a PDF and its text version are one book: the one opened last stands for both
+            .filter { !library.isOlderVersion($0) }
+            .max { ($0.lastOpenedAt ?? .distantPast) < ($1.lastOpenedAt ?? .distantPast) }
     }
 
     /// The next volume of a series whose latest book was finished, if it has not been started.
@@ -89,15 +93,16 @@ struct ReadingNowView: View {
                     } else {
                         empty
                     }
-                    // the book being listened to, poured the same way: a second book you are in
-                    if let audio = listening {
+                    // the book being listened to (or read, when the audiobook was opened last), poured the same way: a
+                    // second book you are in
+                    if let other = otherKind {
                         ContinueStage(
-                            book: audio,
-                            cover: library.coverThumbnail(for: audio, maxPixels: 900),
-                            timeLeft: timeLeft(audio),
-                            finish: finishForecast(audio)
+                            book: other,
+                            cover: library.coverThumbnail(for: other, maxPixels: 900),
+                            timeLeft: timeLeft(other),
+                            finish: finishForecast(other)
                         ) {
-                            router.open(audio, library: library)
+                            router.open(other, library: library)
                         }
                         .ptEntrance(1)
                     }

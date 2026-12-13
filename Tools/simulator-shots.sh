@@ -43,8 +43,16 @@ alive() {
 
 # Before any check leans on them: a debug launch's first line (PTDebugRun) must come through. Without it every check
 # that reads the app's log would fail on its own, half an hour later and for the wrong reason, so the run stops here.
-launch -PTDebugEmpty 1
-for _ in $(seq 1 30); do [[ -n "$(applog 0 PTDebugRun)" ]] && break; sleep 1; done
+# The first launch on a freshly booted simulator can sit silent past the wait (once on CI, with nothing at all in the
+# console), so a silent first launch is ended and the app launched once more, with longer to answer, before failing.
+for wait in 30 90; do
+  launch -PTDebugEmpty 1
+  for _ in $(seq 1 "$wait"); do [[ -n "$(applog 0 PTDebugRun)" ]] && break; sleep 1; done
+  [[ -n "$(applog 0 PTDebugRun)" || $wait == 90 ]] && break
+  echo "::warning::no log line from the app within ${wait}s of its first launch; launching it again"
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  sleep 2
+done
 if [[ -z "$(applog 0 PTDebugRun)" ]]; then
   echo "::error::the app's console carried none of its log lines, so the checks that read them cannot work"
   head -c 4000 "$CONSOLE"

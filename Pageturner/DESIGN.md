@@ -36,7 +36,7 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   #682C18, the web's `--hero-a/--hero-b`) with a glow in its top corner, a shade in the bottom one, a faint ring off its
   edge, a lit top rim and a long warm shadow. Everything on it is white: `PTEyebrow(_, colour: .white.opacity(0.92))`,
   `PTRibbon(onHero: true)`, `PTHeroButtonStyle` (a white pill with the label in `ptHeroB`). Heroes: the book you are in
-  (Read — and the audiobook you are listening to beside it gets a second one, the same, under it), the week (Reading
+  (Read — with the latest book of the other kind, read or listened to, as a second one, the same, under it), the week (Reading
   Stats), the pitch (BookMaster before linking).
 - **Cards.** `ptCard()` — 24 pt corners (16–30), a hairline edge, and a deep soft shadow cast by a copy behind it (so
   nothing on the card casts one and nothing clips it); a whisper of a book's colour when it is about one book.
@@ -82,8 +82,8 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
 ```
 TabView                       (iOS 26: minimises on scroll, mini player docks above it)
 ├─ Read         the book you are in, as the screen's hero — its cover standing on the poured terracotta, the title and
-│               what is left of it in white, a white Read pill — and the audiobook you are listening to as a second hero
-│               the same (a Play pill, the time left at its speed); today's goal as a card with a big serif figure, the
+│               what is left of it in white, a white Read pill — and the latest of the other kind (the audiobook, or the
+│               book read when the audiobook was opened last) as a second hero the same; today's goal as a card with a big serif figure, the
 │               next in a series as a half-width tile, the other reader, what you kept, and "Also reading" as a wall of covers
 ├─ Library      NavigationStack: a shelf strip across the top · the covers below it in a soft grid, named on their own
 │               art (series sections, or the wall) · search finds passages too
