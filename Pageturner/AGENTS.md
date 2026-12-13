@@ -52,7 +52,9 @@ design rules.
   entries under Actions → Caches) and the next run compiles everything again.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
-  `phonindex`, `intonations` and `phondata-manifest` whatever the language). Run it again when a voice is added.
+  `phonindex`, `intonations` and `phondata-manifest` whatever the language, and a kept language's regional files —
+  the voices ask espeak for `en-us`, `en-gb-x-rp`, `pt-br`, `es-419` and `nb` by those files). Run it again when a voice
+  is added.
 - **Installed with Sideloadly** (Dec 2026: the AltStore / SideStore sources, the combined "every app" source and their
   install buttons were removed — do not bring them back). Update feeds: `Tools/make-update-feed.py` writes `update.json`
   (`{app, bundleIdentifier, channel, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
