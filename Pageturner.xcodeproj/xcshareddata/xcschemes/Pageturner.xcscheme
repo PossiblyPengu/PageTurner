@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "2600"
+   LastUpgradeVersion = "2700"
    version = "1.7">
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES"
-      buildArchitectures = "Automatic">
+      buildArchitectures = "Automatic"
+      runPostActionsOnFailure = "NO">
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"
@@ -15,7 +16,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "1A0C00000000000000000004"
+               BlueprintIdentifier = "649531899127A3FDAA16C394"
                BuildableName = "Pageturner.app"
                BlueprintName = "Pageturner"
                ReferencedContainer = "container:Pageturner.xcodeproj">
@@ -28,7 +29,18 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
+      onlyGenerateCoverageForSpecifiedTargets = "NO">
+      <MacroExpansion>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "649531899127A3FDAA16C394"
+            BuildableName = "Pageturner.app"
+            BlueprintName = "Pageturner"
+            ReferencedContainer = "container:Pageturner.xcodeproj">
+         </BuildableReference>
+      </MacroExpansion>
+      <Testables>
+      </Testables>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -40,22 +52,26 @@
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"
       allowLocationSimulation = "YES">
-      <CommandLineArguments>
-         <CommandLineArgument argument="-PTDebugSeed" isEnabled="YES"/>
-         <CommandLineArgument argument="1" isEnabled="YES"/>
-         <CommandLineArgument argument="-PTDebugScreen" isEnabled="YES"/>
-         <CommandLineArgument argument="library" isEnabled="YES"/>
-      </CommandLineArguments>
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1A0C00000000000000000004"
+            BlueprintIdentifier = "649531899127A3FDAA16C394"
             BuildableName = "Pageturner.app"
             BlueprintName = "Pageturner"
             ReferencedContainer = "container:Pageturner.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <CommandLineArguments>
+         <CommandLineArgument
+            argument = "-PTDebugScreen library"
+            isEnabled = "YES">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-PTDebugSeed 1"
+            isEnabled = "YES">
+         </CommandLineArgument>
+      </CommandLineArguments>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"
@@ -67,7 +83,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1A0C00000000000000000004"
+            BlueprintIdentifier = "649531899127A3FDAA16C394"
             BuildableName = "Pageturner.app"
             BlueprintName = "Pageturner"
             ReferencedContainer = "container:Pageturner.xcodeproj">
