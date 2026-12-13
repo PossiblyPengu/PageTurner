@@ -405,7 +405,13 @@ design rules.
   nothing until Hardcover answers or 2.5 s pass, and `stopWhen` waits for Hardcover, so a faster catalogue cannot take
   the card or the unattended match. A card keeps what it showed when it came (`keep`): the same book later, with a work
   id, is that card (`cardKeys`), and a pick takes what later sources added (`completed`). Without a token every source
-  answers as before. A hit that is already shelved is pinned by matching it against
+  answers as before. Whether a record *is* the book is one test in both apps, `BookMatch.sameBook` (matching.ts's
+  `sameBook`, Linux-checked against the same cases): a subtitle only after a colon, dash or ", or"; no box set,
+  summary, companion, graphic novel or half of a split audiobook that shares the title; the catalogue's own series
+  position; and no translation (a language code, "Spanish Edition" in the title, or a blurb in another language).
+  `sureMatch`, the merges and `arrange` (the book's cards first, translations last) use it, and `dedupeKey` keeps a
+  translation's card apart so its blurb and jacket never fill the English one. Google is asked with `langRestrict=en`,
+  Open Library with `lang=en` (its ISBN is the English edition's, `BookRank.editionISBN`), Apple's US store in English. A hit that is already shelved is pinned by matching it against
   `BookMaster.shelfRows` (`BMShelf.match`) — the same ladder the bridge ran, but on the local copy. A match by
   title needs both sides to name the same kind of author (an unknown one is not a known one), or a candidate's
   card would take another book's jacket, and its pick that art. The lookup grid keeps every card's identity and

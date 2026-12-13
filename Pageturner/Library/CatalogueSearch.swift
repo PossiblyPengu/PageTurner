@@ -162,11 +162,8 @@ enum CatalogueSearch {
             // publisher's current art, sharp at any size; Open Library's is
             // whichever edition was catalogued first.
             for i in books.indices {
-                guard let hit = appleHits.first(where: {
-                    BookMatch.titlesMatch(books[i].title, $0.title)
-                        && BookMatch.authorsMatch(books[i].author, [$0.author])
-                        && BookMatch.volumesAgree(books[i].title, $0.title)
-                }), let cover = hit.coverUrl, cover != books[i].coverUrl else { continue }
+                guard let hit = appleHits.first(where: { oneBook(books[i], $0) }),
+                      let cover = hit.coverUrl, cover != books[i].coverUrl else { continue }
                 books[i].coverUrl = cover
             }
             // A strong Apple match that Open Library does not have at all —
@@ -185,12 +182,27 @@ enum CatalogueSearch {
         }
 
         return CatalogueReply(
-            books: books,
+            books: englishFirst(books),
             correctedTo: correctedTo,
             // BookMaster's page throws here: nothing to show and the one
             // catalogue that could still answer had nothing either.
             failed: olHits == nil && (appleHits?.isEmpty ?? true),
             partial: olHits == nil || appleHits == nil)
+    }
+
+    /// The same book under two catalogues, by the rules every lookup uses (`BookMatch.sameBook`): a study guide, a
+    /// box set or a translation that shares the title is a result of its own, never a source of the book's cover or
+    /// blurb.
+    static func oneBook(_ a: CatalogueHit, _ b: CatalogueHit) -> Bool {
+        BookMatch.sameBook(title: a.title, author: a.author, foundTitle: b.title, authors: [b.author],
+                           description: b.summary)
+    }
+
+    /// A translation goes to the foot of the list — BookMaster's `englishFirst`: both readers read in English, and a
+    /// Spanish edition near the top is one tap from going on the shelf. Stable, so everything else keeps its place.
+    static func englishFirst(_ books: [CatalogueHit]) -> [CatalogueHit] {
+        let foreign = { (b: CatalogueHit) in BookMatch.isForeign(title: b.title, description: b.summary) }
+        return books.filter { !foreign($0) } + books.filter(foreign)
     }
 
     // MARK: - Hardcover leading
@@ -206,11 +218,7 @@ enum CatalogueSearch {
         var books = BookRank.rankResults(lead, query: query, meant: reply.correctedTo)
         for i in books.indices {
             let book = books[i]
-            let same = others.filter {
-                BookMatch.titlesMatch(book.title, $0.title)
-                    && BookMatch.authorsMatch(book.author, [$0.author])
-                    && BookMatch.volumesAgree(book.title, $0.title)
-            }
+            let same = others.filter { oneBook(book, $0) }
             guard !same.isEmpty else { continue }
             others.removeAll { o in same.contains(where: { $0.key == o.key }) }
             for other in same {
@@ -228,7 +236,7 @@ enum CatalogueSearch {
             }
         }
         var out = reply
-        out.books = books + others
+        out.books = englishFirst(books + others)
         // Hardcover answered, so there is something to show whatever the others did
         out.failed = false
         return out
@@ -256,7 +264,7 @@ enum CatalogueSearch {
     /// results look identical whichever app made the call.
     private static let searchFields =
         "key,title,author_name,cover_i,first_publish_year,number_of_pages_median,subject,isbn," +
-        "editions,editions.title,editions.cover_i,editions.language,editions.ocaid"
+        "editions,editions.title,editions.cover_i,editions.language,editions.isbn,editions.ocaid"
 
     /// The free-text search. Nil on failure rather than empty: a refused
     /// search and a genuine miss are different answers, and only the second
@@ -267,6 +275,8 @@ enum CatalogueSearch {
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "fields", value: searchFields),
             URLQueryItem(name: "limit", value: String(limit)),
+            // the English edition's title, cover and ISBN where a work has one — as BookMaster asks
+            URLQueryItem(name: "lang", value: "en"),
         ]
         guard let url = comp.url else { return nil }
 
@@ -295,21 +305,23 @@ enum CatalogueSearch {
         let editionDocs = ((doc["editions"] as? [String: Any])?["docs"]) as? [[String: Any]] ?? []
         // The edition that best matches the query, so a work filed under a
         // translation's title can still show the one that was searched for.
-        let edition = editionDocs.first
+        let hint = editionDocs.first.map {
+            BookRank.EditionHint(
+                title: $0["title"] as? String,
+                coverI: $0["cover_i"] as? Int,
+                languages: $0["language"] as? [String],
+                isbns: $0["isbn"] as? [String])
+        }
         let shown = BookRank.preferEdition(
             work: (title: doc["title"] as? String ?? "Unknown",
                    coverI: doc["cover_i"] as? Int),
-            edition: edition.map {
-                BookRank.EditionHint(
-                    title: $0["title"] as? String,
-                    coverI: $0["cover_i"] as? Int,
-                    languages: $0["language"] as? [String])
-            },
+            edition: hint,
             author: author,
             query: query)
 
         let olid = (doc["key"] as? String)?.replacingOccurrences(of: "/works/", with: "") ?? ""
-        let isbn = (doc["isbn"] as? [String])?.first
+        // the English edition's, not the first of every edition's ISBNs (see `editionISBN`)
+        let isbn = BookRank.editionISBN(query: query, edition: hint)
         // A cover id is a cover Open Library certainly holds; an ISBN is a
         // guess — worth it when results are a wall of covers.
         var cover: String?
@@ -323,7 +335,10 @@ enum CatalogueSearch {
         // editions often have art where the shown one has none. And an
         // edition's `ocaid` is its archive.org scan, a last resort that is
         // frequently the only cover an old book has anywhere.
-        let siblingCovers = editionDocs.compactMap { $0["cover_i"] as? Int }
+        // a translation's jacket is not one to offer an English book
+        let siblingCovers = editionDocs
+            .filter { (($0["language"] as? [String]) ?? ["eng"]).contains("eng") }
+            .compactMap { $0["cover_i"] as? Int }
             .filter { $0 != shown.coverI }
             .prefix(6).flatMap { CoverLinks.coverID($0) }
         let scans = editionDocs.compactMap { $0["ocaid"] as? String }
@@ -370,6 +385,8 @@ enum CatalogueSearch {
         comp.queryItems = [
             URLQueryItem(name: "term", value: query),
             URLQueryItem(name: "entity", value: "ebook"),
+            URLQueryItem(name: "country", value: "US"),
+            URLQueryItem(name: "lang", value: "en_us"),
             URLQueryItem(name: "limit", value: String(limit)),
         ]
         guard let url = comp.url else { return nil }

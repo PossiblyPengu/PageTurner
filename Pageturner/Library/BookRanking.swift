@@ -290,6 +290,23 @@ enum BookRank {
         var title: String?
         var coverI: Int?
         var languages: [String]? = nil
+        var isbns: [String]? = nil
+    }
+
+    /// The ISBN to keep for a search hit: the one searched for, or else that of the best-matching edition when it is
+    /// an English one — BookMaster's `editionIsbn`. Never the work's own list: that holds every edition's ISBN in
+    /// every language, in no useful order — There Is No Antimemetics Division's starts with the Spanish one — and the
+    /// first of it put English books on Goodreads in Spanish, Italian and Dutch. Otherwise no ISBN: none is better
+    /// than a translation's. A searched-for ISBN is the reader's own copy, so it stays.
+    static func editionISBN(query: String, edition: EditionHint?) -> String? {
+        if isIsbnQuery(query) {
+            return query.filter { !$0.isWhitespace && $0 != "-" }.uppercased()
+        }
+        guard let edition, edition.languages?.contains("eng") == true else { return nil }
+        let english = (edition.isbns ?? [])
+            .map { $0.filter { !$0.isWhitespace && $0 != "-" } }
+            .filter { (($0.count == 13 && $0.allSatisfy(\.isNumber)) || $0.count == 10) && HardcoverCore.isEnglish($0) }
+        return english.first { $0.count == 13 } ?? english.first
     }
 
     /// Which title and cover to show for a work.
