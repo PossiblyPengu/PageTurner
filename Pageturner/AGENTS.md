@@ -393,10 +393,19 @@ design rules.
   once `PAGETURNER_REQUIRE_KEY = "1"` lands on BookMaster a missing or stale key answers
   `404 "Unknown reader"` — the dead-link path already walks the reader through relinking.
 - Payloads follow BookMaster's `functions/_lib/routes/pageturner.ts`: ids are strings, `at` on a session
-  is milliseconds (a number), percents are 0–100. BookMaster is never a lookup *source*: catalogue and
-  metadata search go to Open Library + Apple Books through `Library/CatalogueSearch.swift` (a port of
-  BookMaster's `src/lib/search.ts` over `BookMatching`/`BookRanking`, pure and Linux-checked) plus Google
-  Books in `MetadataLookup`, and a hit that is already shelved is pinned by matching it against
+  is milliseconds (a number), percents are 0–100. BookMaster is never a lookup *source*: **Hardcover leads** catalogue
+  and metadata search (Dec 2026, in both apps; `HardcoverCore` pure and Linux-checked, `HardcoverClient` holds the
+  token — the reader's own from the Keychain, else the build's `HARDCOVER_API` secret — and paces calls to its sixty a
+  minute; BookMaster asks it server-side with `HARDCOVER_TOKEN`). The others fill only what it lacks: Open Library +
+  Apple Books through `Library/CatalogueSearch.swift` (a port of BookMaster's `src/lib/search.ts` over
+  `BookMatching`/`BookRanking`, pure and Linux-checked) plus Google Books in `MetadataLookup`. Find a Book puts
+  Hardcover's hits first with `CatalogueSearch.leadWithHardcover` (search.ts's `leadWithHardcover`: a hit the others
+  also hold folds into Hardcover's, taking Open Library's work id — what BookMaster's row is known by — and what else it
+  lacks). `MetadataLookup.search` lists Hardcover's slots first, so `dedupe` keeps its rows; a reader watching is shown
+  nothing until Hardcover answers or 2.5 s pass, and `stopWhen` waits for Hardcover, so a faster catalogue cannot take
+  the card or the unattended match. A card keeps what it showed when it came (`keep`): the same book later, with a work
+  id, is that card (`cardKeys`), and a pick takes what later sources added (`completed`). Without a token every source
+  answers as before. A hit that is already shelved is pinned by matching it against
   `BookMaster.shelfRows` (`BMShelf.match`) — the same ladder the bridge ran, but on the local copy. A match by
   title needs both sides to name the same kind of author (an unknown one is not a known one), or a candidate's
   card would take another book's jacket, and its pick that art. The lookup grid keeps every card's identity and
@@ -437,8 +446,8 @@ design rules.
   through the bridge and checks what BookMaster kept.
 - A book added without a cover gets one (`Library/CoverFinder.swift`, after every import batch; Drive adds do the same through
   `enrichDriveBooks`): BookMaster's shelf first (the same `syncCovers`, narrowed to the new books), then the catalogues —
-  `MetadataLookup.sureMatch`, the agreement `autoApply` uses, so only a match that is the book — with Apple's publisher art first
-  (`CatalogueSearch` puts it over Open Library's, at 1200px) as BookMaster's add does, written as `found`. Forty books a batch, three
+  `MetadataLookup.sureMatch`, the agreement `autoApply` uses, so only a match that is the book — with Hardcover's jacket first,
+  then Apple's publisher art (`CatalogueSearch` puts it over Open Library's, at 1200px), written as `found`. Forty books a batch, three
   at a time. A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
   there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
   made before it started, let a fetched cover land on one the reader picked while it ran.

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Find a Book — BookMaster's search and discovery, drawn here: the catalogues (Open Library and Apple Books, through
-/// `CatalogueSearch`, as BookMaster's own search goes), a barcode, and before anything is typed, what to look for — the
+/// Find a Book — BookMaster's search and discovery, drawn here: the catalogues (Hardcover first, then Open Library and
+/// Apple Books, through `CatalogueSearch`, as BookMaster's own search goes), a barcode, and before anything is typed, what to look for — the
 /// other reader's loved finishes, and the authors and subjects of this shelf. A hit already on the shelf opens its page;
 /// any other goes on a shelf from here.
 struct BMFindPage: View {
@@ -46,7 +46,11 @@ struct BMFindPage: View {
         try? await Task.sleep(nanoseconds: 450_000_000)
         guard !Task.isCancelled else { return }
         searching = true
-        var answer = await CatalogueSearch.search(text)
+        // Hardcover leads, asked beside the others (it holds the token; with none it is not asked)
+        async let hardcover = HardcoverClient.search(text, perPage: 20)
+        let others = await CatalogueSearch.search(text)
+        let lead = (await hardcover).hits.map(CatalogueHit.init(hardcover:))
+        var answer = CatalogueSearch.leadWithHardcover(lead, others, query: text)
         guard !Task.isCancelled else { return }
         CatalogueSearch.pin(&answer.books, to: bookMaster.shelfRows)
         reply = answer

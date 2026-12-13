@@ -144,10 +144,9 @@ extension MetadataLookup {
     }
 }
 
-/// Book metadata lookup: the same catalogues BookMaster asks — Open Library,
-/// Google Books and Apple Books through `CatalogueSearch` — never BookMaster
-/// itself. A match that lands on the reader's shelf is pinned from the shelf
-/// copy the app already keeps, so applying it can never push a duplicate.
+/// Book metadata lookup: the same catalogues BookMaster asks — Hardcover first, then Open Library, Google Books and
+/// Apple Books (through `CatalogueSearch`) to fill what it leaves out — never BookMaster itself. A match that lands on
+/// the reader's shelf is pinned from the shelf copy the app already keeps, so applying it can never push a duplicate.
 /// Only ever called on an explicit user action — the edit sheet's "Find Details"
 /// or a bulk "Find details" on selected books — never in the background.
 enum MetadataLookup {
@@ -207,8 +206,11 @@ enum MetadataLookup {
         finite(s.flatMap(Double.init))
     }
 
-    /// All sources at once. `progress` hears the merged list each time one answers (the fastest shows at once, the
-    /// slowest only adds); `stopWhen` ends the search early once the list so far holds what the caller wanted.
+    /// All sources at once, Hardcover's answers leading: its rows come first in the merged list, so `dedupe` keeps them
+    /// and the other catalogues only fill what they lack. `progress` hears the merged list each time one answers —
+    /// from the moment Hardcover has (or a short wait for it is over), so its cards are the first shown and the
+    /// slower sources only add below; `stopWhen` ends the search early once the list so far, Hardcover's answer in
+    /// it, holds what the caller wanted.
     /// `interactive` is the fast lane for a search the reader is watching —
     /// bulk fills take the polite one. `audio` adds Audible's catalogue —
     /// a real source of hi-res audio jackets a print search needn't pay for.
@@ -218,8 +220,9 @@ enum MetadataLookup {
         progress: (@MainActor ([MetadataCandidate]) -> Void)? = nil,
         stopWhen: (([MetadataCandidate]) -> Bool)? = nil
     ) async -> [MetadataCandidate] {
-        // a list made without Hardcover is not what a reader with a token should be handed back
-        let key = (title + "|" + author + "|" + (isbn ?? "") + (HardcoverClient.hasToken ? "|hc" : "") + (audio ? "|aud" : "")).lowercased()
+        // a list made without Hardcover is not what a reader with a token should be handed back — nor one kept by a
+        // build that listed Hardcover last ("|hc")
+        let key = (title + "|" + author + "|" + (isbn ?? "") + (HardcoverClient.hasToken ? "|hc1" : "") + (audio ? "|aud" : "")).lowercased()
         if let hit = await MainActor.run(body: { recalled(key) }) {
             // pins are worked out fresh: the shelf may have changed since the list was kept
             let pinned = await MainActor.run { pinToShelf(hit) }
@@ -237,15 +240,30 @@ enum MetadataLookup {
         let extra = isbn.flatMap { ISBN.normalize($0) }
         let extraSlots = extra == nil ? 0 : 2
         let audioSlots = audio ? asks.count + extraSlots / 2 : 0
-        // Hardcover answers only with the reader's own token (Settings → Library & import)
+        // Hardcover answers with a token: the reader's own (Settings → Library & import), else the build's
         let hardcover = HardcoverClient.hasToken
         let hardcoverBase = asks.count * 2 + extraSlots + audioSlots
         let hardcoverSlots = hardcover ? asks.count + extraSlots / 2 : 0
         var slots: [[MetadataCandidate]] = Array(repeating: [], count: hardcoverBase + hardcoverSlots)
+        // Hardcover's slots first: the first copy of a book is the one `dedupe` keeps
+        func ordered() -> [MetadataCandidate] {
+            (slots[hardcoverBase...] + slots[..<hardcoverBase]).flatMap { $0 }
+        }
         var stopped = false
         // a source that didn't answer (Hardcover, or a catalogue timing out) leaves a list not to be remembered
         var sourceFailed = false
+        var pending = slots.count
+        var hardcoverPending = hardcoverSlots
+        // a reader watching is shown the others after this long, Hardcover or not; a lookup nobody watches waits for
+        // Hardcover (its own timeout ends the wait)
+        var waitOver = !hardcover
         await withTaskGroup(of: (Int, [MetadataCandidate], Bool).self) { group in
+            if hardcover, progress != nil {
+                group.addTask {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    return (-1, [], false)
+                }
+            }
             for (n, ask) in asks.enumerated() {
                 group.addTask {
                     let (list, failed) = await catalogue(ask.title, author: ask.author, interactive: interactive)
@@ -281,19 +299,34 @@ enum MetadataLookup {
                 }
             }
             for await (index, list, failed) in group {
-                slots[index] = list
-                sourceFailed = sourceFailed || failed
-                let deduped = dedupe(slots.flatMap { $0 })
-                let merged = await MainActor.run { pinToShelf(deduped) }
-                await progress?(merged)
-                if let stopWhen, stopWhen(merged) {
-                    stopped = true
+                if index < 0 {
+                    waitOver = true
+                } else {
+                    slots[index] = list
+                    sourceFailed = sourceFailed || failed
+                    pending -= 1
+                    if index >= hardcoverBase { hardcoverPending -= 1 }
+                }
+                let hardcoverIn = hardcoverPending == 0
+                if hardcoverIn || waitOver {
+                    let deduped = dedupe(ordered())
+                    let merged = await MainActor.run { pinToShelf(deduped) }
+                    await progress?(merged)
+                    // the first source to name the book is enough — once Hardcover has had its say
+                    if hardcoverIn, let stopWhen, stopWhen(merged) {
+                        stopped = true
+                        group.cancelAll()
+                        break
+                    }
+                }
+                // every source has answered: only the wait for Hardcover can be left, and it is over
+                if pending == 0 {
                     group.cancelAll()
                     break
                 }
             }
         }
-        var deduped = dedupe(slots.flatMap { $0 })
+        var deduped = dedupe(ordered())
         // Wikimedia's copy of a cover rides on the ISBN — one extra ask, only
         // where a typed or scanned ISBN gave it something to find
         if let extra {
@@ -432,7 +465,8 @@ enum MetadataLookup {
                 coverURLs: (hit.coverURL.map { [$0] } ?? []) + CoverLinks.isbn(hit.isbn) + CoverLinks.amazon(hit.isbn),
                 source: "Hardcover",
                 series: hit.series.isEmpty ? nil : hit.series,
-                seriesIndex: hit.seriesIndex)
+                seriesIndex: hit.seriesIndex,
+                pages: hit.pages)
         }, failed)
     }
 

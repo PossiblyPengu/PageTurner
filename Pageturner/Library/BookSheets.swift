@@ -976,6 +976,9 @@ struct BookLookupSheet: View {
     @State private var searching = false
     @State private var searchTask: Task<Void, Never>?
     @State private var candidates: [MetadataCandidate]?
+    /// The lookup's newest merged list. A card keeps what it showed when it first came; a pick takes what a later
+    /// source added to the same book (`completed`).
+    @State private var latest: [MetadataCandidate] = []
     @State private var sourceFilter: String?
     /// The edition set open full size — one match, or the editions of a work.
     @State private var previewing: PreviewSet?
@@ -1135,9 +1138,7 @@ struct BookLookupSheet: View {
         if searching {
             HStack(spacing: 10) {
                 ProgressView()
-                Text(book.isAudio
-                    ? "Searching Open Library, Apple Books, Google Books and Audible…"
-                    : "Searching Open Library, Apple Books and Google Books…")
+                Text(searchingLine)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -1288,20 +1289,59 @@ struct BookLookupSheet: View {
         return "ta:" + fold(c.title) + "|" + fold(c.authors)
     }
 
+    /// Who is being asked, Hardcover first when it is on.
+    private var searchingLine: String {
+        var names = HardcoverClient.hasToken ? ["Hardcover"] : []
+        names += ["Open Library", "Apple Books", "Google Books"]
+        if book.isAudio { names.append("Audible") }
+        return "Searching " + names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "") + "…"
+    }
+
+    /// Every key a match answers to: its work, and its title and author. A Hardcover card met before Open Library
+    /// answered has no work id yet; the same book with one, later, is that card, not a second one.
+    private static func cardKeys(_ c: MetadataCandidate) -> [String] {
+        var keys = ["ta:" + fold(c.title) + "|" + fold(c.authors)]
+        if let olid = c.openLibraryId, !olid.isEmpty { keys.append("ol:\(olid)") }
+        return keys
+    }
+
     /// The matches on screen, with `found`'s new ones added at the end. A card that is already there is never
     /// moved by a source that answers later: the list used to be rebuilt in source order, so a slower source
     /// pushed every card along under the reader's finger — and the tap took another book's details and jacket.
     private func keep(_ found: [MetadataCandidate]) {
+        latest = found
         guard let candidates, !candidates.isEmpty else {
             self.candidates = found
             return
         }
-        var have = Set(candidates.map(Self.cardKey))
+        var have = Set(candidates.flatMap(Self.cardKeys))
         var merged = candidates
-        for c in found where have.insert(Self.cardKey(c)).inserted {
+        for c in found {
+            let keys = Self.cardKeys(c)
+            guard !keys.contains(where: have.contains) else { continue }
+            have.formUnion(keys)
             merged.append(c)
         }
         self.candidates = merged
+    }
+
+    /// A card's match with what the sources that answered after it added to the same book — Open Library's work
+    /// id, an ISBN, a page count — the way `dedupe` merges them. What the card shows (its title, its jacket first)
+    /// stays what was picked.
+    private func completed(_ c: MetadataCandidate) -> MetadataCandidate {
+        guard let key = MetadataLookup.dedupeKey(c),
+              let later = latest.first(where: { MetadataLookup.dedupeKey($0) == key })
+        else { return c }
+        var c = c
+        if c.openLibraryId == nil { c.openLibraryId = later.openLibraryId }
+        if c.isbn == nil { c.isbn = later.isbn }
+        if c.summary.isEmpty { c.summary = later.summary }
+        if c.year.isEmpty { c.year = later.year }
+        if c.pages == nil { c.pages = later.pages }
+        if c.series == nil { c.series = later.series; c.seriesIndex = later.seriesIndex }
+        if c.bookmasterId == nil { c.bookmasterId = later.bookmasterId }
+        c.coverURLs.append(contentsOf: later.coverURLs.filter { !c.coverURLs.contains($0) })
+        return c
     }
 
     private static func fold(_ s: String) -> String {
@@ -1355,7 +1395,7 @@ struct BookLookupSheet: View {
     }
 
     private func pick(_ candidate: MetadataCandidate) {
-        onPick(candidate, coverOnly)
+        onPick(completed(candidate), coverOnly)
         dismiss()
     }
 
@@ -1368,6 +1408,7 @@ struct BookLookupSheet: View {
         }
         searching = true
         candidates = nil
+        latest = []
         // digits in the search box name the book outright: the ISBN itself, not a title
         let asISBN = ISBN.normalize(ask) != nil
         let askTitle = asISBN ? "" : title

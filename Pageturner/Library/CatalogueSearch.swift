@@ -7,9 +7,9 @@ import FoundationNetworking
 /// shelf state this device already knows: a hit that is already shelved comes
 /// back with its pin, so applying it can never push a duplicate.
 struct CatalogueHit: Hashable {
-    /// Stable identity among lookalikes: "ol:<work id>" or "apple:<track id>".
+    /// Stable identity among lookalikes: "hc:<book id>", "ol:<work id>" or "apple:<track id>".
     var key: String
-    /// "Open Library" or "Apple Books".
+    /// "Hardcover", "Open Library" or "Apple Books".
     var source: String
     var openLibraryId: String
     var title: String
@@ -64,8 +64,8 @@ struct CatalogueReply {
 
 /// Finding a book, the way BookMaster's own page does it.
 ///
-/// The same two catalogues, asked directly from the device — Open Library's
-/// free-text search and Apple's ebook catalogue — never through BookMaster,
+/// Hardcover leads there and here (`leadWithHardcover`, over what this answers). Behind it, the same two catalogues,
+/// asked directly from the device — Open Library's free-text search and Apple's ebook catalogue — never through BookMaster,
 /// whose `/pageturner/search` only proxied this for it. Open Library leads;
 /// Apple answers in parallel, spells the query as it was probably meant,
 /// lends its publisher-sharp covers to results that need them, and stands in
@@ -191,6 +191,47 @@ enum CatalogueSearch {
             // catalogue that could still answer had nothing either.
             failed: olHits == nil && (appleHits?.isEmpty ?? true),
             partial: olHits == nil || appleHits == nil)
+    }
+
+    // MARK: - Hardcover leading
+
+    /// Hardcover's hits first, the other catalogues' after them — BookMaster's `leadWithHardcover`, so a book lands in
+    /// the same place whichever app found it. A hit the others also hold is one book, not two: Hardcover's copy stays
+    /// and theirs fill what it lacks — Open Library's work id above all, since that is what BookMaster's catalogue row
+    /// is known by. Hits only the others hold follow in their own order. Asking Hardcover is the caller's
+    /// (`HardcoverClient`, which holds the token); with no hits from it the reply is as it was.
+    static func leadWithHardcover(_ lead: [CatalogueHit], _ reply: CatalogueReply, query: String) -> CatalogueReply {
+        guard !lead.isEmpty else { return reply }
+        var others = reply.books
+        var books = BookRank.rankResults(lead, query: query, meant: reply.correctedTo)
+        for i in books.indices {
+            let book = books[i]
+            let same = others.filter {
+                BookMatch.titlesMatch(book.title, $0.title)
+                    && BookMatch.authorsMatch(book.author, [$0.author])
+                    && BookMatch.volumesAgree(book.title, $0.title)
+            }
+            guard !same.isEmpty else { continue }
+            others.removeAll { o in same.contains(where: { $0.key == o.key }) }
+            for other in same {
+                if books[i].openLibraryId.isEmpty { books[i].openLibraryId = other.openLibraryId }
+                if books[i].coverUrl == nil { books[i].coverUrl = other.coverUrl }
+                if books[i].summary == nil { books[i].summary = other.summary }
+                if books[i].totalPages == nil { books[i].totalPages = other.totalPages }
+                if books[i].publishedYear == nil { books[i].publishedYear = other.publishedYear }
+                if books[i].isbn == nil { books[i].isbn = other.isbn }
+                if books[i].genres.isEmpty { books[i].genres = other.genres }
+                // the others' jackets are fallbacks behind Hardcover's own
+                let theirs = (other.coverUrl.flatMap { URL(string: $0) }.map { [$0] } ?? []) + other.extraCoverURLs
+                books[i].extraCoverURLs += theirs.filter { !books[i].extraCoverURLs.contains($0) }
+                books[i].tailCoverURLs += other.tailCoverURLs.filter { !books[i].tailCoverURLs.contains($0) }
+            }
+        }
+        var out = reply
+        out.books = books + others
+        // Hardcover answered, so there is something to show whatever the others did
+        out.failed = false
+        return out
     }
 
     /// Flag the hits that are already shelved — the pin a later write
@@ -382,6 +423,26 @@ enum CatalogueSearch {
                 isbn: nil,
                 totalPages: nil)
         }
+    }
+}
+
+extension CatalogueHit {
+    /// A Hardcover hit as a catalogue result: no Open Library id of its own (`leadWithHardcover` lends one), and the
+    /// lead author, as BookMaster keeps one name.
+    init(hardcover hit: HardcoverHit) {
+        let author = hit.authorNames.first ?? (hit.authors.isEmpty ? "Unknown" : hit.authors)
+        self.init(
+            key: hit.id.isEmpty ? "hc:\(hit.title)|\(author)" : "hc:\(hit.id)",
+            source: "Hardcover",
+            openLibraryId: "",
+            title: hit.title,
+            author: author,
+            coverUrl: hit.coverURL?.absoluteString,
+            summary: hit.summary.nilIfEmpty,
+            genres: hit.genres,
+            publishedYear: Int(hit.year),
+            isbn: hit.isbn,
+            totalPages: hit.pages)
     }
 }
 

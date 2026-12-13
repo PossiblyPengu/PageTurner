@@ -7,8 +7,9 @@ and nothing here describes it.)
 
 ## What the app sends, and where
 
-- **Metadata lookups** send a book's title, author or ISBN to BookMaster, Google
-  Books or Open Library, and covers come from those hosts.
+- **Metadata lookups** send a book's title, author or ISBN to Hardcover (asked
+  first, with the build's token or the reader's own from the Keychain), BookMaster,
+  Open Library, Apple Books or Google Books, and covers come from those hosts.
 - **Neural read-aloud voices** download once from Hugging Face and stay on the
   device. Speech itself is made on the phone.
 - **BookMaster** (optional): reading progress, sessions, ratings, quotes, shelf

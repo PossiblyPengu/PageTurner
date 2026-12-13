@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 /// The reader's Hardcover API token (hardcover.app/account/api), kept in this iPhone's Keychain — never in the build,
-/// never sent anywhere but Hardcover. Without one, Hardcover is simply not asked.
+/// never sent anywhere but Hardcover. It wins over the token the build carries; with neither, Hardcover is simply not
+/// asked and the other catalogues answer alone.
 enum HardcoverVault {
     private static let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
@@ -58,11 +59,11 @@ enum HardcoverClient {
     /// Hits for a free-text query (a title and author, or an ISBN). Empty without a token, or on any failure —
     /// which `failed` says: true when asking went wrong (refused, throttled, unreachable), false when Hardcover
     /// simply had nothing. A search that lost Hardcover is not kept as though Hardcover had nothing.
-    static func search(_ query: String) async -> (hits: [HardcoverHit], failed: Bool) {
+    static func search(_ query: String, perPage: Int = 10) async -> (hits: [HardcoverHit], failed: Bool) {
         guard !query.isEmpty,
               let auth = authorization,
               let url = URL(string: HardcoverCore.endpoint),
-              let body = HardcoverCore.body(query: query)
+              let body = HardcoverCore.body(query: query, perPage: perPage)
         else { return ([], false) }
         await pacer.wait()
         guard !Task.isCancelled else { return ([], false) }
