@@ -153,6 +153,8 @@ enum DebugScenario {
     }
 
     static func run(library: LibraryStore, router: AppRouter, selectTab: @escaping (AppTab) -> Void) async {
+        // the first line of every debug launch: the CI run checks it reaches the console before it reads anything else
+        NSLog("PTDebugRun screen=%@", defaults.string(forKey: "PTDebugScreen") ?? "-")
         if defaults.bool(forKey: "PTDebugSpeechProbe") { Task { await SpeechProbe.run() } }
         if let voice = defaults.string(forKey: "PTDebugNeuralProbe") {
             let play = defaults.bool(forKey: "PTDebugNeuralPlay")

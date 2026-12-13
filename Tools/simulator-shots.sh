@@ -19,6 +19,21 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --ba
 xcrun simctl ui "$UDID" appearance light 2>/dev/null || true
 xcrun simctl install "$UDID" "$APP" || { echo "::error::install failed"; exit 1; }
 
+# The app's own log lines come from its console, not the simulator's log: on the iOS 27 runtime `log show` finds the
+# app's lines but decodes none of them (each is "<compose failure [shared UUID]>"), so the markers the checks look for
+# (PTNarrated, PTInFront, …) never matched. Every launch is attached with --console-pty, and the app is told to print
+# its log there too (NSLog by CFLOG_FORCE_STDERR, os_log by OS_ACTIVITY_DT_MODE, as in Xcode's console). One file for
+# the run: `mark` before something, `since`/`applog` after it read only what came in between.
+export SIMCTL_CHILD_CFLOG_FORCE_STDERR=1 SIMCTL_CHILD_OS_ACTIVITY_DT_MODE=YES
+CONSOLE="$OUT/console.log"
+: > "$CONSOLE"
+mark() { wc -c < "$CONSOLE" | tr -d ' '; }
+since() { tail -c +"$(( $1 + 1 ))" "$CONSOLE" 2>/dev/null | tr -d '\r'; }
+# applog <mark> <extended regex>: the app's lines since the mark that match
+applog() { since "$1" | grep -aE -- "$2" || true; }
+# launch [args…]: start the app with its console going to the file (simctl stays behind holding it until the app ends)
+launch() { xcrun simctl launch --console-pty "$UDID" "$BUNDLE" "$@" >> "$CONSOLE" 2>&1 & }
+
 alive() {
   # launchctl lists the app as "<pid> <status> UIKitApplication:<bundle>[…]" while it runs
   local pid
@@ -26,12 +41,24 @@ alive() {
   [[ "$pid" =~ ^[0-9]+$ ]]
 }
 
-# shot <name> <seconds to wait> [launch args…]
+# Before any check leans on them: a debug launch's first line (PTDebugRun) must come through. Without it every check
+# that reads the app's log would fail on its own, half an hour later and for the wrong reason, so the run stops here.
+launch -PTDebugEmpty 1
+for _ in $(seq 1 30); do [[ -n "$(applog 0 PTDebugRun)" ]] && break; sleep 1; done
+if [[ -z "$(applog 0 PTDebugRun)" ]]; then
+  echo "::error::the app's console carried none of its log lines, so the checks that read them cannot work"
+  head -c 4000 "$CONSOLE"
+  exit 1
+fi
+echo "ok     the app's log lines come through its console"
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+
+# shot <name> <seconds to wait> [launch args…] — SHOT_MARK is where its lines start in the console
 shot() {
   local name=$1 wait=$2; shift 2
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-  local started; started=$(date +%s)
-  xcrun simctl launch "$UDID" "$BUNDLE" "$@" >/dev/null 2>&1 || { echo "::warning::launch failed for $name"; FAILED=1; }
+  SHOT_MARK=$(mark)
+  launch "$@"
   sleep "$wait"
   if alive; then
     xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || echo "::warning::no screenshot for $name"
@@ -41,8 +68,7 @@ shot() {
     FAILED=1
     xcrun simctl io "$UDID" screenshot "$OUT/$name-DEAD.png" >/dev/null 2>&1 || true
   fi
-  xcrun simctl spawn "$UDID" log show --style compact --last "$(( $(date +%s) - started + 5 ))s" \
-    --predicate 'process == "Pageturner"' 2>/dev/null | tail -n 150 > "$OUT/logs/$name.txt" || true
+  since "$SHOT_MARK" | tail -n 150 > "$OUT/logs/$name.txt" || true
 }
 
 # probe <name> <seconds to wait> [launch args…]: an experiment — logs are kept, but the app dying
@@ -50,12 +76,11 @@ shot() {
 probe() {
   local name=$1 wait=$2; shift 2
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-  local started; started=$(date +%s)
-  xcrun simctl launch "$UDID" "$BUNDLE" "$@" >/dev/null 2>&1 || echo "::warning::launch failed for $name"
+  SHOT_MARK=$(mark)
+  launch "$@"
   sleep "$wait"
   alive && echo "ok     $name (still running)" || echo "::warning::the app is not running after the $name probe"
-  xcrun simctl spawn "$UDID" log show --style compact --last "$(( $(date +%s) - started + 5 ))s" \
-    --predicate 'process == "Pageturner"' 2>/dev/null | tail -n 400 > "$OUT/logs/$name.txt" || true
+  since "$SHOT_MARK" | tail -n 400 > "$OUT/logs/$name.txt" || true
 }
 
 if [[ $SET != voices ]]; then
@@ -113,8 +138,7 @@ shot 82-page-curl-corner 20 -PTDebugScreen reader -PTDebugTurn curl -PTDebugCorn
 # page beneath before the leaf lifted (the sample book repeats its paragraphs, so two pages can look alike: a
 # "not painted" here is a timeout, not a failure)
 shot 83-page-curl-back 20 -PTDebugScreen reader -PTDebugTurn curl -PTDebugTurnBack YES
-xcrun simctl spawn "$UDID" log show --style compact --last 4m \
-  --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTCurlReveal"' > "$OUT/curl-reveal.txt" 2>/dev/null || true
+applog "$SHOT_MARK" PTCurlReveal > "$OUT/curl-reveal.txt"
 cat "$OUT/curl-reveal.txt"
 shot 15-reader-autohide 14 -PTDebugScreen reader
 # a cover tapped on the shelf: half way through the book opening from it (held there), and the reader it ends in
@@ -171,8 +195,7 @@ xcrun simctl ui "$UDID" content_size large 2>/dev/null || true
 # PTFinishedAsked when it is put up).
 finished_check() {
   local name=$1 what=$2
-  xcrun simctl spawn "$UDID" log show --style compact --last 2m \
-    --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTFinished"' > "$OUT/$name.txt" 2>/dev/null || true
+  applog "$SHOT_MARK" PTFinished > "$OUT/$name.txt"
   if grep -q "PTFinishedAsked" "$OUT/$name.txt"; then echo "ok     $name: $what brought up the finish sheet"
   else echo "::error::$what did not bring up the finish sheet"; FAILED=1; fi
 }
@@ -194,8 +217,7 @@ if [[ $SET != screens ]]; then
 # neural voices: download one inside the simulator, make a sentence with it on sherpa-onnx (Piper on
 # ONNX Runtime) and check there was speech — then the Neural tab, with that voice saved
 shot 55-neural-probe 120 -PTDebugNeuralProbe en_US-lessac-low
-xcrun simctl spawn "$UDID" log show --style compact --last 15m \
-  --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTNeuralProbe"' > "$OUT/neural-probe.txt" 2>/dev/null || true
+applog "$SHOT_MARK" PTNeuralProbe > "$OUT/neural-probe.txt"
 cat "$OUT/neural-probe.txt"
 grep -q "PTNeuralProbe ok" "$OUT/neural-probe.txt" || { echo "::error::the neural voice probe did not report ok"; FAILED=1; }
 shot 56-neural-list 12 -PTDebugScreen settings -PTDebugSettingsPush voices -PTDebugVoiceSource neural
@@ -205,14 +227,12 @@ shot 56-neural-list 12 -PTDebugScreen settings -PTDebugSettingsPush voices -PTDe
 # worked out from the sound). The log lists the words the voice reported.
 RA="-PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugKeepChrome 1"
 shot 60-readaloud-all 20 $RA -PTDebugHighlights sentence,line,word
-xcrun simctl spawn "$UDID" log show --style compact --last 2m \
-  --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTReadAloud"' > "$OUT/readaloud-device.txt" 2>/dev/null || true
+applog "$SHOT_MARK" PTReadAloud > "$OUT/readaloud-device.txt"
 shot 61-readaloud-word 20 $RA -PTDebugHighlights word
 shot 62-readaloud-line 20 $RA -PTDebugHighlights line
 shot 63-readaloud-sentence 20 $RA -PTDebugHighlights sentence
 shot 64-readaloud-neural 30 $RA -PTDebugVoice neural -PTDebugHighlights sentence,line,word
-xcrun simctl spawn "$UDID" log show --style compact --last 2m \
-  --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTReadAloud"' > "$OUT/readaloud-neural.txt" 2>/dev/null || true
+applog "$SHOT_MARK" PTReadAloud > "$OUT/readaloud-neural.txt"
 shot 65-readaloud-neural-word 30 $RA -PTDebugVoice neural -PTDebugHighlights word
 shot 66-readaloud-autohide 20 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence,line,word
 # the scrolling layout's follow: the spoken line should sit mid-screen, not at the chapter's end
@@ -221,8 +241,7 @@ shot 67-readaloud-scroll 20 $RA -PTDebugReaderScroll 1 -PTDebugHighlights senten
 # read-aloud with the reader left: the voice must go on (the model logs each sentence begun while away) and the
 # now-playing strip is up over the library
 shot 68-readaloud-strip 26 -PTDebugScreen reader -PTDebugReaderSheet readaloudaway -PTDebugHighlights sentence
-xcrun simctl spawn "$UDID" log show --style compact --last 2m \
-  --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTNarrated"' > "$OUT/readaloud-away.txt" 2>/dev/null || true
+applog "$SHOT_MARK" PTNarrated > "$OUT/readaloud-away.txt"
 grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud did not go on after the reader was left"; FAILED=1; }
 
 # read-aloud sent to the background and brought back (the double play: a voice going on behind the lock that the
@@ -232,16 +251,15 @@ grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud di
 shot 69-readaloud-return-before 18 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence
 apppid() { xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep "UIKitApplication:$BUNDLE" | awk '{print $1}' | head -1; }
 BEFORE=$(apppid)
-STARTED=$(date +%s)
+STARTED=$(mark)
 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
 sleep 15
 xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
 sleep 8
 AFTER=$(apppid)
 xcrun simctl io "$UDID" screenshot "$OUT/69-readaloud-return.png" >/dev/null 2>&1 || true
-xcrun simctl spawn "$UDID" log show --style compact --last "$(( $(date +%s) - STARTED + 5 ))s" \
-  --predicate 'process == "Pageturner" AND (eventMessage CONTAINS "PTNarrated" OR eventMessage CONTAINS "PTInFront" OR eventMessage CONTAINS "PTSecondVoice")' \
-  > "$OUT/readaloud-return.txt" 2>/dev/null || true
+# the app brought back by a plain launch is the same process, still writing to the console of 69-before
+applog "$STARTED" "PTNarrated|PTInFront|PTSecondVoice" > "$OUT/readaloud-return.txt"
 if [[ -z "$AFTER" ]]; then
   echo "::error::the app is not running after coming back to read-aloud"; FAILED=1
 elif [[ "$AFTER" != "$BEFORE" ]]; then
@@ -267,7 +285,7 @@ openin() {
   local name=$1; shift
   shot "$name-before" 30 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
     -PTDebugHighlights sentence,word -PTDebugOpenInOnReturn 1 "$@"
-  local started; started=$(date +%s)
+  local started; started=$(mark)
   xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
   sleep 10
   if [[ -n "${KILL_PAGES:-}" ]]; then
@@ -281,9 +299,7 @@ openin() {
   xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   sleep 22
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
-  xcrun simctl spawn "$UDID" log show --style compact --last "$(( $(date +%s) - started + 5 ))s" \
-    --predicate 'process == "Pageturner" AND (eventMessage CONTAINS "PTOpenIn" OR eventMessage CONTAINS "PTVoiceCheck" OR eventMessage CONTAINS "PTInFront" OR eventMessage CONTAINS "PTReaderMade" OR eventMessage CONTAINS "PTSecondVoice" OR eventMessage CONTAINS "PTReadAloud word" OR eventMessage CONTAINS "PTNarrated" OR eventMessage CONTAINS "PTAppLog")' \
-    > "$OUT/$name.txt" 2>/dev/null || true
+  applog "$started" "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice|PTReadAloud word|PTNarrated|PTAppLog" > "$OUT/$name.txt"
   grep -E "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice" "$OUT/$name.txt" | sed 's/^.*\(PT[A-Za-z]*\)/\1/' || true
   if ! grep -q "PTOpenIn" "$OUT/$name.txt"; then
     echo "::warning::$name: the file was never handed in (the app may not have gone behind)"
@@ -345,12 +361,13 @@ MARK=$(mktemp)
 # what AVSpeechSynthesizer does at each speaking rate (the scale in SpeechRateMap), and playing a
 # neural voice through AVAudioEngine
 probe 58-speech-probe 100 -PTDebugSpeechProbe 1
-xcrun simctl spawn "$UDID" log show --style compact --last 10m \
-  --predicate 'process == "Pageturner" AND eventMessage CONTAINS "PTSpeechProbe"' > "$OUT/speech-probe.txt" 2>/dev/null || true
+applog "$SHOT_MARK" PTSpeechProbe > "$OUT/speech-probe.txt"
 probe 59-neural-play 60 -PTDebugNeuralProbe en_US-lessac-low -PTDebugNeuralPlay 1
 find ~/Library/Logs/DiagnosticReports -name 'Pageturner*' -newer "$MARK" -exec cp {} "$OUT/probe-crashes/" \; 2>/dev/null || true
 if ls "$OUT/probe-crashes"/* >/dev/null 2>&1; then echo "::warning::a probe crashed the app (see probe-crashes)"; fi
 fi
 
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+# the consoles simctl still holds end with the app; any left are let go
+kill $(jobs -p) 2>/dev/null || true
 exit $FAILED
