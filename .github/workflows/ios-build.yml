@@ -59,6 +59,7 @@ jobs:
           name: xcodeproj-generated
           path: Pageturner.xcodeproj
           include-hidden-files: true
+          retention-days: 7
 
       # Liquid Glass came with the iOS 26 SDK; dump the real signatures so the
       # UI code is written against them rather than against memory.
@@ -84,6 +85,7 @@ jobs:
           name: sdk-probe
           path: sdk-probe.txt
           if-no-files-found: ignore
+          retention-days: 7
 
       # The build number is this run's number, so every build is newer than the last — which is what the app's own
       # update check (Settings → Updates, reading update.json) compares.
@@ -131,6 +133,7 @@ jobs:
           name: readium-src
           path: readium-src.tgz
           if-no-files-found: ignore
+          retention-days: 7
 
       # xcodebuild's output is not turned into annotations, so a failed build
       # otherwise shows up as a bare "exit code 65". Put the diagnostics where
@@ -181,6 +184,7 @@ jobs:
             xcodebuild.log
             app-warnings.txt
           if-no-files-found: warn
+          retention-days: 14
 
       # What the build actually produced, checked rather than assumed: a key missing from the
       # generated Info.plist (background modes, URL scheme, document types) fails quietly on a device.
@@ -223,3 +227,6 @@ jobs:
           name: Pageturner-ipa
           path: build/Build/Products/Release-iphoneos/Pageturner.ipa
           if-no-files-found: error
+          # main's builds go on as the ios-latest release and a version's as its own release; this copy is for the
+          # same run's publish step, and for trying a branch's build
+          retention-days: 14

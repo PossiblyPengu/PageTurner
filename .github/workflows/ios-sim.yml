@@ -170,6 +170,7 @@ jobs:
           name: screenshot-diffs-${{ matrix.set }}
           path: shots/diff
           if-no-files-found: ignore
+          retention-days: 14
       - name: Upload screenshots
         if: always()
         continue-on-error: true
@@ -178,3 +179,5 @@ jobs:
           name: simulator-screens-${{ matrix.set }}
           path: shots
           if-no-files-found: ignore
+          # about 140 MB a half, two halves a push: kept two weeks, not GitHub's default 90 days
+          retention-days: 14
