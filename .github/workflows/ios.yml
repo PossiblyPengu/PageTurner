@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      # an agent's working branch is built too, so a change can go green before it reaches main (never published)
+      - "claude/**"
     paths:
       - "Pageturner/**"
       - "Pageturner.xcodeproj/**"
@@ -36,11 +38,11 @@ jobs:
     uses: ./.github/workflows/ios-build.yml
     secrets: inherit
 
-  # Every green build on main becomes the rolling `ios-latest` release (Pageturner.ipa and update.json, whose links
+  # Every green build on main (and only main) becomes the rolling `ios-latest` release (Pageturner.ipa and update.json, whose links
   # never change): the IPA for Sideloadly, and the feed Settings → Updates reads to say a newer build is out.
   publish:
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: ios-release
       cancel-in-progress: false

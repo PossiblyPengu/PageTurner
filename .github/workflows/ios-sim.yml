@@ -15,6 +15,7 @@ on:
   push:
     branches:
       - main
+      - "claude/**"   # an agent's working branch, photographed before it reaches main
     paths:
       - "Pageturner/**"
       - "Pageturner.xcodeproj/**"
