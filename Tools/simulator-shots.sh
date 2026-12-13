@@ -31,6 +31,13 @@ mark() { wc -c < "$CONSOLE" | tr -d ' '; }
 since() { tail -c +"$(( $1 + 1 ))" "$CONSOLE" 2>/dev/null | tr -d '\r'; }
 # applog <mark> <extended regex>: the app's lines since the mark that match
 applog() { since "$1" | grep -aE -- "$2" || true; }
+# await_log <mark> <extended regex> <seconds>: wait up to that long more for such a line — a slow runner can take longer
+# than a shot's wait to get there (once on CI, with every shot slow, two checks failed that pass on a normal run)
+await_log() {
+  local i
+  for ((i = 0; i < $3; i++)); do [[ -n "$(applog "$1" "$2")" ]] && return 0; sleep 1; done
+  [[ -n "$(applog "$1" "$2")" ]]
+}
 # launch [args…]: start the app with its console going to the file (simctl stays behind holding it until the app ends)
 launch() { xcrun simctl launch --console-pty "$UDID" "$BUNDLE" "$@" >> "$CONSOLE" 2>&1 & }
 
@@ -203,6 +210,7 @@ xcrun simctl ui "$UDID" content_size large 2>/dev/null || true
 # PTFinishedAsked when it is put up).
 finished_check() {
   local name=$1 what=$2
+  await_log "$SHOT_MARK" PTFinishedAsked 30 || true
   applog "$SHOT_MARK" PTFinished > "$OUT/$name.txt"
   if grep -q "PTFinishedAsked" "$OUT/$name.txt"; then echo "ok     $name: $what brought up the finish sheet"
   else echo "::error::$what did not bring up the finish sheet"; FAILED=1; fi
@@ -249,6 +257,7 @@ shot 67-readaloud-scroll 20 $RA -PTDebugReaderScroll 1 -PTDebugHighlights senten
 # read-aloud with the reader left: the voice must go on (the model logs each sentence begun while away) and the
 # now-playing strip is up over the library
 shot 68-readaloud-strip 26 -PTDebugScreen reader -PTDebugReaderSheet readaloudaway -PTDebugHighlights sentence
+await_log "$SHOT_MARK" PTNarrated 30 || true
 applog "$SHOT_MARK" PTNarrated > "$OUT/readaloud-away.txt"
 grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud did not go on after the reader was left"; FAILED=1; }
 
