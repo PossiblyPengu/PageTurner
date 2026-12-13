@@ -1,7 +1,7 @@
-# XcodeGen spec — `Pageturner.xcodeproj` is generated from this (and is committed, so Run and Xcode
-# have a project; the committed one uses synchronized folders). CI regenerates it before every build.
-#   brew install xcodegen && xcodegen generate
-# CI (.github/workflows/ios.yml) does the same and builds an unsigned IPA.
+# XcodeGen spec — `Pageturner.xcodeproj` is generated from this and committed (Run and Xcode need a project).
+# CI regenerates it before every build with XcodeGen at the exact version pinned in .github/actions/ios-env and
+# fails when the committed project differs; it then uploads the project it made (artifact xcodeproj-generated).
+#   xcodegen generate     # with that same XcodeGen version, or the project comes out different
 name: Pageturner
 options:
   bundleIdPrefix: io.github.possiblypengu
@@ -27,7 +27,9 @@ targets:
     type: application
     platform: iOS
     sources:
+      # a synchronized folder (Xcode 16): a file added under Pageturner/ joins the target with no project change
       - path: Pageturner
+        type: syncedFolder
         excludes:
           - Info.plist
       # espeak-ng's phoneme data, which the neural voices need to turn text into sounds
