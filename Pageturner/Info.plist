@@ -66,12 +66,14 @@
 		</dict>
 	</array>
 	<!-- read-aloud keeps playing with the screen locked; "fetch" lets iOS wake the app now and then to look for
-	     new BookMaster suggestions; "processing" lets the scheduled library backup run overnight while charging -->
+	     new BookMaster suggestions; "processing" lets the scheduled library backup run overnight while charging;
+	     "remote-notification" lets a silent push wake it to look at once (Notifications/Push.swift) -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
 		<string>processing</string>
+		<string>remote-notification</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

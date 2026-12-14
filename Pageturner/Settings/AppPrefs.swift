@@ -65,6 +65,24 @@ enum AppPrefs {
         set { defaults.set(newValue, forKey: "bm-stay-connected") }
     }
 
+    /// Whether Pageturner reminds the reader to read each evening — the app's own local notification, not
+    /// BookMaster's (`ReadReminder`). Off until it is asked for in Settings → Notifications.
+    static var readReminder: Bool {
+        get { defaults.bool(forKey: "read-remind") }
+        set { defaults.set(newValue, forKey: "read-remind") }
+    }
+
+    /// The hour of the reminder, in minutes after midnight (8:00 pm to start). The default when the stored hour is
+    /// not one — a hand-edited default, or a value written before the key was minutes.
+    static var readReminderMinutes: Int {
+        get {
+            guard let stored = defaults.object(forKey: "read-remind-at") as? Int,
+                  (0 ..< 24 * 60).contains(stored) else { return ReadingReminder.defaultMinutes }
+            return stored
+        }
+        set { defaults.set(min(24 * 60 - 1, max(0, newValue)), forKey: "read-remind-at") }
+    }
+
     /// When the library was last backed up (seconds since 1970), 0 for never.
     static var lastBackupAt: Double {
         get { defaults.double(forKey: "backup-last") }

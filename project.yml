@@ -83,11 +83,13 @@ targets:
               - pageturner
         # read-aloud keeps playing with the screen locked; "fetch" lets iOS wake
         # the app now and then to look for new BookMaster suggestions; "processing"
-        # lets the scheduled library backup run overnight while charging
+        # lets the scheduled library backup run overnight while charging;
+        # "remote-notification" lets a silent push wake it to look at once (Notifications/Push.swift)
         UIBackgroundModes:
           - audio
           - fetch
           - processing
+          - remote-notification
         BGTaskSchedulerPermittedIdentifiers:
           - io.github.possiblypengu.pageturner.refresh
           - io.github.possiblypengu.pageturner.backup

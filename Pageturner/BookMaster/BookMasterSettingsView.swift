@@ -129,6 +129,10 @@ struct NotificationsSettingsPage: View {
     @AppStorage("bm-banners") private var banners = true
     @AppStorage("bm-badge") private var showBadge = true
     @AppStorage("bm-stay-connected") private var stayConnected = false
+    /// The app's own reminder (`ReadReminder`): the switch, and the hour in minutes after midnight — 8:00 pm to
+    /// start, read the same way by `AppPrefs.readReminderMinutes`.
+    @AppStorage("read-remind") private var readReminder = false
+    @AppStorage("read-remind-at") private var reminderMinutes = ReadingReminder.defaultMinutes
     private let notifier = Notifier.shared
     private let inbox = BMInboxStore.shared
 
@@ -141,15 +145,25 @@ struct NotificationsSettingsPage: View {
             } footer: {
                 Text("The number of notifications you haven’t looked at.")
             }
+            reminderSection
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task { await notifier.refreshAuthorization() }
         // coming back from iOS Settings: the permission may have changed there
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            Task { await notifier.refreshAuthorization() }
+            Task {
+                await notifier.refreshAuthorization()
+                // a permission turned off there, or a book finished meanwhile: the nights are made again
+                await ReadReminder.shared.refresh()
+            }
         }
         .onChange(of: stayConnected) { _, _ in BackgroundKeepAlive.shared.update(background: false) }
+        .onChange(of: readReminder) { _, on in Task { await ReadReminder.shared.setEnabled(on) } }
+        .onChange(of: reminderMinutes) { _, _ in
+            guard readReminder else { return }
+            Task { await ReadReminder.shared.refresh() }
+        }
     }
 
     /// While Pageturner is open.
@@ -198,6 +212,42 @@ struct NotificationsSettingsPage: View {
                 ? "A notification arrives within about a minute; it uses more battery."
                 : "iOS decides when Pageturner may look in the background.")
         }
+    }
+
+    /// The app's own reminder, not BookMaster's: a local notification at the hour the reader picks, about the book
+    /// they are in (`ReadReminder`). The nights are made again whenever the app is opened and a sitting ends, so a day
+    /// already read has none.
+    private var reminderSection: some View {
+        Section {
+            Toggle("Remind Me to Read", isOn: $readReminder)
+            if readReminder {
+                DatePicker("Remind me at", selection: reminderHour, displayedComponents: .hourAndMinute)
+                if notifier.authorization == .denied {
+                    Text("Notifications are turned off for Pageturner in iOS Settings.")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                    Button("Open iOS Settings") { openIOSSettings() }
+                }
+            }
+        } header: {
+            Text("Reading Reminder")
+        } footer: {
+            Text("“Dune” is waiting — the book you are in, or your shelf when nothing is. Never on a day you have already read, or while a book is open.")
+        }
+    }
+
+    /// The hour picked, as a `Date` on today — the setting is kept in minutes after midnight.
+    private var reminderHour: Binding<Date> {
+        Binding(
+            get: {
+                let now = Date()
+                return ReadingReminder.moment(on: now, minutes: reminderMinutes) ?? now
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                reminderMinutes = (parts.hour ?? 20) * 60 + (parts.minute ?? 0)
+            }
+        )
     }
 
     private func openIOSSettings() {

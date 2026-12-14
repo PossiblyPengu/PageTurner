@@ -79,6 +79,8 @@ final class Notifier {
 
     /// The Settings toggle. Switching on asks iOS for permission the first time.
     func setEnabled(_ on: Bool) async {
+        // the push token follows the switch (`Push`): asked for when it goes on, forgotten when it goes off
+        defer { Push.shared.refresh() }
         guard on else {
             enabled = false
             wasRefused = false
@@ -101,17 +103,19 @@ final class Notifier {
     // MARK: Looking
 
     /// Ask BookMaster what is waiting, and tell what is new: as a banner while the app is open, as a
-    /// notification when it is not (`notify`: behind the app, where the reader allowed it).
-    func refresh(notify: Bool) async {
+    /// notification when it is not (`notify`: behind the app, where the reader allowed it). Answers how many new
+    /// things were told — what Settings → Diagnostics' test of a push says, and 0 when there was nothing to tell.
+    @discardableResult
+    func refresh(notify: Bool) async -> Int {
         guard BookMaster.shared.isLinked,
               let together = try? await BookMaster.shared.fetchTogether()
-        else { return }
+        else { return 0 }
         let announce = settle(together)
         await refreshAuthorization()
         guard !announce.isEmpty else {
             // nothing new, but what was known is settled
             commitSeen()
-            return
+            return 0
         }
         // only an app behind another (or locked) needs a notification: while it is inactive — Control Centre
         // pulled down, the app switcher, a Face ID sheet — the screen is the app's, and iOS would hold back
@@ -119,13 +123,16 @@ final class Notifier {
         if UIApplication.shared.applicationState != .background {
             if AppPrefs.bannersOn { show(announce) }
             commitSeen()
+            return announce.count
         } else if notify, enabled {
             // only what the system actually took is marked as told: a post it dropped (permission taken away in
             // iOS Settings, a failed add) leaves the id unseen, so the next look tells it again
             let undelivered = await post(announce)
             commitSeen(dropping: undelivered)
+            return announce.count - undelivered.count
         }
         // behind the app and not allowed to post: leave them unseen, to be told when the app is next opened
+        return 0
     }
 
     // MARK: Banners
@@ -260,21 +267,37 @@ final class Notifier {
 }
 
 /// Receives notification taps. A notification that arrives while the app is in
-/// front stays quiet — the Together tab already shows what it would say.
+/// front stays quiet — the Together tab already shows what it would say. The reminder to read (`ReadReminder`) is
+/// the app's own, and comes unless a book is open.
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationDelegate()
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        []
+        guard notification.request.identifier.hasPrefix(ReadingReminder.prefix) else { return [] }
+        // the app is in front, so it can ask what the moment shouldn't say: a book that is open is being read, and a
+        // sitting has since made the day count as read (a night made before it)
+        let quiet = await MainActor.run {
+            ReadReminder.shared.bookIsOpen || ReadingReminder.isRead(Date(), sessions: ReadingLog.shared.sessions)
+        }
+        return quiet ? [] : [.banner, .sound]
     }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        let id = response.notification.request.content.userInfo["id"] as? String
+        let info = response.notification.request.content.userInfo
+        let id = info["id"] as? String
+        let reminder = info["reminder"] as? String != nil
+        let book = (info["book"] as? String).flatMap(UUID.init(uuidString:))
         await MainActor.run {
+            // the reminder opens the book it named, the way a tapped Spotlight result does — and with no book it
+            // just brings the app to the front, on the library it was left at
+            if reminder {
+                if let book { IntentRouter.shared.request = .open(book) }
+                return
+            }
             // the one it was about, when that is known; otherwise the Together tab
             if let id { Notifier.shared.tappedItemID = id } else { Notifier.shared.openTogether = true }
         }

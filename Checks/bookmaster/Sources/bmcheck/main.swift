@@ -57,6 +57,8 @@ func runData() async {
     readingCalendarChecks()
     readingYearChecks()
     readingHistoryChecks()
+    readReminderChecks()
+    pushTokenChecks()
     spotlightSignatureChecks()
     bulkStatusChecks()
     selectBarEdgeChecks()

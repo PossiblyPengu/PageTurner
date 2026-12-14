@@ -51,7 +51,8 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
 - **Backup:** export the whole library to one zip and restore it here — also restores a backup made by the old web app (the format is in `docs/backup-format.md`)
 
 Not in the app, on purpose: a Home Screen widget (it needs an app extension and an App Group, which free-Apple-ID sideloading doesn't reliably provision),
-CarPlay (needs an Apple entitlement), real push notifications (same), MOBI/AZW3/CBR, and Kokoro's "HQ" voice (too large to keep resident).
+CarPlay (needs an Apple entitlement), push that arrives by itself (the app registers for a token on an install whose certificate carries the
+entitlement — FlareStore's distribution plans do — but nothing sends to it yet: APNs needs a key for the certificate's team), MOBI/AZW3/CBR, and Kokoro's "HQ" voice (too large to keep resident).
 
 ### Install (sideload)
 

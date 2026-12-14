@@ -595,8 +595,14 @@ day early in the US), and the update feeds are read too, so a build the source m
   reader on, so after a cross-app switch the source page is sent back to its front door (`isHandoff`) or it stays on "Linking…"; `window.open`
   of `about:blank`/`blob:` must be refused (`newWindow`) or it blanks the page; the pages are held by `BMWebPages` and the host view follows the
   page (`BMWebHost.updateUIView`), because a page shed for memory or reset by sign-out is replaced while a view may still be showing it.
-- Notifications are **local** (`Notifications/`): a sideloaded app has no push entitlement, so iOS's
-  background refresh (best effort, its schedule) asks BookMaster for new suggestions and posts them.
+- Notifications are **local** (`Notifications/`). A free or shared certificate carries no push entitlement, so the app
+  registers for a remote token only when the reader wants notifications and BookMaster is linked (`Push`; the entitlement is
+  FlareStore's distribution plans', in the signing profile), keeps it on this phone for that account, and shows it in
+  Settings → Diagnostics. **Nothing sends to it yet** — APNs delivers only for the certificate's team — so what tells the
+  reader is still iOS's background refresh (best effort, its schedule), asking BookMaster for new suggestions and posting
+  them; a push that does arrive behind the app is answered through the same path (`Push.received` → `Notifier.refresh`), and
+  Settings → Diagnostics' **Test a Push** hands the app what a push hands it — nothing but a wake-up — and says what came of
+  the look (`Push.test`, which is `Notifier.refresh`'s answer counted).
 - Notifications are Pageturner's own — no push service, no third-party app (a free-Apple-ID sideload has no push entitlement, and relaying
   through ntfy.sh or Bark was tried and dropped: ntfy.sh limits Cloudflare's shared address, and a notification made by another app wears
   *its* icon, which iOS will not let a payload replace). What there is: `Notifier` asks BookMaster what is waiting (`together`) every 30 s
@@ -610,6 +616,13 @@ day early in the US), and the update feeds are read too, so a build the source m
   with other sound, leaves a book's audio session alone (the category is only set when it is not already `.playback`), and stops when the
   app is in front. Unverified on a device: how long iOS keeps it alive. `pageturner://open` (`BMDeepLink`) still opens the chat or a web
   page. BookMaster no longer has an ntfy or Bark channel (its tables are left, unused).
+- The reminder to read (`Notifications/ReadReminder.swift`; the rules in `Library/ReadingReminder.swift`, Linux-checked):
+  Settings → Notifications' "Remind Me to Read" and its hour (`read-remind` / `read-remind-at` in `AppPrefs`, 8:00 pm to start)
+  post the app's **own local notification** — "“Dune” is waiting", the book you are in (`LibraryStore.continueBook`), or "Your
+  shelf is waiting" — on a night no sitting has been logged (the minute a streak counts), and never while a book is open in
+  front (one arriving then is dropped, as is one whose day has been read since its night was made). The next seven nights are
+  one-shot triggers, made again at launch and on coming to the front, when the switch or the hour changes, and when a sitting
+  ends (`ReadingLog.record`); a tapped reminder opens the book it named, through `IntentRouter` as a Spotlight result does.
 - Siri/Shortcuts (`Intents/`) and Spotlight (`Library/SpotlightIndexer.swift`) hand requests to the shell
   through `IntentRouter`, which holds them until the first screen exists. What the index is keyed on is
   `SpotlightSignature` (Linux-checked): a book's details **and its cover file**, so a jacket picked here reaches

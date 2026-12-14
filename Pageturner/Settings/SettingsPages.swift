@@ -418,6 +418,7 @@ struct BackupSettingsPage: View {
 /// Settings → Diagnostics: the log, and the one file that carries it.
 struct DiagnosticsSettingsPage: View {
     @State private var shareItem: ShareItem?
+    private let push = Push.shared
 
     var body: some View {
         PTForm {
@@ -433,9 +434,37 @@ struct DiagnosticsSettingsPage: View {
             } footer: {
                 Text("This run’s log, the previous, and any crash record.")
             }
+            pushSection
         }
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
+    }
+
+    /// The push token this install was handed, which the signing profile's entitlement decides (`Push`). Nothing
+    /// sends to it yet, so it sits here to hand to whoever does — and the test hands the app the wake-up a push would.
+    private var pushSection: some View {
+        Section {
+            if let token = push.token {
+                Text(token)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+            } else {
+                LabeledContent("Push token", value: push.refused == nil ? "Not asked for" : "Not available")
+            }
+            Button { Task { await push.test() } } label: {
+                Label("Test a Push", systemImage: "paperplane")
+            }
+            if let tested = push.tested {
+                Text(tested)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Push Notifications")
+        } footer: {
+            Text(push.refused
+                ?? "A token needs an install signed by a certificate with the push entitlement — FlareStore’s distribution plans carry it. Nothing sends to a token yet, so Test hands the app the wake-up a push would and says what came of it.")
+        }
     }
 }

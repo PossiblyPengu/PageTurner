@@ -31,6 +31,32 @@ final class PageturnerAppDelegate: NSObject, UIApplicationDelegate {
         configuration.delegateClass = PageturnerSceneDelegate.self
         return configuration
     }
+
+    /// iOS handed the install a push token — only when its signing profile carries the entitlement: a distribution
+    /// certificate does (FlareStore's Basic, Pro, Premium), a free or shared one does not (`Push`).
+    func application(
+        _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        Push.shared.registered(token: deviceToken)
+    }
+
+    /// The install has no push entitlement: it runs as before, told by the app's own polling.
+    func application(
+        _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        Push.shared.failed(error)
+    }
+
+    /// A push behind the app: BookMaster has something new, so the app looks and tells it through the one path
+    /// everything else does (`Notifier`). A foreground push never gets here — the app's own poll covers that. iOS
+    /// keeps the app awake until its handler is called.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        Push.shared.received(userInfo) { completionHandler(.newData) }
+    }
 }
 
 @main
@@ -163,6 +189,12 @@ struct PageturnerApp: App {
                         await BookMaster.shared.pullShelf(into: library)
                     }
                     await Notifier.shared.refresh(notify: false)
+                    // the reminder to read: the nights ahead, from the sittings and the hour the reader picked. The
+                    // library is attached here, so a sitting can make them again on its own (`ReadingLog.record`)
+                    ReadReminder.shared.attach(library)
+                    await ReadReminder.shared.refresh()
+                    // the push token: asked once per launch, on an install whose certificate carries the entitlement
+                    Push.shared.refresh()
                     SpotlightIndexer.shared.libraryChanged(library)
                     QuickActions.update(library)
                     // last: a backup of a big library takes a while, and nothing above waits on it. Its own task, not

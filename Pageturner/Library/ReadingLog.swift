@@ -59,6 +59,8 @@ final class ReadingLog: ObservableObject {
             progressStart: start, progressEnd: end, audio: audio,
             voiceMinutes: part?.minutes, voiceMinutesAt1x: part?.minutesAt1x, voiceSpan: part?.span))
         save()
+        // the day this was on now counts as read: the reminder's nights are made again from it (`ReadReminder`)
+        ReadReminder.shared.sittingRecorded()
     }
 
     /// Sittings from a backup: the ones this phone doesn't have yet join the log (by id, so a backup restored

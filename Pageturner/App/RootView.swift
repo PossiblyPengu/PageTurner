@@ -66,6 +66,10 @@ struct RootView: View {
                 guard old, !linked else { return }
                 library.clearBookMasterFields()
                 notifier.reset()
+                // the account's token and notifications went, but the reminder to read is the app's own: its nights are
+                // made again, and the push token is forgotten with the account it belonged to
+                Push.shared.refresh()
+                Task { await ReadReminder.shared.refresh() }
                 // the web apps' sign-ins, Quest Log's unlocked room among them, belong to the reader who went away
                 Task { await BMWebPages.shared.clearSignIns() }
             }
@@ -78,6 +82,8 @@ struct RootView: View {
             .onAppear { BMWebPages.shared.onLeaveTab = { [router = self.router] app, url in router.browser = BMWebLaunch(app: app, url: url) } }
             .onChange(of: router.tab, initial: true) { _, _ in sayWhere() }
             .onChange(of: router.bmPage) { _, _ in sayWhere() }
+            // the reminder to read never comes over a book that is open: the reader, or the audiobook's player
+            .onChange(of: bookInFront, initial: true) { _, open in ReadReminder.shared.noteBookOpen(open) }
             #if DEBUG
             // CI simulator run: launch arguments choose a screen (Debug/DebugScenario.swift)
             .task { await DebugScenario.run(library: library, router: router) { router.tab = $0 } }
@@ -91,6 +97,11 @@ struct RootView: View {
         case .library: bookMaster.place = "library"
         case .reading: break   // the reader and the player say where they are themselves
         }
+    }
+
+    /// A book is in front: the reader, or the player the Reading tab shows. The reminder to read never comes over it.
+    private var bookInFront: Bool {
+        router.readerOpen || (router.tab == .reading && playback.player != nil)
     }
 
     /// A tapped notification leads where its inbox item does; a pile ("3 new things") or one the inbox no longer
@@ -205,6 +216,8 @@ struct RootView: View {
                         // the pull settles the covers too (`syncCovers`)
                         await bookMaster.pullShelf(into: library)
                         await bookMaster.beat()
+                        // nothing is told about without the link, so the push token is asked for now (`Push`)
+                        Push.shared.refresh()
                     }
                 }
             },
