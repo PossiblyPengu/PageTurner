@@ -40,11 +40,16 @@ ALT_PREV="$OUT/altstore-prev.json"
 ALT_STABLE="$OUT/altstore-stable.json"
 curl -sfL "$ALT_FEED" -o "$ALT_PREV" 2>/dev/null || rm -f "$ALT_PREV"
 curl -sfL "https://github.com/$REPO/releases/download/ios-stable/altstore.json" -o "$ALT_STABLE" 2>/dev/null || rm -f "$ALT_STABLE"
+# the update feeds too: their rows fill in any build the source missed (this build's feed was just written)
+STABLE_FEED="$OUT/update-stable.json"
+curl -sfL "https://github.com/$REPO/releases/download/ios-stable/update.json" -o "$STABLE_FEED" 2>/dev/null || rm -f "$STABLE_FEED"
 python3 "$(dirname "$0")/make-altstore-source.py" "$OUT/Pageturner.ipa" "$REPO" "$URL" "$OUT/altstore.json" nightly \
   --source-url "$ALT_FEED" \
   --notes "$NOTES" \
   $([ -f "$ALT_PREV" ] && printf '%s' "--previous $ALT_PREV") \
-  $([ -f "$ALT_STABLE" ] && printf '%s' "--previous $ALT_STABLE")
+  $([ -f "$ALT_STABLE" ] && printf '%s' "--previous $ALT_STABLE") \
+  --previous "$OUT/update.json" \
+  $([ -f "$STABLE_FEED" ] && printf '%s' "--previous $STABLE_FEED")
 
 # Publish the complete build before touching the rolling release. The feed's rows point at build-specific IPAs, so a
 # failed replacement there cannot break them.

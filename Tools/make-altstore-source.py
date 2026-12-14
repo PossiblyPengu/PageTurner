@@ -18,12 +18,18 @@ each channel at most, so neither channel can push the other out of the list. A r
 dropped, since under an old build's name it would install today's IPA; a row from before the one list said
 which it was is labelled with the channel of the feed it came from. `--notes` is the "what's new" text for
 this build and its news item. `--news-url` is where a tap on the news item goes. `--source-url` is the feed's
-own canonical address.
+own canonical address. A `--previous` may also be an update feed (`make-update-feed.py`'s update.json, its
+`channel` saying which): its rows fill in builds a source missed.
+
+FlareStore's version list shows each row's `version`, its date and its size — not `buildVersion` or the notes —
+so `version` carries what tells the rows apart: "2.20.0 nightly 484" for a green build, "2.20.0 stable" for a
+release (the app-level `version` is the newest row's). AltStore checks `version` against the IPA and would refuse
+that; Pageturner is not offered there any more. Dates are full UTC timestamps: a bare date is read as midnight
+UTC and shown a day early west of Greenwich (an older row's bare date is taken as noon UTC).
 
 The version, build number, minimum iOS and bundle id are read from the IPA itself, so the source can never
-disagree with the file it points at — and the `privacy` map is every NS*UsageDescription key in its Info.plist,
-because AltStore checks the list against the download and refuses a mismatch.
-SideStore reads the app-level fields, AltStore the `versions` list; both are written.
+disagree with the file it points at — and the `privacy` map is every NS*UsageDescription key in its Info.plist.
+Readers that take only the app-level fields get the newest build; the rest read the `versions` list.
 """
 import json
 import plistlib
@@ -76,7 +82,23 @@ minos = info.get("MinimumOSVersion", "17.0")
 privacy = {k: v for k, v in info.items() if k.startswith("NS") and k.endswith("UsageDescription")}
 
 size = Path(ipa).stat().st_size
-date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def shown(marketing, number, row_as):
+    """What FlareStore's list says for a row: the version, the channel and (for a green build) the build number."""
+    return f"{marketing} nightly {number}" if row_as == "nightly" else f"{marketing} stable"
+
+
+def marketing_of(row):
+    """The app's own version in a row's `version`, written either way ("2.20.0", or "2.20.0 nightly 484")."""
+    return (str(row.get("version") or "").split() or [""])[0]
+
+
+def stamp(when):
+    """A full UTC timestamp: a bare date (an older row's) is taken as noon UTC, its day wherever it is read."""
+    when = str(when or "")
+    return f"{when}T12:00:00Z" if len(when) == 10 else when
 raw = f"https://raw.githubusercontent.com/{repo}/main"
 description = (
     "A reader and audiobook player for your own book files — EPUB, PDF, comics and audiobooks — with neural and "
@@ -92,7 +114,7 @@ first_line = next((l for l in notes.splitlines() if l.strip() and not l.startswi
 caption = (first_line or f"{version} · build {build}")[:140]
 
 entry = {
-    "version": version,
+    "version": shown(version, build, channel),
     "buildVersion": build,
     "date": date,
     "localizedDescription": labelled,
@@ -126,22 +148,43 @@ def number(row):
         return 0
 
 
-rows, seen = {}, {(version, build)}
+def from_update_feed(feed):
+    """An update feed's rows as source rows, so a build the source missed is listed again."""
+    row_as = feed.get("channel") if feed.get("channel") in LABELS else "nightly"
+    return [{
+        "version": b.get("version"),
+        "buildVersion": str(b.get("build")),
+        "date": b.get("date", ""),
+        "localizedDescription": LABELS[row_as] + (b.get("notes") or ""),
+        "downloadURL": b.get("ipa", ""),
+        "size": b.get("size", 0),
+        "minOSVersion": b.get("minOSVersion", minos),
+    } for b in feed.get("builds", [])]
+
+
+# a row is one build of one channel: the channels count their builds apart
+rows, seen = {}, {(channel, build)}
 for path in previous:
     try:
         old = json.loads(Path(path).read_text())
-        app = (old.get("apps") or [{}])[0]
-        # a feed written before the one list said nothing: which it is comes from the channel it published
-        feed = "stable" if "/ios-stable/" in (app.get("downloadURL") or "") else "nightly"
+        if "builds" in old:
+            # an update feed (update.json): its rows say their channel through the feed's own
+            app, feed = {"versions": from_update_feed(old)}, old.get("channel", "nightly")
+        else:
+            app = (old.get("apps") or [{}])[0]
+            # a feed written before the one list said nothing: which it is comes from the channel it published
+            feed = "stable" if "/ios-stable/" in (app.get("downloadURL") or "") else "nightly"
         for v in app.get("versions", []):
-            key = (v.get("version"), str(v.get("buildVersion")))
+            row_as = row_channel(v) or feed
+            key = (row_as, str(v.get("buildVersion")))
             # rows left on a rolling alias would install today's IPA under an old build's name
             rolling = "/ios-latest/" in v.get("downloadURL", "") or "/ios-stable/" in v.get("downloadURL", "")
             if key in seen or rolling:
                 continue
             seen.add(key)
+            v = dict(v, version=shown(marketing_of(v), v.get("buildVersion"), row_as), date=stamp(v.get("date")))
             if row_channel(v) is None:
-                v = dict(v, localizedDescription=LABELS[feed] + (v.get("localizedDescription") or ""))
+                v["localizedDescription"] = LABELS[feed] + (v.get("localizedDescription") or "")
             rows[key] = v
         old_ids = {n["identifier"] for n in news}
         for n in old.get("news", []):
@@ -151,9 +194,9 @@ for path in previous:
     except Exception as e:
         print(f"warning: could not carry {path} forward ({e})", file=sys.stderr)
 
-# newest first, so the one list reads as one, and ten of each channel at most
+# newest first — by day, then build number — so the one list reads as one, and ten of each channel at most
 kept = {channel: 1}
-for row in sorted(rows.values(), key=number, reverse=True):
+for row in sorted(rows.values(), key=lambda r: (str(r.get("date", ""))[:10], number(r)), reverse=True):
     row_as = row_channel(row)
     if row_as is not None and kept.get(row_as, 0) >= PER_CHANNEL:
         continue
@@ -172,13 +215,13 @@ app = {
     "tintColor": "A0532A",
     "category": "entertainment",
     # no "screenshots": every URL the feed listed pointed at a page the site does not serve
-    # SideStore reads these…
-    "version": version,
+    # readers that take only the app-level fields get the newest build
+    "version": entry["version"],
     "versionDate": date,
     "versionDescription": labelled,
     "downloadURL": alias_url,
     "size": size,
-    # …AltStore reads this, and it is the one list both channels' builds are in
+    # FlareStore's version list: both channels' builds in one list
     "versions": versions,
     "appPermissions": {"entitlements": [], "privacy": privacy},
 }

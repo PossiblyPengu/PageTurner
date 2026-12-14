@@ -140,12 +140,16 @@ jobs:
           ALTFEED="https://github.com/$REPO/releases/download/ios-latest/altstore.json"
           curl -sfL "$ALTFEED" -o out/altstore-prev.json 2>/dev/null || rm -f out/altstore-prev.json
           curl -sfL "https://github.com/$REPO/releases/download/ios-stable/altstore.json" -o out/altstore-stable.json 2>/dev/null || rm -f out/altstore-stable.json
+          # the update feeds too: their rows fill in any build the source missed (the stable one was just written)
+          curl -sfL "https://github.com/$REPO/releases/download/ios-latest/update.json" -o out/update-nightly.json 2>/dev/null || rm -f out/update-nightly.json
           python3 Tools/make-altstore-source.py out/Pageturner.ipa "$REPO" "$TURL" out/altstore.json stable \
             --alias-url "https://github.com/$REPO/releases/download/ios-stable/Pageturner.ipa" \
             --source-url "$ALTFEED" --news-url "https://github.com/$REPO/releases/tag/$TAG" \
             $([ -s notes.md ] && printf '%s' "--notes notes.md") \
             $([ -f out/altstore-prev.json ] && printf '%s' "--previous out/altstore-prev.json") \
-            $([ -f out/altstore-stable.json ] && printf '%s' "--previous out/altstore-stable.json")
+            $([ -f out/altstore-stable.json ] && printf '%s' "--previous out/altstore-stable.json") \
+            --previous out/update.json \
+            $([ -f out/update-nightly.json ] && printf '%s' "--previous out/update-nightly.json")
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" out/Pageturner.ipa out/update.json out/altstore.json --repo "$REPO" --clobber
             gh release edit "$TAG" --repo "$REPO" --latest

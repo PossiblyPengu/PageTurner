@@ -66,8 +66,11 @@ design rules.
   `pageturner.pages.dev/update[-nightly].json` and the IPAs as `/Pageturner.ipa` and `/Pageturner-beta.ipa`.
 - **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
   address, **both channels in one `versions` list** (every tagged release and every green build, newest first, each row
-  saying "Stable · " or "Nightly · ", ten of each kept so neither crowds the other out) with `appPermissions.privacy` =
-  the IPA's own `NS*UsageDescription` keys (AltStore refuses a mismatch). Every build rewrites it in the rolling
+  saying "Stable · " or "Nightly · ", ten of each kept so neither crowds the other out). FlareStore's version list shows
+  only each row's `version`, date and size, so `version` carries the channel and build ("2.20.0 nightly 484",
+  "2.20.0 stable"; AltStore would refuse that, and is not offered), dates are full UTC timestamps (a bare date showed a
+  day early in the US), and the update feeds are read too, so a build the source missed is filled in. Its
+  `appPermissions.privacy` is the IPA's own `NS*UsageDescription` keys. Every build rewrites it in the rolling
   `ios-latest` release — `Tools/publish-release.sh` for a green build, `ios-release.yml` for a release (which uploads it
   there as well as to its own tag and `ios-stable`). `docs/_redirects` exposes it as
   `pageturner.pages.dev/flarestore.json`, which the install page's `flarestore://viewSource=` link opens. FlareStore

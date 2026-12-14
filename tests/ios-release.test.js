@@ -62,11 +62,15 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
     expect(feed.builds[0].notes).toContain("Build 42");
     // the one store source FlareStore adds goes out with the app's own feed: this build, its own IPA, its channel said
     const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
+    // FlareStore's list shows only `version`, the date and the size: the version says the channel and the build
     expect(source.apps[0].versions[0]).toMatchObject({
-      version: "2.7.0",
+      version: "2.7.0 nightly 110",
       buildVersion: "110",
       downloadURL: "https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa",
     });
+    expect(source.apps[0].version).toBe("2.7.0 nightly 110");
+    // a full UTC timestamp: a bare date reads as midnight UTC, a day early west of Greenwich
+    expect(source.apps[0].versions[0].date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     expect(source.apps[0].versions[0].localizedDescription).toMatch(/^Nightly · /);
     expect(commands.some((c) => c.some((a) => String(a).includes("altstore.json")))).toBe(true);
   });
@@ -102,6 +106,43 @@ esac
     // a row from the tagged releases' own feed says which it is, even though that feed never said
     expect(source.apps[0].versions[3].localizedDescription).toMatch(/^Stable · ## Changes since v2\.18\.0/);
     expect(source.apps[0].versions[2].localizedDescription).toMatch(/^Stable · /);
+    // what FlareStore shows for each: rows that only differed by build number read apart now
+    expect(source.apps[0].versions.map((v) => v.version))
+      .toEqual(["2.7.0 nightly 110", "2.7.0 nightly 109", "2.7.0 stable", "2.20.0 stable"]);
+  });
+
+  it("fills a build the source missed in from the update feeds, once, its bare date taken as noon UTC", () => {
+    writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash
+while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
+case "$out" in
+  *altstore-stable*) rm -f "$out"; exit 22 ;;
+  *altstore*) cat > "$out" <<'JSON'
+{"apps":[{"versions":[
+  {"version":"2.7.0","buildVersion":"105","date":"2026-12-10","localizedDescription":"Nightly · Build 105.","downloadURL":"https://github.com/owner/repo/releases/download/ios-build-30/Pageturner.ipa"}
+]}]}
+JSON
+  ;;
+  *update-stable*) cat > "$out" <<'JSON'
+{"channel":"stable","builds":[{"version":"2.6.0","build":12,"date":"2026-12-01","notes":"Released.","ipa":"https://github.com/owner/repo/releases/download/v2.6.0/Pageturner.ipa","size":5}]}
+JSON
+  ;;
+  *) cat > "$out" <<'JSON'
+{"channel":"nightly","builds":[
+  {"version":"2.7.0","build":107,"date":"2026-12-12","notes":"Build 107.","ipa":"https://github.com/owner/repo/releases/download/ios-build-40/Pageturner.ipa","size":7},
+  {"version":"2.7.0","build":105,"date":"2026-12-10","notes":"Build 105.","ipa":"https://github.com/owner/repo/releases/download/ios-build-30/Pageturner.ipa","size":7}
+]}
+JSON
+  ;;
+esac
+`, { mode: 0o755 });
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    const { versions } = JSON.parse(readFileSync(join(dir, "altstore.json"))).apps[0];
+    // 107 was only in the update feed; 105 was in both and is listed once; the stable feed's release is there too
+    expect(versions.map((v) => v.version))
+      .toEqual(["2.7.0 nightly 110", "2.7.0 nightly 107", "2.7.0 nightly 105", "2.6.0 stable"]);
+    expect(versions[1]).toMatchObject({ date: "2026-12-12T12:00:00Z", localizedDescription: "Nightly · Build 107." });
+    expect(versions[3]).toMatchObject({ buildVersion: "12", localizedDescription: "Stable · Released." });
   });
 
   it("carries the published history forward, newest first, and drops rows that point at a rolling alias", () => {
