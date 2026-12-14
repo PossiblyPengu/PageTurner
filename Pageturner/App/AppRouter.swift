@@ -229,8 +229,6 @@ final class AppRouter {
             switch BMRoute.of(url) {
             case .chat:
                 showChat = true
-            case .chat:
-                showChat = true
                 if BMWebPolicy.isChat(url) { BMWebPages.shared.tab(.chat).open(BMWebNav.embedded(url)) }
             case let .page(page):
                 showBookMaster(page)
