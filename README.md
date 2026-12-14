@@ -55,30 +55,27 @@ CarPlay (needs an Apple entitlement), real push notifications (same), MOBI/AZW3/
 
 ### Install (sideload)
 
-The app isn't on the App Store. Releases on GitHub carry an unsigned `Pageturner.ipa`:
-
-- **Stable:** the [latest release](https://github.com/PossiblyPengu/PageTurner/releases/latest) — cut from the *iOS release* workflow (Actions → Run workflow; it makes the `v*` tag) or a pushed `v*` tag.
-- **Nightly:** the [ios-latest build](https://github.com/PossiblyPengu/PageTurner/releases/tag/ios-latest) — every green build on `main`.
+The app isn't on the App Store. **Every green build on `main` is a release**: GitHub's [latest release](https://github.com/PossiblyPengu/PageTurner/releases/latest) is the newest, and each carries an unsigned `Pageturner.ipa`. Its version is the project's major.minor and the build number — 2.20.495 — so it only rises.
 
 Install it on the phone with [FlareStore](https://flarestore.app), which needs no computer: add Pageturner's source once (**App Repositories** → `https://pageturner.pages.dev/flarestore.json`, or the **Add to FlareStore** button on [pageturner.pages.dev](https://pageturner.pages.dev/about.html)) and pick a build. FlareStore signs it with your certificate, so it doesn't lapse after 7 days.
 
 Moving from Sideloadly: a copy signed another way is a different app to iOS, with an empty library. Back up first (**Settings → Updates → Back Up Everything First**, with **Settings → Backup → Include book files** on if the books aren't in Files or Google Drive too), install from FlareStore, then **Restore a Backup…** in the new copy.
 
-[Sideloadly](https://sideloadly.io) on a Mac or PC still works: download the IPA (`pageturner.pages.dev/Pageturner.ipa` for the latest release, `/Pageturner-beta.ipa` for the nightly), plug the iPhone in, and sign it with your Apple ID. A free Apple ID's signature lasts 7 days.
+[Sideloadly](https://sideloadly.io) on a Mac or PC still works: download the IPA (`pageturner.pages.dev/Pageturner.ipa`, the latest release), plug the iPhone in, and sign it with your Apple ID. A free Apple ID's signature lasts 7 days.
 
 To link BookMaster, tap the gear in the library → **Link BookMaster** (or the button on the BookMaster tab).
 
 ### Updates
 
-**Settings → Updates** says whether a newer build is published, which channel it is from (stable or nightly — you pick which to follow; a newer build on the other is mentioned quietly) and what changed. **Install with FlareStore** opens Pageturner's source in FlareStore (or, where FlareStore doesn't take the link, copies the source's address); **Copy the Download Link** gives that build's own IPA, which FlareStore can sign from a URL; **Send the IPA to Your Computer** is for Sideloadly. A build you skip is not offered again. The app can't install the update itself (a sideloaded app can't replace itself); FlareStore installs it over the app, which keeps your library when it is signed with the same certificate.
+**Settings → Updates** says whether a newer release is published and what changed. **Install with FlareStore** opens Pageturner's source in FlareStore (or, where FlareStore doesn't take the link, copies the source's address); **Copy the Download Link** gives that build's own IPA, which FlareStore can sign from a URL; **Send the IPA to Your Computer** is for Sideloadly. A build you skip is not offered again. The app can't install the update itself (a sideloaded app can't replace itself); FlareStore installs it over the app, which keeps your library when it is signed with the same certificate.
 
-It reads two small feeds, `pageturner.pages.dev/update.json` (stable) and `/update-nightly.json` (nightly), which redirect to `update.json` on the rolling `ios-stable` and `ios-latest` releases. Each lists the newest builds first — version, build, date, notes and that build's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
+It reads one small feed, `pageturner.pages.dev/update.json`, which redirects to `update.json` on the rolling `ios-latest` release (so does `/update-nightly.json`, which installs from when there were two channels still read). It lists the newest releases first — version, build, date, notes and that release's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
 
-FlareStore updates the app from one source added once (**App Repositories**) at `https://pageturner.pages.dev/flarestore.json`, which redirects to `altstore.json` on the rolling `ios-latest` release. It carries **both channels in one list** — every tagged release and every green build, newest first, each row's version saying which it is ("2.20.0.484 nightly", "2.20.0 stable" — the build number is part of the number, so FlareStore ranks a nightly above the release it follows), ten of each kept so neither crowds the other out, with the permissions the IPA declares beside them. `Tools/make-altstore-source.py` writes it out of the IPA, and every build rewrites it — the nightly in `Tools/publish-release.sh`, a release in `ios-release.yml` — so the one link always has the newest build and the latest release. [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
+FlareStore updates the app from one source added once (**App Repositories**) at `https://pageturner.pages.dev/flarestore.json`, which redirects to `altstore.json` on the rolling `ios-latest` release. It lists **every release, newest first** (fifteen kept), each under its own version — the one FlareStore compares to choose the newest, and the one the installed app reports, so FlareStore can tell whether you have the latest — with the permissions the IPA declares beside them. Builds from before every build was a release are listed as 2.20.0.490 (they all said 2.20.0, and a nightly's "2.20.0 nightly 490" read to FlareStore as a pre-release, below October's 2.20.0). `Tools/make-altstore-source.py` writes it out of the IPA, and every release rewrites it in `Tools/publish-release.sh`, so the one link always has the newest. [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
 
 Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again.
 
-Every green build on `main` publishes the nightly; every release (the **iOS release** workflow, or a pushed `v*` tag) refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
+Every green build on `main` is published as a release (`v2.20.495`, marked Latest) by `Tools/publish-release.sh`, and its files are copied onto the rolling `ios-latest` release the stable addresses point at. Its version is set in CI (`ios-build.yml`): the major.minor in `package.json` and the run's number, which is also the build number — so every release is above the one before, which is what makes FlareStore and the app offer it. For a bigger change raise the minor (`npm run version 2.21.0`, commit); the patch number in `package.json` is not used. There are no tagged releases or channels any more (the last, 2.20.0, is from October).
 
 ### Build
 
@@ -110,9 +107,9 @@ else. The old web app is in git history (the last commit that has it is `f251bbf
 Cloudflare Pages, because the app or its installs depend on it:
 
 - **The backend** — `functions/`: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story`. See **The iOS app** above.
-- **Stable addresses** — `docs/_redirects`: the IPAs (`/Pageturner.ipa`, `/Pageturner-beta.ipa`), the update feeds the
-  app reads (`/update.json`, `/update-nightly.json`) and the one store source FlareStore adds (`/flarestore.json`, both
-  channels in one list). They redirect to the rolling GitHub releases.
+- **Stable addresses** — `docs/_redirects`: the IPA (`/Pageturner.ipa`), the update feed the app reads (`/update.json`)
+  and the one store source FlareStore adds (`/flarestore.json`, every release). They redirect to the rolling
+  `ios-latest` release; `/Pageturner-beta.ipa` and `/update-nightly.json`, from when there were two channels, do too.
 - **Two pages** — `docs/about.html` (the install page, also served at `/`) and `docs/privacy.html` (the privacy policy).
 - **`docs/sw.js`** — a service worker that only retires the old web app in a browser that still has it installed:
   it clears that app's caches and unregisters itself. Delete it once nobody could still have the app installed.
@@ -152,4 +149,5 @@ node scripts/version.js 2.5.0   # new version, build bumped with it
 npm run version:check    # CI fails if any of them drifted apart
 ```
 
-Every build has a higher build number than the one before, which is what makes the app offer it as an update.
+In CI the version's patch number is replaced by the build's run number (2.20.495), and so is the build number:
+every release is above the one before, which is what makes the app and FlareStore offer it as an update.

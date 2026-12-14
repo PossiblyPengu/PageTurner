@@ -25,13 +25,14 @@ design rules.
   a project in the repository. CI still regenerates it from `project.yml` before building, so a
   *setting* added there belongs in the committed project too — `scripts/version.js` writes the version pair
   into both, and `npm run version:check` fails if either drifts.
-- **Releasing:** Actions → *iOS release* → *Run workflow* on `main` (`.github/workflows/ios-release.yml`). Leave the
-  version blank to release the one in `package.json`, or give a new one (`2.14.0`): the workflow runs
-  `node scripts/version.js 2.14.0`, commits "Release 2.14.0" to `main`, asks for CI on that commit (a push made with the
-  workflow's own token starts nothing, and the site deploys when CI is green), builds it, makes the `v2.14.0` tag on the
-  built commit, publishes the GitHub "Latest" release with the commit subjects since the last release as notes, and
-  updates `ios-stable`. Pushing a `v*` tag by hand still works (it must equal `package.json`'s version). From this
-  machine the git proxy refuses tag pushes, so the workflow is the way: it can be started by API as well.
+- **Releasing:** every green build on `main` is a release (Dec 2026: the tagged stable releases, `ios-release.yml`,
+  the `ios-stable` release and the app's Stable/Nightly switch were retired — do not bring a second channel back). CI
+  versions each build in `ios-build.yml`: `MARKETING_VERSION` is the major.minor from `project.yml` and the run's number
+  (2.20.495), and `CURRENT_PROJECT_VERSION` is the run's number too, so a release's version ends in its build number and
+  only rises. FlareStore compares that version to choose the newest and against the one the installed app reports;
+  iOS allows three numbers, which is why the build is the patch. Raise the minor for a bigger change
+  (`npm run version 2.21.0`); the patch in `package.json` is not what ships. `Tools/publish-release.sh` makes the
+  `v<version>` release (GitHub's "Latest"), then copies its files onto the rolling `ios-latest` release.
 - Push, then read the run's result before pushing again — the workflow cancels an in-progress run
   on the same branch, so back-to-back pushes never report. Compiler errors are in the job log
   (`grep "error: "`); the job summary also lists diagnostics.
@@ -59,36 +60,37 @@ design rules.
   (Dec 2026: the separate AltStore / SideStore sources and the combined "every app" source were removed — do not bring
   them back; the one store source is FlareStore's). Update feeds: `Tools/make-update-feed.py`
   writes `update.json`
-  (`{app, bundleIdentifier, channel, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
-  fifteen at most, read off the IPA itself; each row's `ipa` is that build's own release asset, never a rolling alias).
-  `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`, tested in
-  `tests/ios-release.test.js`); `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes them as
-  `pageturner.pages.dev/update[-nightly].json` and the IPAs as `/Pageturner.ipa` and `/Pageturner-beta.ipa`.
+  (`{app, bundleIdentifier, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
+  fifteen at most, one row per build number, read off the IPA itself; each row's `ipa` is that release's own asset,
+  never a rolling alias). `ios.yml` publishes it with each release and rolls it onto `ios-latest`
+  (`Tools/publish-release.sh`, tested in `tests/ios-release.test.js`). `docs/_redirects` exposes it as
+  `pageturner.pages.dev/update.json` and the IPA as `/Pageturner.ipa`; `/update-nightly.json` and `/Pageturner-beta.ipa`,
+  which older installs and links still read, point at the same.
 - **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
-  address, **both channels in one `versions` list** (every tagged release and every green build, newest first, each row
-  saying "Stable · " or "Nightly · ", ten of each kept so neither crowds the other out). FlareStore's version list shows
-  only each row's `version`, date and size, so `version` carries the channel and build ("2.20.0.484 nightly",
-  "2.20.0 stable"; AltStore would refuse that, and is not offered). The build is part of the number because FlareStore
-  compares versions for the newest: it read "2.20.0 nightly 484" as a pre-release of 2.20.0 and offered the months-old
-  "2.20.0 stable" as newest. Dates are full UTC timestamps (a bare date showed a
-  day early in the US), and the update feeds are read too, so a build the source missed is filled in. The app is
+  address, **every release in one `versions` list**, newest first, fifteen kept, each row under its build's own version.
+  FlareStore's version list shows only each row's `version`, date and size, compares `version` to choose the newest,
+  and compares it with the installed app's. Rows from before every build was a release are relabelled: a nightly then
+  carried 2.20.0 for every build, written "2.20.0 nightly 484" (which FlareStore read as a pre-release of 2.20.0 and
+  offered below October's "2.20.0 stable") or "2.20.0.484 nightly", and is listed as 2.20.0.484; a release of then as
+  its plain version. Dates are full UTC timestamps (a bare date showed a
+day early in the US), and the update feeds are read too, so a build the source missed is filled in. The app is
   listed as "Pageturner Reader": FlareStore links an app to the App Store listing of the same name, and the App Store's
   "Pageturner" is another developer's app (the home screen name is unchanged). Its
-  `appPermissions.privacy` is the IPA's own `NS*UsageDescription` keys. Every build rewrites it in the rolling
-  `ios-latest` release — `Tools/publish-release.sh` for a green build, `ios-release.yml` for a release (which uploads it
-  there as well as to its own tag and `ios-stable`). `docs/_redirects` exposes it as
+  `appPermissions.privacy` is the IPA's own `NS*UsageDescription` keys. Every release rewrites it, on its own tag and
+  the rolling `ios-latest` release (`Tools/publish-release.sh`). `docs/_redirects` exposes it as
   `pageturner.pages.dev/flarestore.json`, which the install page's `flarestore://viewSource=` link opens. FlareStore
   signs with a certificate and installs on the phone; Sideloadly is the route that needs a computer. A copy signed one
   way is a different app to iOS from one signed the other (an empty library): the install page, the README and the
   Updates page's backup footer say to back up in the old copy and restore in the new.
-  `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
-  `build` with `CFBundleVersion` (every build number rises) and tells the reader a newer build is published, with
+  `Settings/Updater.swift` is the app's own check of the feed (Settings → Updates): it compares the feed's newest
+  `build` with `CFBundleVersion` (every build number rises; `UpdateRule`, Linux-checked) and tells the reader a newer
+  release is published, with
   **Install with FlareStore** (opens `flarestore://viewSource=` + the source; where that is not taken, the source's
   address is copied instead), **Copy the Download Link** (the build's own IPA, which FlareStore signs from a URL) and
   **Send the IPA to Your Computer** (a share sheet, for Sideloadly) — it never installs one, because a sideloaded app
-  can't replace itself. The reader follows one channel (`updater-channel`: stable unless chosen): a build
-  on it is what the row reports, and one on the other only says that a newer build is published over there
-  (`Updater.elsewhere`, with the way to switch). A build the reader skipped (`updater-skip-build`, one number, not a
+  can't replace itself. There is one feed and no channel to follow (the `updater-channel` an older install saved is
+  removed at launch). A version that ends in its build number is shown once ("2.20.495"); an older build's says its
+  build beside it ("2.20.0 (490)"). A build the reader skipped (`updater-skip-build`, one number, not a
   watermark) is not offered again; the ones after it are. Screens are pinned from a simulator run (`screens-baseline/README.md`).
 - `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`Tools/simulator-shots.sh`) and photographed; the

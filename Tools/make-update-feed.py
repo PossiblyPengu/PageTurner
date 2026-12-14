@@ -3,10 +3,10 @@
 is published. Pageturner is installed with FlareStore (or Sideloadly from a computer): the feed only says which build is newest, what
 changed and where its IPA is.
 
-usage: make-update-feed.py <Pageturner.ipa> <download-url> <out.json> [channel] [--notes FILE] [--previous FILE]
+usage: make-update-feed.py <Pageturner.ipa> <download-url> <out.json> [--notes FILE] [--previous FILE]
 
-`channel` is "nightly" (every green build on main, the default) or "stable" (the tagged releases). `download-url` is the
-immutable URL of *this* build's IPA (its own release tag), so a row always downloads the build it names. `--previous`
+Every green build on main is a release, and this is their one feed. `download-url` is the immutable URL of *this*
+build's IPA (its own release tag), so a row always downloads the build it names. `--previous`
 carries the published feed's rows forward (newest first, fifteen at most) so the feed keeps a short history; a row that
 points at a rolling alias would download today's IPA under an old build's name, so it is dropped. `--notes` is the
 "what's new" text.
@@ -17,9 +17,8 @@ the file it points at. A damaged IPA stops the script before anything is written
 {
   "app": "Pageturner",
   "bundleIdentifier": "io.github.possiblypengu.pageturner",
-  "channel": "stable",
   "builds": [
-    {"version": "2.20.0", "build": 95, "date": "2026-12-12", "notes": "…", "ipa": "https://…/Pageturner.ipa",
+    {"version": "2.20.495", "build": 495, "date": "2026-12-12", "notes": "…", "ipa": "https://…/Pageturner.ipa",
      "size": 41234567, "minOSVersion": "17.0"}
   ]
 }
@@ -45,9 +44,6 @@ while i < len(sys.argv):
 if len(args) < 3:
     sys.exit(__doc__)
 ipa, download_url, out = args[0:3]
-channel = args[3] if len(args) > 3 else "nightly"
-if channel not in ("nightly", "stable"):
-    sys.exit(f"channel must be nightly or stable, not {channel!r}")
 previous = flags.get("--previous")
 notes_file = flags.get("--notes")
 
@@ -81,9 +77,10 @@ builds = [row]
 if previous:
     try:
         old = json.loads(Path(previous).read_text())
-        seen = {(version, build)}
+        # a build number is one build's, whatever version it was listed under
+        seen = {build}
         for b in old.get("builds", []):
-            key = (b.get("version"), int(str(b.get("build", 0))))
+            key = int(str(b.get("build", 0)))
             rolling = "/ios-latest/" in b.get("ipa", "") or "/ios-stable/" in b.get("ipa", "")
             if key not in seen and not rolling:
                 seen.add(key)
@@ -93,6 +90,6 @@ if previous:
     except Exception as e:
         print(f"warning: could not carry the previous feed forward ({e}) — starting the history fresh", file=sys.stderr)
 
-feed = {"app": "Pageturner", "bundleIdentifier": bundle, "channel": channel, "builds": builds}
+feed = {"app": "Pageturner", "bundleIdentifier": bundle, "builds": builds}
 Path(out).write_text(json.dumps(feed, indent=2) + "\n")
-print(f"{bundle} {version} ({build}), {row['size']} bytes, {channel}, {len(builds)} build(s) -> {out}")
+print(f"{bundle} {version} ({build}), {row['size']} bytes, {len(builds)} build(s) -> {out}")

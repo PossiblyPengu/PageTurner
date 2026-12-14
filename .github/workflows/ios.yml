@@ -38,8 +38,9 @@ jobs:
     uses: ./.github/workflows/ios-build.yml
     secrets: inherit
 
-  # Every green build on main (and only main) becomes the rolling `ios-latest` release (Pageturner.ipa and update.json, whose links
-  # never change): the IPA (for FlareStore or Sideloadly), and the feed Settings → Updates reads to say a newer build is out.
+  # Every green build on main (and only main) is a release: v<version> (ios-build.yml versions it 2.20.<run>), GitHub's
+  # "Latest", whose files are then copied onto the rolling `ios-latest` release the stable links point at — the IPA (for
+  # FlareStore or Sideloadly), the feed Settings → Updates reads, and the store source FlareStore adds.
   publish:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

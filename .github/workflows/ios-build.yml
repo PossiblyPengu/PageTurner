@@ -1,12 +1,11 @@
 name: iOS build
 
-# The shared build: ios.yml calls it for every push, ios-release.yml for every
-# release — one definition, so a release is exactly the build CI verifies.
+# The build: ios.yml calls it for every push, and every green build on main is published as a release.
 on:
   workflow_call:
     inputs:
       ref:
-        description: "The commit to build. Blank: the caller's own (a release builds the commit it has just made)."
+        description: "The commit to build. Blank: the caller's own."
         type: string
         default: ""
     secrets:
@@ -87,8 +86,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # The build number is this run's number, so every build is newer than the last — which is what the app's own
-      # update check (Settings → Updates, reading update.json) compares.
+      # Every build is a release with a version of its own: the project's major.minor and this run's number, as both
+      # the version's last part and the build number — 2.20.495 (495). It only rises, so FlareStore offers the newest
+      # build as the newest, the version the phone reports is the one Pageturner's source lists, and the app's own
+      # update check (Settings → Updates, reading update.json) compares the build number. Raise 2.20 to 2.21 with
+      # `npm run version 2.21.0` for a bigger change; the patch number in project.yml is not used.
+      - name: Version this build
+        id: version
+        run: |
+          BASE=$(sed -nE 's/^ *MARKETING_VERSION: "([0-9]+\.[0-9]+)\.[0-9]+".*/\1/p' project.yml | head -1)
+          [ -n "$BASE" ] || { echo "::error::project.yml has no MARKETING_VERSION like 2.20.0"; exit 1; }
+          echo "version=$BASE.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "### Version $BASE.${{ github.run_number }} (build ${{ github.run_number }})" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build unsigned app
         env:
           HARDCOVER_API: ${{ secrets.HARDCOVER_API }}
@@ -104,6 +114,7 @@ jobs:
             -skipMacroValidation \
             -showBuildTimingSummary \
             CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION=${{ steps.version.outputs.version }} \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             HARDCOVER_API="$HARDCOVER_API" \
             build 2>&1 | tee xcodebuild.log

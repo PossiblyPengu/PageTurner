@@ -3,10 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// A build of Pageturner from one of the update feeds — newer than the one that is running.
+/// A release of Pageturner from the update feed — newer than the one that is running.
 struct AppUpdate: Identifiable, Hashable {
-    /// "stable" or "nightly": the feed it came from.
-    let channel: String
     let version: String
     let build: Int
     let date: String
@@ -15,60 +13,44 @@ struct AppUpdate: Identifiable, Hashable {
     /// This build's own IPA — what FlareStore signs from a URL, or what goes into Sideloadly.
     let ipa: URL?
 
-    var id: String { "\(channel)-\(build)" }
+    var id: Int { build }
 
-    /// "2.8.1 (412)" for a stable build, "Nightly build 412" for a nightly one.
-    var title: String {
-        channel == "stable" ? "\(version) (\(build))" : "Nightly build \(build)"
-    }
+    /// "2.20.495": a release's version ends in its build number; an older build's says it beside it, "2.20.0 (490)".
+    var title: String { Updater.label(version: version, build: build) }
 }
 
-/// Checks the update feeds the project publishes (`Tools/make-update-feed.py`: `.github/workflows/ios.yml` rolls the
-/// nightly one onto every green build on `main`, `ios-release.yml` the stable one onto every `v*` tag) for a build newer
-/// than this one. A sideloaded app can't update itself — the source added in FlareStore installs the next build on the
-/// phone (`Tools/make-altstore-source.py`), or Sideloadly from a computer — but it can say a newer build is there, which,
-/// and hand over its IPA; every build number rises over the one before it.
+/// Checks the update feed the project publishes (`Tools/make-update-feed.py`: `.github/workflows/ios.yml` publishes every
+/// green build on `main` as a release and rolls the feed onto it) for a build newer than this one. A sideloaded app can't
+/// update itself — the source added in FlareStore installs the next release on the phone
+/// (`Tools/make-altstore-source.py`), or Sideloadly from a computer — but it can say a newer one is there, which, and
+/// hand over its IPA; every build number rises over the one before it.
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
 
-    /// The feeds, each with the channel it publishes. `docs/_redirects` points both at their rolling releases.
-    private static let feeds: [(channel: String, url: String)] = [
-        ("stable", "https://pageturner.pages.dev/update.json"),
-        ("nightly", "https://pageturner.pages.dev/update-nightly.json"),
-    ]
+    /// The one feed: every release, newest first. `docs/_redirects` points it — and the nightly feed an older install
+    /// may still read — at the rolling release.
+    private static let feed = "https://pageturner.pages.dev/update.json"
 
-    /// The channel the reader hears about first, and the last build they would rather not hear about again.
-    static let channelKey = "updater-channel"
+    /// The last build the reader would rather not hear about again.
     static let skippedKey = "updater-skip-build"
-
-    /// The channel the reader follows: a build on it is what the Updates row reports, and one on the other only says
-    /// that a newer build is there. Changing it reads the feeds again.
-    @Published var channel: String {
-        didSet {
-            UserDefaults.standard.set(channel, forKey: Self.channelKey)
-            if oldValue != channel { Task { await check() } }
-        }
-    }
+    /// The channel an install chose when there were two (stable and nightly): there is one now, so it is forgotten.
+    private static let retiredChannelKey = "updater-channel"
 
     /// A build the reader skipped: it stops being offered, and the ones after it do not.
     @Published private(set) var skipped: Int
 
-    /// A newer build published on the channel the reader does not follow.
-    @Published private(set) var elsewhere: AppUpdate?
-
     @Published private(set) var checking = false
-    /// When the feeds were last read — nil until they have been.
+    /// When the feed was last read — nil until it has been.
     @Published private(set) var checked: Date?
-    /// The newest build that is newer than this one, on the channel the reader follows.
+    /// The newest release, when it is newer than this one and not skipped.
     @Published private(set) var newest: AppUpdate?
-    /// Why the check could not read a feed — a feed that answered leaves this nil.
+    /// Why the check could not read the feed — a feed that answered leaves this nil.
     @Published private(set) var problem: String?
 
-    /// The channel and the build skipped are the reader's own, kept between launches.
+    /// The build skipped is the reader's own, kept between launches.
     init() {
-        let saved = UserDefaults.standard.string(forKey: Self.channelKey) ?? "stable"
-        channel = Self.feeds.contains { $0.channel == saved } ? saved : "stable"
+        UserDefaults.standard.removeObject(forKey: Self.retiredChannelKey)
         skipped = UserDefaults.standard.integer(forKey: Self.skippedKey)
     }
 
@@ -79,41 +61,30 @@ final class Updater: ObservableObject {
                 Self.integer(info?["CFBundleVersion"]) ?? 0)
     }
 
-    var installedLabel: String { "\(installed.version) (\(installed.build))" }
+    var installedLabel: String { Self.label(version: installed.version, build: installed.build) }
 
-    /// Reads both feeds and keeps the newest build that is newer than this one. One channel not answering says nothing
-    /// about the other: only a check where neither answered is a failure.
+    /// A version as the page says it: a release's ends in its build number, which is not said twice ("2.20.495"); an
+    /// older build's is said beside it ("2.20.0 (490)").
+    nonisolated static func label(version: String, build: Int) -> String {
+        version.split(separator: ".").last.map(String.init) == String(build) ? version : "\(version) (\(build))"
+    }
+
+    /// Reads the feed and keeps its newest release, if it is newer than this one and not skipped.
     func check() async {
         guard !checking else { return }
         checking = true
         problem = nil
         defer { checking = false }
-        let here = installed.build
-        var found: [AppUpdate] = []
-        var failure: String?
-        var read = 0
-        for feed in Self.feeds {
-            guard let url = URL(string: feed.url) else { continue }
-            do {
-                let update = try await Self.latest(in: url, channel: feed.channel)
-                read += 1
-                if update.build > here { found.append(update) }
-            } catch {
-                if failure == nil { failure = error.localizedDescription }
-            }
+        guard let url = URL(string: Self.feed) else { return }
+        do {
+            let latest = try await Self.latest(in: url)
+            // which build the page reports is the rule's own, checked on Linux
+            let choice = UpdateRule.choose(newest: latest.build, installed: installed.build, skipped: skipped)
+            newest = choice == nil ? nil : latest
+            checked = Date()
+        } catch {
+            problem = error.localizedDescription
         }
-        // which build the page reports is the rule's own, checked on Linux: a build the reader skipped is not offered
-        // again, the channel they follow is what the row reports, and the other only says a newer one is published there
-        let choice = UpdateRule.choose(found.map { UpdateRule.Build(channel: $0.channel, build: $0.build) },
-                                       channel: channel, skipped: skipped)
-        func update(_ build: UpdateRule.Build?) -> AppUpdate? {
-            guard let build else { return nil }
-            return found.first { $0.channel == build.channel && $0.build == build.build }
-        }
-        newest = update(choice.newest)
-        elsewhere = update(choice.elsewhere)
-        checked = Date()
-        problem = read == 0 ? (failure ?? UpdateError.feed.localizedDescription) : nil
     }
 
     /// Skip a build: it stops being offered, and the ones after it do not.
@@ -121,11 +92,10 @@ final class Updater: ObservableObject {
         skipped = update.build
         UserDefaults.standard.set(update.build, forKey: Self.skippedKey)
         if newest?.build == update.build { newest = nil }
-        if elsewhere?.build == update.build { elsewhere = nil }
     }
 
-    /// The newest build a feed lists: the first of its `builds`, which are written newest first.
-    private static func latest(in url: URL, channel: String) async throws -> AppUpdate {
+    /// The newest build the feed lists: the first of its `builds`, which are written newest first.
+    private static func latest(in url: URL) async throws -> AppUpdate {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -138,7 +108,7 @@ final class Updater: ObservableObject {
               let entry = (root["builds"] as? [[String: Any]])?.first,
               let build = integer(entry["build"])
         else { throw UpdateError.feed }
-        return AppUpdate(channel: channel, version: entry["version"] as? String ?? "—", build: build,
+        return AppUpdate(version: entry["version"] as? String ?? "—", build: build,
                          date: entry["date"] as? String ?? "", notes: entry["notes"] as? String ?? "", feed: url,
                          ipa: (entry["ipa"] as? String).flatMap { URL(string: $0) })
     }
@@ -162,7 +132,7 @@ private enum UpdateError: LocalizedError {
 /// source opened in FlareStore, which installs it on the phone, or the IPA for Sideloadly on a computer — since a
 /// sideloaded app can’t install itself.
 struct UpdatesSettingsPage: View {
-    /// The one source FlareStore adds (`docs/_redirects`: both channels in one list), and the link that opens it there —
+    /// The one source FlareStore adds (`docs/_redirects`: every release, newest first), and the link that opens it there —
     /// the install page's Add to FlareStore.
     static let flareStoreSource = "https://pageturner.pages.dev/flarestore.json"
     static let flareStoreLink = URL(string: "flarestore://viewSource=\(flareStoreSource)")
@@ -187,11 +157,6 @@ struct UpdatesSettingsPage: View {
         PTForm {
             Section {
                 LabeledContent("Installed", value: updater.installedLabel)
-                // the channel followed: a build on it is what this page reports
-                Picker("Channel", selection: $updater.channel) {
-                    Text("Stable").tag("stable")
-                    Text("Nightly").tag("nightly")
-                }
                 if let update = updater.newest {
                     LabeledContent("Newer", value: update.title)
                     if !update.date.isEmpty { LabeledContent("Published", value: update.date) }
@@ -202,28 +167,14 @@ struct UpdatesSettingsPage: View {
             } header: {
                 Text("Pageturner")
             } footer: {
-                Text("FlareStore installs an update from Pageturner’s source over this one and keeps your library. Sideloadly on a computer does too.")
-            }
-            // a newer build on the channel not followed: said once, so a channel is not a blind spot
-            if let other = updater.elsewhere {
-                Section {
-                    LabeledContent(other.channel == "nightly" ? "Nightly" : "Stable", value: other.title)
-                    Button { updater.channel = other.channel } label: {
-                        Label("Follow \(other.channel == "nightly" ? "Nightly" : "Stable") Instead",
-                              systemImage: "arrow.triangle.2.circlepath")
-                    }
-                } footer: {
-                    Text(other.channel == "nightly"
-                         ? "Nightly builds come from every green build on main."
-                         : "Stable builds come from the tagged releases.")
-                }
+                Text("Every build is a release. FlareStore installs one from Pageturner’s source over this one and keeps your library. Sideloadly on a computer does too.")
             }
             if let update = updater.newest {
                 Section("What’s new") {
                     if !update.notes.isEmpty {
                         Text(update.notes).font(.footnote).foregroundStyle(.secondary)
                     }
-                    // Pageturner's source in FlareStore lists this build; where FlareStore won't take the link, its
+                    // Pageturner's source in FlareStore lists this release; where FlareStore won't take the link, its
                     // address is copied to paste there
                     if let link = Self.flareStoreLink {
                         Button {
