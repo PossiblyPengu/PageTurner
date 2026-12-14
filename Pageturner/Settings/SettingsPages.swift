@@ -250,7 +250,6 @@ struct BackupSettingsPage: View {
     @EnvironmentObject private var library: LibraryStore
     @State private var shareItem: ShareItem?
     @State private var message: String?
-    @State private var showBackupImporter = false
     @State private var showDriveBackups = false
     @State private var driveRestore: GoogleDrive.File?
     @State private var backupBusy = false
@@ -278,6 +277,19 @@ struct BackupSettingsPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
         .sheet(isPresented: $showDriveBackups) { DriveBackupsView { driveRestore = $0 } }
+        // what the archive holds, before it replaces anything — on the page, not the section, which SwiftUI would
+        // repeat on each of its rows
+        .sheet(item: $contents) { contents in
+            RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
+                self.contents = nil
+                if let url = picked { restoreBackup(url) }
+                picked = nil
+            } onCancel: {
+                self.contents = nil
+                BackupFilePicker.discard(picked)
+                picked = nil
+            }
+        }
         .confirmationDialog(
             "Restore from Google Drive?", isPresented: Binding(get: { driveRestore != nil }, set: { if !$0 { driveRestore = nil } }),
             titleVisibility: .visible
@@ -309,7 +321,7 @@ struct BackupSettingsPage: View {
                 }
             }
             .disabled(backupBusy)
-            Button { showBackupImporter = true } label: {
+            Button { BackupFilePicker.shared.present { look(inside: $0) } } label: {
                 Label("Restore Backup…", systemImage: "square.and.arrow.down")
             }
             .disabled(backupBusy)
@@ -325,29 +337,13 @@ struct BackupSettingsPage: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .fileImporter(isPresented: $showBackupImporter, allowedContentTypes: [.zip]) { result in
-            switch result {
-            case let .success(url): look(inside: url)
-            case let .failure(error): message = error.localizedDescription
-            }
-        }
-        // what the archive holds, before it replaces anything
-        .sheet(item: $contents) { contents in
-            RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
-                self.contents = nil
-                if let url = picked { restoreBackup(url) }
-                picked = nil
-            } onCancel: {
-                self.contents = nil
-                picked = nil
-            }
-        }
     }
 
     /// A backup picked in Files is read first: the sheet says what it holds, and only its Restore puts it back.
     private func look(inside url: URL) {
         message = nil
         backupBusy = true
+        if picked != url { BackupFilePicker.discard(picked) }   // a sheet swiped away leaves its copy behind
         Task {
             defer { backupBusy = false }
             do {
@@ -355,6 +351,7 @@ struct BackupSettingsPage: View {
                 contents = try await BackupStore(library: library).contents(of: url)
             } catch {
                 picked = nil
+                BackupFilePicker.discard(url)
                 message = error.localizedDescription
             }
         }
@@ -404,7 +401,7 @@ struct BackupSettingsPage: View {
         message = nil
         backupBusy = true
         Task {
-            defer { backupBusy = false }
+            defer { backupBusy = false; BackupFilePicker.discard(url) }
             do {
                 let r = try await BackupStore(library: library).importBackup(url)
                 message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"

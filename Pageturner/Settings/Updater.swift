@@ -176,7 +176,6 @@ struct UpdatesSettingsPage: View {
     @State private var sourceCopied = false
     @State private var shareItem: ShareItem?
     @State private var backupBusy = false
-    @State private var showRestore = false
     @State private var message: String?
     /// What the last backup taken holds, said under the button that made it.
     @State private var exportLine: String?
@@ -296,7 +295,7 @@ struct UpdatesSettingsPage: View {
                     }
                 }
                 .disabled(backupBusy)
-                Button { showRestore = true } label: {
+                Button { BackupFilePicker.shared.present { look(inside: $0) } } label: {
                     Label("Restore a Backup…", systemImage: "square.and.arrow.down")
                 }
                 .disabled(backupBusy)
@@ -320,12 +319,6 @@ struct UpdatesSettingsPage: View {
             sourceCopied = false
         }
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
-        .fileImporter(isPresented: $showRestore, allowedContentTypes: [.zip]) { result in
-            switch result {
-            case let .success(url): look(inside: url)
-            case let .failure(error): message = error.localizedDescription
-            }
-        }
         // what the archive holds, before it replaces anything
         .sheet(item: $contents) { contents in
             RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
@@ -334,6 +327,7 @@ struct UpdatesSettingsPage: View {
                 picked = nil
             } onCancel: {
                 self.contents = nil
+                BackupFilePicker.discard(picked)
                 picked = nil
             }
         }
@@ -372,6 +366,7 @@ struct UpdatesSettingsPage: View {
     private func look(inside url: URL) {
         message = nil
         backupBusy = true
+        if picked != url { BackupFilePicker.discard(picked) }   // a sheet swiped away leaves its copy behind
         Task {
             defer { backupBusy = false }
             do {
@@ -379,6 +374,7 @@ struct UpdatesSettingsPage: View {
                 contents = try await BackupStore(library: library).contents(of: url)
             } catch {
                 picked = nil
+                BackupFilePicker.discard(url)
                 message = error.localizedDescription
             }
         }
@@ -389,7 +385,7 @@ struct UpdatesSettingsPage: View {
         message = nil
         backupBusy = true
         Task {
-            defer { backupBusy = false }
+            defer { backupBusy = false; BackupFilePicker.discard(url) }
             do {
                 let r = try await BackupStore(library: library).importBackup(url)
                 message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"

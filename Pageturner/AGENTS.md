@@ -756,7 +756,10 @@ design rules.
   page says it in one line under the button. `Restore Backup…` (and `Restore a Backup…` on Settings → Updates) reads the
   archive first (`contents(of:)`: books, `filesIncluded`, the settings, when it was made) and shows `RestorePreviewSheet`;
   its own Restore is what puts it back, so picking a file is never half a restore already. The result's settings line is
-  only said when the archive carried them (`RestoreResult.settings`).
+  only said when the archive carried them (`RestoreResult.settings`). Both buttons pick the file with `BackupFilePicker`
+  (UIKit's document picker, a copy of the zip in tmp, removed after) — not SwiftUI's `.fileImporter`, which on iOS 26 left
+  the picker up with a tapped backup never coming back; a presentation modifier hung on a form `Section` is repeated on
+  each of its rows, so keep sheets and pickers on the page.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with Pageturner's own **iOS-type client ID, built in**
