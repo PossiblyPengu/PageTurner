@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes a green build on main: its own release (ios-build-<run>, the IPA, update.json and altstore.json), then the
 # rolling `ios-latest` release that pageturner.pages.dev/Pageturner-beta.ipa, /update-nightly.json and
-# /flarestore-nightly.json point at.
+# /flarestore.json point at — the one store source, carrying the stable releases among its rows.
 set -euo pipefail
 
 OUT=${1:?Pass the directory containing Pageturner.ipa}
@@ -32,12 +32,13 @@ NOTES
 python3 "$(dirname "$0")/make-update-feed.py" "$OUT/Pageturner.ipa" "$URL" "$OUT/update.json" nightly \
   --notes "$NOTES" $([ -f "$PREV" ] && printf '%s' "--previous $PREV")
 
-# The store source FlareStore adds (the format AltStore and SideStore read too): the same build, its history
-# carried forward, its rows on the build's own IPA, and the source named after this channel.
+# The store source FlareStore adds (the format AltStore and SideStore read too): one source, one address,
+# carrying this build and every tagged release — the rows already published are carried forward, the stable ones
+# among them, each row saying which channel it is.
 ALT_FEED="https://github.com/$REPO/releases/download/ios-latest/altstore.json"
 ALT_PREV="$OUT/altstore-prev.json"
 curl -sfL "$ALT_FEED" -o "$ALT_PREV" 2>/dev/null || rm -f "$ALT_PREV"
-python3 "$(dirname "$0")/make-altstore-source.py" "$OUT/Pageturner.ipa" "$REPO" "$URL" "$OUT/altstore.json" \
+python3 "$(dirname "$0")/make-altstore-source.py" "$OUT/Pageturner.ipa" "$REPO" "$URL" "$OUT/altstore.json" nightly \
   --source-url "$ALT_FEED" \
   --notes "$NOTES" $([ -f "$ALT_PREV" ] && printf '%s' "--previous $ALT_PREV")
 

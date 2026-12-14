@@ -60,14 +60,40 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
       ipa: "https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa",
     });
     expect(feed.builds[0].notes).toContain("Build 42");
-    // the store source FlareStore adds goes out with the app's own feed: the same build, its own IPA
+    // the one store source FlareStore adds goes out with the app's own feed: this build, its own IPA, its channel said
     const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
     expect(source.apps[0].versions[0]).toMatchObject({
       version: "2.7.0",
       buildVersion: "110",
       downloadURL: "https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa",
     });
+    expect(source.apps[0].versions[0].localizedDescription).toMatch(/^Nightly · /);
     expect(commands.some((c) => c.some((a) => String(a).includes("altstore.json")))).toBe(true);
+  });
+
+  it("one source lists both channels, newest first, and keeps a row of each", () => {
+    writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash
+# stands in for the published feeds: write each where -o says
+while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
+case "$out" in
+  *altstore*) cat > "$out" <<'JSON'
+{"apps":[{"versions":[
+  {"version":"2.7.0","buildVersion":"109","localizedDescription":"Nightly · Build 109.","downloadURL":"https://github.com/owner/repo/releases/download/ios-build-41/Pageturner.ipa"},
+  {"version":"2.7.0","buildVersion":"108","localizedDescription":"Stable · Build 108.","downloadURL":"https://github.com/owner/repo/releases/download/v2.7.0/Pageturner.ipa"},
+  {"version":"2.6.0","buildVersion":"100","localizedDescription":"Nightly · Build 100.","downloadURL":"https://github.com/owner/repo/releases/download/ios-latest/Pageturner.ipa"}
+]}]}
+JSON
+  ;;
+  *) echo '{"builds":[]}' > "$out" ;;
+esac
+`, { mode: 0o755 });
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
+    // this build first, the stable row carried along, and the row on the rolling alias dropped
+    expect(source.apps[0].versions.map((v) => v.buildVersion)).toEqual(["110", "109", "108"]);
+    expect(source.apps[0].versions[0].localizedDescription).toMatch(/^Nightly · /);
+    expect(source.apps[0].versions[2].localizedDescription).toMatch(/^Stable · /);
   });
 
   it("carries the published history forward, newest first, and drops rows that point at a rolling alias", () => {

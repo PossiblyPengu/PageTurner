@@ -126,8 +126,9 @@ jobs:
           } > notes.md
           cat notes.md
 
-      # The stable update feed and the store source FlareStore adds: each row keeps its own tag's IPA, so a row
-      # downloads the version it names. The published feed is carried forward, keeping the older rows.
+      # The stable update feed and the one store source FlareStore adds (both channels in one list): each row
+      # keeps its own tag's IPA, so a row downloads the version it names. The published feed is carried forward,
+      # keeping the older rows — the nightly ones too, since the source is the one link for both.
       - name: Publish the release and the stable feed
         run: |
           TURL="https://github.com/$REPO/releases/download/$TAG/Pageturner.ipa"
@@ -136,7 +137,7 @@ jobs:
           python3 Tools/make-update-feed.py out/Pageturner.ipa "$TURL" out/update.json stable \
             $([ -s notes.md ] && printf '%s' "--notes notes.md") \
             $([ -f out/update-prev.json ] && printf '%s' "--previous out/update-prev.json")
-          ALTFEED="https://github.com/$REPO/releases/download/ios-stable/altstore.json"
+          ALTFEED="https://github.com/$REPO/releases/download/ios-latest/altstore.json"
           curl -sfL "$ALTFEED" -o out/altstore-prev.json 2>/dev/null || rm -f out/altstore-prev.json
           python3 Tools/make-altstore-source.py out/Pageturner.ipa "$REPO" "$TURL" out/altstore.json stable \
             --alias-url "https://github.com/$REPO/releases/download/ios-stable/Pageturner.ipa" \
@@ -152,6 +153,10 @@ jobs:
             # the tag is made here, on the commit that was built
             gh release create "$TAG" out/Pageturner.ipa out/update.json out/altstore.json --repo "$REPO" \
               --target "$SHA" --title "Pageturner $TAG" $NOTES --latest
+          fi
+          # the one rolling source gains this release at once, so the link that carries both channels has it
+          if gh release view ios-latest --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload ios-latest out/altstore.json --repo "$REPO" --clobber
           fi
           if gh release view ios-stable --repo "$REPO" >/dev/null 2>&1; then
             gh release upload ios-stable out/Pageturner.ipa --repo "$REPO" --clobber

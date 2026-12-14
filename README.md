@@ -72,11 +72,11 @@ To link BookMaster, tap the gear in the library → **Link BookMaster** (or the 
 
 It reads two small feeds, `pageturner.pages.dev/update.json` (stable) and `/update-nightly.json` (nightly), which redirect to `update.json` on the rolling `ios-stable` and `ios-latest` releases. Each lists the newest builds first — version, build, date, notes and that build's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
 
-FlareStore updates the app on the phone instead, from a source added once (**App Repositories**): stable at `https://pageturner.pages.dev/flarestore.json`, nightly at `https://pageturner.pages.dev/flarestore-nightly.json`, which redirect to `altstore.json` on the same two releases. That is the source AltStore, SideStore and FlareStore all read — recent versions with their notes, and the permissions the IPA declares — written out of the IPA by `Tools/make-altstore-source.py`; [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
+FlareStore updates the app on the phone instead, from one source added once (**App Repositories**) at `https://pageturner.pages.dev/flarestore.json`, which redirects to `altstore.json` on the rolling `ios-latest` release. That is the source AltStore and SideStore read too, and it carries **both channels in one list** — every tagged release and every green build, newest first, each row saying which it is, ten of each kept so neither crowds the other out, with the permissions the IPA declares beside them. `Tools/make-altstore-source.py` writes it out of the IPA, and every build rewrites it — the nightly in `Tools/publish-release.sh`, a release in `ios-release.yml` — so the one link always has the newest build and the latest release. [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
 
 Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again.
 
-Every green build on `main` publishes the nightly; every release (the **iOS release** workflow, or a pushed `v*` tag) refreshes the stable one — the app's own update feed and the store source alike. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
+Every green build on `main` publishes the nightly; every release (the **iOS release** workflow, or a pushed `v*` tag) refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
 
 ### Build
 
@@ -109,8 +109,8 @@ Cloudflare Pages, because the app or its installs depend on it:
 
 - **The backend** — `functions/`: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story`. See **The iOS app** above.
 - **Stable addresses** — `docs/_redirects`: the IPAs (`/Pageturner.ipa`, `/Pageturner-beta.ipa`), the update feeds the
-  app reads (`/update.json`, `/update-nightly.json`) and the store source FlareStore adds (`/flarestore.json`,
-  `/flarestore-nightly.json`). They redirect to the rolling GitHub releases.
+  app reads (`/update.json`, `/update-nightly.json`) and the one store source FlareStore adds (`/flarestore.json`, both
+  channels in one list). They redirect to the rolling GitHub releases.
 - **Two pages** — `docs/about.html` (the install page, also served at `/`) and `docs/privacy.html` (the privacy policy).
 - **`docs/sw.js`** — a service worker that only retires the old web app in a browser that still has it installed:
   it clears that app's caches and unregisters itself. Delete it once nobody could still have the app installed.

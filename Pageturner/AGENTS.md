@@ -63,12 +63,14 @@ design rules.
   `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`, tested in
   `tests/ios-release.test.js`); `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes them as
   `pageturner.pages.dev/update[-nightly].json` and the IPAs as `/Pageturner.ipa` and `/Pageturner-beta.ipa`.
-- **The store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — versions history, news,
-  and `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys (AltStore refuses a mismatch) — published
-  beside the update feed on the same two releases (`Tools/publish-release.sh`, `ios-release.yml`). `docs/_redirects`
-  exposes both as `pageturner.pages.dev/flarestore[-nightly].json`, which the install page's
-  `flarestore://viewSource=` link opens. FlareStore signs with a certificate and installs on the phone; Sideloadly is
-  the route that needs a computer.
+- **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
+  address, **both channels in one `versions` list** (every tagged release and every green build, newest first, each row
+  saying "Stable · " or "Nightly · ", ten of each kept so neither crowds the other out) with `appPermissions.privacy` =
+  the IPA's own `NS*UsageDescription` keys (AltStore refuses a mismatch). Every build rewrites it in the rolling
+  `ios-latest` release — `Tools/publish-release.sh` for a green build, `ios-release.yml` for a release (which uploads it
+  there as well as to its own tag and `ios-stable`). `docs/_redirects` exposes it as
+  `pageturner.pages.dev/flarestore.json`, which the install page's `flarestore://viewSource=` link opens. FlareStore
+  signs with a certificate and installs on the phone; Sideloadly is the route that needs a computer.
   `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
   `build` with `CFBundleVersion` (every build number rises) and tells the reader a newer build is published, with **Send
   the IPA to Your Computer** (a share sheet with the build's IPA link, for Sideloadly) — it never installs one, because a
