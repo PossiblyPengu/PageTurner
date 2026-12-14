@@ -34,12 +34,16 @@ permissions:
   contents: read
 
 jobs:
-  # A commit this workflow has passed already, or is photographing in another run now, is not photographed again.
-  # An agent's branch is photographed first and main then gets the very same commit (a fast-forward), often while
-  # the branch's run is still going: a second run checked nothing new and was one more chance to flake, on two
-  # machines for forty minutes. Run workflow, by hand, always photographs.
+  # A commit this workflow has photographed and passed already is not photographed again. An agent's branch is
+  # photographed first and main then gets the very same commit (a fast-forward), often while the branch's run is still
+  # going: a second run checks nothing new and is one more chance to flake, on two machines for forty minutes. A run
+  # started earlier and still going is waited for (here, on a small Linux machine) and its result taken: passed, this run skips; failed or
+  # cancelled, this run photographs. Only a run whose photographs were taken counts — one that skipped them leaned on
+  # another (Dec 2026: main showed green for a commit whose branch run, still going when main looked, then failed).
+  # Run workflow, by hand, always photographs.
   seen:
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     permissions:
       actions: read
     outputs:
@@ -53,16 +57,40 @@ jobs:
           EVENT: ${{ github.event_name }}
           RUN: ${{ github.run_id }}
         run: |
-          # another run of this commit that passed, or is still going (it reports, not this one)
-          other=$(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" --jq \
-            "[.workflow_runs[] | select(.id != $RUN) | select(.conclusion == \"success\" or .status != \"completed\")
-              | .html_url] | first // empty" 2>/dev/null || true)
-          if [ "$EVENT" = push ] && [ -n "$other" ]; then
-            echo "passed=true" >> "$GITHUB_OUTPUT"
-            echo "$SHA is photographed by another run (its branch, before main): $other" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "passed=false" >> "$GITHUB_OUTPUT"
-          fi
+          if [ "$EVENT" != push ]; then echo "passed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # photographed <run id>: both halves of that run took their photographs and passed (not skipped)
+          photographed() {
+            gh api "repos/$REPO/actions/runs/$1/jobs?per_page=50" --jq \
+              '[.jobs[] | select(.name | startswith("screens"))] | (length > 0) and all(.[]; .conclusion == "success")' \
+              2>/dev/null || echo false
+          }
+          deadline=$((SECONDS + 70 * 60))   # a run takes about forty minutes
+          while :; do
+            runs=$(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" \
+              --jq "[.workflow_runs[] | select(.id != $RUN)]" 2>/dev/null || echo '[]')
+            for id in $(jq -r '.[] | select(.conclusion == "success") | .id' <<<"$runs"); do
+              if [ "$(photographed "$id")" = true ]; then
+                url=$(jq -r ".[] | select(.id == $id) | .html_url" <<<"$runs")
+                echo "passed=true" >> "$GITHUB_OUTPUT"
+                echo "$SHA was photographed and passed in another run (its branch, before main): $url" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
+            # only a run started before this one is waited for: two runs never wait on each other
+            going=$(jq -r "[.[] | select(.status != \"completed\" and .id < $RUN) | .html_url] | first // empty" <<<"$runs")
+            if [ -z "$going" ]; then
+              echo "passed=false" >> "$GITHUB_OUTPUT"
+              echo "No other run photographed $SHA and passed: this one does." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "passed=false" >> "$GITHUB_OUTPUT"
+              echo "$going was still going after 70 minutes: this run photographs $SHA itself." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "waiting for $going to finish photographing $SHA"
+            sleep 60
+          done
 
   screens:
     needs: seen
