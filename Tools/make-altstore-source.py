@@ -30,6 +30,10 @@ UTC and shown a day early west of Greenwich (an older row's bare date is taken a
 The version, build number, minimum iOS and bundle id are read from the IPA itself, so the source can never
 disagree with the file it points at — and the `privacy` map is every NS*UsageDescription key in its Info.plist.
 Readers that take only the app-level fields get the newest build; the rest read the `versions` list.
+
+The app is listed as "Pageturner Reader", not "Pageturner": FlareStore's "On the App Store" section matches an
+app to the App Store by name, and the App Store's "Pageturner" is another developer's app. No App Store app is
+called "Pageturner Reader". The installed app's name on the home screen is unchanged.
 """
 import json
 import plistlib
@@ -37,6 +41,8 @@ import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+APP_NAME = "Pageturner Reader"   # the name FlareStore lists the app under; see the docstring
 
 # what each row says it is, so the one list reads as both channels
 LABELS = {"stable": "Stable · ", "nightly": "Nightly · "}
@@ -206,7 +212,9 @@ for row in sorted(rows.values(), key=lambda r: (str(r.get("date", ""))[:10], num
 news = sorted(news, key=lambda n: n.get("date", ""), reverse=True)[:10]
 
 app = {
-    "name": "Pageturner",
+    # not plain "Pageturner": FlareStore links an app to the App Store listing of the same name, and another
+    # developer's app there is called that. The home screen still says Pageturner (CFBundleDisplayName).
+    "name": APP_NAME,
     "bundleIdentifier": bundle,
     "developerName": repo.split("/")[0],
     "subtitle": "Read and listen to your own books",

@@ -69,6 +69,8 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
       downloadURL: "https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa",
     });
     expect(source.apps[0].version).toBe("2.7.0 nightly 110");
+    // not "Pageturner": FlareStore links that name to another developer's App Store app
+    expect(source.apps[0].name).toBe("Pageturner Reader");
     // a full UTC timestamp: a bare date reads as midnight UTC, a day early west of Greenwich
     expect(source.apps[0].versions[0].date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     expect(source.apps[0].versions[0].localizedDescription).toMatch(/^Nightly · /);
