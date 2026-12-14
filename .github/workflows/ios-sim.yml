@@ -3,18 +3,25 @@ name: iOS Simulator
 # Runs the app for the first time anywhere: a Debug build in the iOS Simulator,
 # launched once per screen with sample books, photographed. The screenshots are
 # the only way to look at the UI without a Mac — read them from the artifact.
+#
+# A push photographs the **voices** half only (the neural voice download, read-aloud
+# on the page and its probes). The **screens** half — every screen, the page turns,
+# large text — is photographed by hand, from Run workflow, when a screen has changed:
+# the chat's own Run is where a screen is tried and driven, and a stream of it
+# photographs nothing back.
 on:
-  # Run workflow with "Pin the screens" ticked photographs every screen and opens a pull request that
-  # copies the shots into screens-baseline — the diff in the pull request is the review.
+  # Run workflow photographs both halves, and with "Pin the screens" ticked it opens a pull request that
+  # copies the shots into screens-baseline — the diff in the pull request is the review. This is also the only
+  # run that compares the pinned baselines: a screen that changed fails this one, not a push.
   workflow_dispatch:
     inputs:
       baselines:
         description: "Pin the screens photographed as the baselines (opens a pull request)."
         type: boolean
         default: false
-  # Only an agent's working branch is photographed on a push. Main gets those very commits (a fast-forward), so a
-  # second run there checked nothing new for forty minutes on two Macs — 4,000 of the 6,500 Mac minutes in the first
-  # half of December 2026. A commit pushed straight to main is photographed by Run workflow, by hand.
+  # Only an agent's working branch is photographed on a push, and only its voices. Main gets those very commits (a
+  # fast-forward), so a second run there checked nothing new for forty minutes on two Macs — 4,000 of the 6,500 Mac
+  # minutes in the first half of December 2026. A commit pushed straight to main is photographed by Run workflow.
   push:
     branches:
       - "claude/**"
@@ -41,12 +48,16 @@ jobs:
   # from main, or a second branch at the same commit. Only a run whose photographs were taken counts, not one that
   # skipped them (Dec 2026: main showed green for six commits nothing had photographed, each leaning on a branch run
   # that was cancelled, failed or still going). Run workflow, by hand, always photographs.
+  #
+  # What the run photographs comes from here too: a push takes the voices (the only half it photographs), and Run
+  # workflow both.
   seen:
     runs-on: ubuntu-latest
     permissions:
       actions: read
     outputs:
       passed: ${{ steps.look.outputs.passed }}
+      sets: ${{ steps.look.outputs.sets }}
     steps:
       - id: look
         env:
@@ -56,12 +67,19 @@ jobs:
           EVENT: ${{ github.event_name }}
           RUN: ${{ github.run_id }}
         run: |
-          [ "$EVENT" = push ] || { echo "passed=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ "$EVENT" != push ]; then
+            # by hand: every screen and the voices, and never skipped for a commit photographed before
+            echo 'sets=["screens","voices"]' >> "$GITHUB_OUTPUT"
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # a push photographs the voices only: the screens wait for Run workflow, when one has changed
+          echo 'sets=["voices"]' >> "$GITHUB_OUTPUT"
           for id in $(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" \
               --jq ".workflow_runs[] | select(.id != $RUN and .conclusion == \"success\") | .id" 2>/dev/null); do
-            # both halves took their photographs and passed (not skipped)
+            # the voices took their photographs and passed (not skipped)
             took=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=50" --jq \
-              '[.jobs[] | select(.name | startswith("screens"))] | (length > 0) and all(.[]; .conclusion == "success")' \
+              '[.jobs[] | select(.name | startswith("photograph (voices)"))] | (length > 0) and all(.[]; .conclusion == "success")' \
               2>/dev/null || echo false)
             if [ "$took" = true ]; then
               echo "passed=true" >> "$GITHUB_OUTPUT"
@@ -71,21 +89,22 @@ jobs:
           done
           echo "passed=false" >> "$GITHUB_OUTPUT"
 
-  screens:
+  photograph:
     needs: seen
     if: needs.seen.outputs.passed != 'true'
-    name: screens (${{ matrix.set }})
+    name: photograph (${{ matrix.set }})
     runs-on: xcode-27   # the same image and Xcode as the IPA build (ios-build.yml)
     timeout-minutes: 60
     # the baselines pull request (its own step below); photographing needs nothing but read
     permissions:
       contents: write
       pull-requests: write
-    # two machines at once: the voices half (a voice download, read-aloud on the page) is the slow part
+    # what this run takes, from `seen`: a push takes the voices (one Mac), and Run workflow takes both at once
+    # (two machines: the voices half, a voice download and read-aloud on the page, is the slow part)
     strategy:
       fail-fast: false
       matrix:
-        set: [screens, voices]
+        set: ${{ fromJSON(needs.seen.outputs.sets) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -161,7 +180,7 @@ jobs:
 
       # A baseline is a screen someone looked at and decided is right, so this run never commits to main
       # itself: it copies the shots in and opens a pull request, where the PNG diff is the review. Only on
-      # the screens half — the halves photograph different sets, and the baselines come from that one.
+      # the screens half — a push photographs the voices alone — and the baselines come from that one.
       - name: Pin the baselines (a pull request)
         if: matrix.set == 'screens' && inputs.baselines
         env:
@@ -187,7 +206,8 @@ jobs:
       # waiting for someone to notice it in the artifact. Skipped until at least one baseline PNG is
       # committed, so this step cannot break a build before there is something to compare against.
       # Only the `screens` half: the halves photograph different sets, and the baselines come from
-      # the `simulator-screens-screens` artifact, so the voices half would report them all missing.
+      # the `simulator-screens-screens` artifact, so the voices half would report them all missing —
+      # and that half is Run workflow's, so a push never compares them.
       - name: Compare screenshots with the pinned baselines
         if: matrix.set == 'screens' && hashFiles('screens-baseline/*.png') != ''
         run: |
@@ -218,5 +238,5 @@ jobs:
           name: simulator-screens-${{ matrix.set }}
           path: shots
           if-no-files-found: ignore
-          # about 140 MB a half, two halves a push: kept two weeks, not GitHub's default 90 days
+          # about 140 MB a half, one half a push and two by hand: kept two weeks, not GitHub's default 90 days
           retention-days: 14

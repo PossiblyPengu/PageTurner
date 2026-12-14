@@ -1,9 +1,11 @@
 # Simulator screenshot baselines
 
-The **iOS Simulator** workflow (`.github/workflows/ios-sim.yml`) photographs every screen with
+The **iOS Simulator** workflow (`.github/workflows/ios-sim.yml`) photographs the screens with
 `Tools/simulator-shots.sh` and uploads the PNGs as `simulator-screens-screens` and
-`simulator-screens-voices`. This directory pins the stable ones so a visual regression fails a
-build instead of waiting for someone to notice it in an artifact.
+`simulator-screens-voices`. A push photographs the `voices` half only: the `screens` half — which these
+baselines come from, and which compares them — runs by hand, from Run workflow, when a screen has changed.
+This directory pins the stable ones so a visual regression fails that run instead of waiting for someone to
+notice it in an artifact.
 
 `Tools/compare-shots.mjs` compares each PNG here with the same filename in `shots/`:
 
@@ -26,7 +28,8 @@ before there is something to compare against. It runs only in the `screens` half
    (`baselines/<run number>`) with them.
 2. Review that pull request's PNG diff: what changed on purpose is pinned, anything else is a
    regression to fix before merging.
-3. Leave the box unticked (or just push to `main`) to compare against what is pinned.
+3. Leave the box unticked to compare against what is pinned: a push does not, since it photographs the
+   voices half alone.
 
 A baseline is a screen someone decided is right, so the workflow never commits here by itself — the
 diff in the pull request is the review. Refreshing after an intentional design change is the same

@@ -117,7 +117,7 @@ Since then: the reader's footer carries a draggable position scrubber, the reade
 light/dark theme (`preferredColorScheme`), and a **Back** chip floats above the footer after a jump.
 
 Not done: cover-tinted backdrops for the reader. A device pass is still owed — the CI simulator run
-(`.github/workflows/ios-sim.yml`) photographs every screen from a Debug build, which is the nearest thing to
+(`.github/workflows/ios-sim.yml`) photographs every screen from a Debug build, by hand, which is the nearest thing to
 looking at it, but it is not a device.
 
 - **A** `Design/Glass.swift` helpers; SDK probe confirms the API names.

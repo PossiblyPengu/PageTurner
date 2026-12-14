@@ -96,16 +96,18 @@ day early in the US), and the update feeds are read too, so a build the source m
   removed at launch). A version that ends in its build number is shown once ("2.20.495"); an older build's says its
   build beside it ("2.20.0 (490)"). A build the reader skipped (`updater-skip-build`, one number, not a
   watermark) is not offered again; the ones after it are. Screens are pinned from a simulator run (`screens-baseline/README.md`).
-- `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
+- `.github/workflows/ios-sim.yml` (two halves, `screens` and `voices`, artifacts `simulator-screens-<half>`; a push photographs the voices alone, the screens by hand) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`Tools/simulator-shots.sh`) and photographed; the
   `simulator-screens` artifact holds PNGs, the app's log and any crash report. The launch arguments
   (`-PTDebugScreen`, `-PTDebugSeed`, `-PTDebugReaderSheet` (incl. `readaloud` with `-PTDebugHighlights sentence,line,word` and `-PTDebugVoice neural`), `-PTDebugReaderScroll` (scroll-mode layout for `reader`), `-PTDebugSettingsPush`, `-PTDebugVoiceSource`,
   `-PTDebugNeuralProbe <voice key>`, `-PTDebugSpeechProbe`) are read by `Debug/DebugScenario.swift`,
   which is `#if DEBUG` only — none of it is in the IPA. Download with
-  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. **Only a `claude/**` branch is photographed on a push**,
-  never main, which gets the same commits (Dec 2026: main's second run was 4,000 of 6,500 Mac minutes in two weeks);
-  a commit pushed straight to main is photographed by Run workflow. A commit already photographed and passed is not
-  photographed again; a run that skipped its photographs does not count as one; a change to the notes alone
+  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. **A push to a `claude/**` branch photographs the `voices`
+  half only**, never main, which gets the same commits (Dec 2026: main's second run was 4,000 of 6,500 Mac minutes in two
+  weeks); **the `screens` half is photographed by hand, from Run workflow**, when a screen has changed — the chat's own Run
+  is where a screen is tried, and its stream photographs nothing back — and a commit pushed straight to main is
+  photographed there too. A commit already photographed and passed is not
+  photographed again (for a push: its voices); a run that skipped its photographs does not count as one; a change to the notes alone
   (`Pageturner/**/*.md`) starts neither this nor the IPA build. **A step that logs when it is done is photographed
   then** (`UNTIL=<regex> shot …`; the shot's seconds become the most it waits): the voice probes, read-aloud's first
   marked word, the finish sheet, the open-in checks (Dec 2026: the neural probe said ok at 8 s and was waited on for
