@@ -229,6 +229,16 @@ final class BookMaster {
         }
     }
 
+    /// The reader's name, changed on their profile: the same account, so nothing it holds starts over.
+    func noteDisplayName(_ name: String) {
+        guard var current = user else { return }
+        current.displayName = name
+        user = current
+        var stored = current
+        stored.deviceKey = nil
+        if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: userKey) }
+    }
+
     // MARK: Pushes
 
     /// Same dedup `syncProgress` applies, run synchronously — a page turn can
@@ -820,6 +830,79 @@ final class BookMaster {
     private static func errorMessage(_ data: Data) -> String? {
         (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
     }
+
+    // MARK: The native pages
+
+    /// A read for one of the BookMaster tab's pages: the route asked as the reader, its answer decoded. A refusal is
+    /// handled as everywhere else (a dead link is counted; the message shown is BookMaster's own).
+    func read<T: Decodable>(_ path: String, query: [String: String] = [:], as type: T.Type = T.self) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await readData(path, query: query))
+    }
+
+    /// The same read, the answer as it came — the CSV export is text, not JSON.
+    func readData(_ path: String, query: [String: String] = [:]) async throws -> Data {
+        guard let user else { throw BMError.notLinked }
+        #if DEBUG
+        // a made-up link answers from its fixtures and never reaches the network
+        if isFake {
+            guard let answer = BMFake.answer(path, query: query, shelf: shelfRows, together: debugTogether) else {
+                throw BMError.server(404, "Not found")
+            }
+            return Data(answer.utf8)
+        }
+        #endif
+        var asked = query
+        asked["username"] = user.username
+        let (data, status) = try await get(path, query: asked)
+        guard (200..<300).contains(status) else {
+            handleRefusal(status: status, data: data)
+            throw BMError.server(status, Self.errorMessage(data))
+        }
+        guard self.user?.username == user.username else { throw BMError.notLinked }
+        return data
+    }
+
+    /// A write from one of the tab's pages: the fields posted as the reader. Never queued — each is something the
+    /// reader just did on a page and can do again; the page shows what the answer, or its next read, says.
+    @discardableResult
+    func write(_ path: String, _ fields: [String: Any]) async throws -> Data {
+        guard let user else { throw BMError.notLinked }
+        #if DEBUG
+        if isFake { return debugWrite(path, fields) }
+        #endif
+        var json = fields
+        json["username"] = user.username
+        let body = try JSONSerialization.data(withJSONObject: json)
+        let (data, status) = try await post(path, body: body)
+        guard (200..<300).contains(status) else {
+            handleRefusal(status: status, data: data)
+            throw BMError.server(status, Self.errorMessage(data))
+        }
+        if let reply = try? JSONDecoder().decode(BMPushReply.self, from: data) { announce(reply.newAchievements) }
+        return data
+    }
+
+    #if DEBUG
+    /// A made-up link's writes, kept on the phone: an answered suggestion leaves the list, everything else says ok.
+    private func debugWrite(_ path: String, _ fields: [String: Any]) -> Data {
+        if path == "nudge-answer", let id = fields["id"] as? String, var together = debugTogether {
+            together.nudges.removeAll { $0.id == id }
+            debugTogether = together
+            if fields["action"] as? String == "accept",
+               let nudge = BMFake.together?.nudges.first(where: { $0.id == id }),
+               !shelfRows.contains(where: { $0.title == nudge.title }) {
+                shelfRows.append(BMShelfRow(userBookId: "debug-\(id)", bookId: "debug-\(id)", title: nudge.title,
+                                            author: nudge.author, status: BMShelfStatus.wantToRead.rawValue))
+            }
+        }
+        if path == "up-next", let ids = fields["ids"] as? [String] {
+            for i in shelfRows.indices {
+                shelfRows[i].upNext = ids.firstIndex(of: shelfRows[i].userBookId).map { $0 + 1 }
+            }
+        }
+        return Data(#"{"ok":true}"#.utf8)
+    }
+    #endif
 
     // MARK: Transport
 

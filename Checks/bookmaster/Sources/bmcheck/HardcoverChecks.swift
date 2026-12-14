@@ -55,6 +55,64 @@ func runHardcoverChecks() {
           seriesHits.count == 4 && seriesHits[2].seriesIndex == nil && seriesHits[3].seriesIndex == nil,
           "\(seriesHits.count) hits")
 
+    let fuller = """
+    {"data":{"search":{"results":{"hits":[
+      {"document":{"id":312460,"title":"Dune","author_names":["Frank Herbert"," "],"pages":617,
+        "genres":["Science fiction","Fiction"],"isbns":["8497596823","9788497596824","9780441013593"],
+        "featured_series":{"position":1,"series":{"name":"Dune"}},"series_names":["Other"]}},
+      {"document":{"title":"Huge","pages":1e300,"isbns":["8497596823"]}}
+    ]}}}}
+    """
+    let full = HardcoverCore.parse(Data(fuller.utf8))
+    check("id, pages, genres and each author on their own",
+          full.first?.id == "312460" && full.first?.pages == 617 && full.first?.authorNames == ["Frank Herbert"]
+            && full.first?.genres == ["Science fiction", "Fiction"], full.first.map { "\($0)" } ?? "none")
+    check("an English edition's ISBN over a translation's", full.first?.isbn == "9780441013593", full.first?.isbn ?? "nil")
+    check("the featured series leads, with its place", full.first?.series == "Dune" && full.first?.seriesIndex == 1)
+    check("a runaway page count is no count, not a crash", full.count == 2 && full[1].pages == nil)
+    // a raw 1e999 is +inf on Darwin and a parse that fails on Linux: either way, no count and no crash
+    let runaway = HardcoverCore.parse(Data(#"{"data":{"search":{"results":{"hits":[{"document":{"title":"R","pages":1e999}}]}}}}"#.utf8))
+    check("an infinite page count is no count", runaway.allSatisfy { $0.pages == nil })
+    check("a translation's ISBN is still better than none", full.count == 2 && full[1].isbn == "8497596823")
+
+    section("Hardcover leading Find a Book (search.ts's leadWithHardcover)")
+    func catalogue(_ title: String, _ author: String, olid: String, cover: String? = nil,
+                   pages: Int? = nil, isbn: String? = nil) -> CatalogueHit {
+        CatalogueHit(key: "ol:\(olid)", source: "Open Library", openLibraryId: olid, title: title, author: author,
+                     coverUrl: cover, summary: nil, genres: ["Science Fiction"], publishedYear: 1965,
+                     isbn: isbn, totalPages: pages)
+    }
+    let hcDune = CatalogueHit(hardcover: HardcoverHit(
+        title: "Dune", authors: "Frank Herbert", year: "1965", summary: "A blurb.", isbn: nil,
+        coverURL: URL(string: "https://assets.hardcover.app/dune.jpg"), series: "", id: "1",
+        authorNames: ["Frank Herbert"]))
+    check("a Hardcover hit is keyed by its id and has no Open Library id of its own",
+          hcDune.key == "hc:1" && hcDune.source == "Hardcover" && hcDune.openLibraryId.isEmpty
+            && hcDune.summary == "A blurb." && hcDune.publishedYear == 1965)
+    let others = CatalogueReply(books: [
+        catalogue("Dune Messiah", "Frank Herbert", olid: "OL7W"),
+        catalogue("Dune", "Frank Herbert", olid: "OL1W", cover: "https://covers.openlibrary.org/b/id/1-L.jpg",
+                  pages: 412, isbn: "9780441013593"),
+        catalogue("Dune", "Frank Herbert", olid: "OL8W"),
+    ], correctedTo: nil, failed: false)
+    let led = CatalogueSearch.leadWithHardcover([hcDune], others, query: "dune")
+    check("Hardcover's hit leads, and the same book from the others folds into it",
+          led.books.map(\.title) == ["Dune", "Dune Messiah"], led.books.map(\.key).joined(separator: ","))
+    let first = led.books.first
+    check("it keeps its own jacket and blurb", first?.coverUrl == "https://assets.hardcover.app/dune.jpg" && first?.summary == "A blurb.")
+    check("it takes the work id and what it lacked",
+          first?.openLibraryId == "OL1W" && first?.totalPages == 412 && first?.isbn == "9780441013593"
+            && first?.genres == ["Science Fiction"])
+    let olJacket = URL(string: "https://covers.openlibrary.org/b/id/1-L.jpg")!
+    check("the others' jackets wait behind Hardcover's",
+          first?.coverURLs.first?.absoluteString == "https://assets.hardcover.app/dune.jpg"
+            && first?.coverURLs.contains(olJacket) == true)
+    check("no Hardcover hits leave the reply as it was",
+          CatalogueSearch.leadWithHardcover([], others, query: "dune").books.map(\.key) == others.books.map(\.key))
+    let down = CatalogueReply(books: [], correctedTo: nil, failed: true)
+    check("Hardcover answering is something to show, whatever the others did",
+          !CatalogueSearch.leadWithHardcover([hcDune], down, query: "dune").failed)
+
     section("Sweep: covers and matching")
     check("a Cyrillic title folds to its own letters, not to nothing", BookMatch.fold("Война и мир").hasSuffix("и мир") && BookMatch.fold("Война и мир").count > 6)
     check("two Cyrillic titles do not match each other", !BookMatch.titlesMatch("Война и мир", "Преступление и наказание"))

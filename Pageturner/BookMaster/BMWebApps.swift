@@ -111,78 +111,28 @@ enum BMWebApp: String, CaseIterable, Identifiable {
     }
 }
 
-/// BookMaster's own pages as Pageturner's tabs, and its chat: the very pages the web shows, drawn alone
-/// (`?in=pageturner` — BookMaster leaves out its own bars, bell, banners and chat button, which Pageturner
-/// draws around them). Each is a web view of its own (`BMWebPages.tab`), so a tab is where it was left.
+/// The one BookMaster page still shown as BookMaster's own: the chat (`BMChatScreen`), drawn alone. Every other page of
+/// the BookMaster tab is drawn natively (`BMPage`, `BMNativePages.swift`); the chat stays a web page because Quest Log's
+/// room in it is Quest Log's own encrypted page, and the app holds no keys and no cipher.
 enum BMWebTab: String, CaseIterable, Identifiable {
-    case shelf, together, stats, chat
+    case chat
 
     var id: String { rawValue }
 
-    var title: String {
-        switch self {
-        case .shelf: return "Shelf"
-        case .together: return "Together"
-        case .stats: return "Stats"
-        case .chat: return "Chat"
-        }
-    }
+    var title: String { "Chat" }
 
-    /// The page on BookMaster: its library, Together, its progress, and the chat with nothing around it.
-    var path: String {
-        switch self {
-        case .shelf: return "/library"
-        case .together: return "/together"
-        case .stats: return "/progress"
-        case .chat: return "/embed/chat"
-        }
-    }
+    /// The chat with nothing around it.
+    var path: String { "/embed/chat" }
 
-    /// Where the tab opens.
-    var url: URL {
-        // the chat page is drawn alone already, and its own close button is asked to leave for the address the app
-        // catches (`BMWebPolicy.isChatClose`); the others are asked to be drawn alone
-        if self == .chat { return BMWebPlace.address(path, query: [URLQueryItem(name: "close", value: "pageturner")]) }
-        return BMWebPlace.address(path, alone: true)
-    }
+    /// Where it opens: its own close button is asked to leave for the address the app catches (`BMWebPolicy.isChatClose`).
+    var url: URL { BMWebNav.address(path, query: [URLQueryItem(name: "close", value: "pageturner")]) }
 }
 
-/// BookMaster's other pages, reached from the tabs' menu: the web draws its own navigation, which is left out inside
-/// Pageturner, so each is a way to send the tab's page there (it stays that tab, with a way back).
-enum BMWebPlace: String, CaseIterable, Identifiable {
-    case today, find, series, wrapped, profile
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .today: return "Today"
-        case .find: return "Find a Book"
-        case .series: return "Series"
-        case .wrapped: return "Wrapped"
-        case .profile: return "Profile"
-        }
-    }
-
-    var path: String {
-        switch self {
-        case .today: return "/dashboard"
-        case .find: return "/search"
-        case .series: return "/series"
-        case .wrapped: return "/wrapped"
-        case .profile: return "/profile"
-        }
-    }
-
-    var url: URL { Self.address(path, alone: true) }
-
-    /// A page on BookMaster's host, asked to be drawn alone (`?in=pageturner`) when it is not already.
-    static func address(_ path: String, alone: Bool) -> URL {
-        address(path, query: alone ? [URLQueryItem(name: "in", value: "pageturner")] : [])
-    }
-
+/// BookMaster addresses: one on its host, and one asked to be drawn alone (`?in=pageturner` — BookMaster then leaves out
+/// its own bars, bell, banners and chat button) for a page shown over the app.
+enum BMWebNav {
     /// A page on BookMaster's host, with what it is asked.
-    static func address(_ path: String, query: [URLQueryItem]) -> URL {
+    static func address(_ path: String, query: [URLQueryItem] = []) -> URL {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = BMLinkURL.bookMasterHost
@@ -190,56 +140,13 @@ enum BMWebPlace: String, CaseIterable, Identifiable {
         if !query.isEmpty { parts.queryItems = query }
         return parts.url!
     }
-}
-
-/// The BookMaster tab's pages, each once, in the order its one menu lists them (the title at the top of the tab):
-/// Shelf, Together and Stats have web views of their own (`BMWebTab`); the rest open in the page on screen. There
-/// used to be a switch for three of them, a "BookMaster pages" menu that listed the one on screen again, and
-/// BookMaster in the "Open an app" menu as well — three ways to the same pages.
-enum BMWebNav: Hashable, Identifiable {
-    case tab(BMWebTab)
-    case place(BMWebPlace)
-
-    static let all: [BMWebNav] = [
-        .place(.today), .tab(.shelf), .tab(.together), .tab(.stats),
-        .place(.find), .place(.series), .place(.wrapped), .place(.profile),
-    ]
-
-    var id: String { path }
-
-    var title: String {
-        switch self {
-        case let .tab(tab): return tab.title
-        case let .place(place): return place.title
-        }
-    }
-
-    var path: String {
-        switch self {
-        case let .tab(tab): return tab.path
-        case let .place(place): return place.path
-        }
-    }
-
-    /// The page a path is on: the one whose path it is or lies under ("/library/42" is the Shelf). Nil for a page
-    /// the menu does not list.
-    static func at(path: String) -> BMWebNav? {
-        let trimmed = trimmed(path)
-        return all.first { trimmed == $0.path || trimmed.hasPrefix($0.path + "/") }
-    }
 
     /// A path without the trailing slash: "/library/" is "/library", and "/" stays itself.
     static func trimmed(_ path: String) -> String {
         path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 
-    /// The tab's web view a BookMaster address belongs in: its own page's, else the one given.
-    static func tab(for url: URL, otherwise current: BMWebTab) -> BMWebTab {
-        if case let .tab(tab)? = at(path: url.path) { return tab }
-        return current
-    }
-
-    /// `url` asked to be drawn alone, as the tab shows BookMaster (`?in=pageturner`), keeping what else it asks.
+    /// `url` asked to be drawn alone, keeping what else it asks.
     static func embedded(_ url: URL) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         var items = parts.queryItems ?? []

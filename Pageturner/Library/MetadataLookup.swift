@@ -119,6 +119,23 @@ extension MetadataLookup {
         return out
     }
 
+    /// The list as a reader should meet it: the cards that are this book first (`BookMatch.sameBook` against what was
+    /// asked), then the rest in the catalogues' order, and translations last. The catalogues answer with summaries,
+    /// box sets and sequels ahead of the book itself — Hardcover lists Dune fifteenth for "Dune Frank Herbert".
+    static func arrange(_ list: [MetadataCandidate], title: String, author: String) -> [MetadataCandidate] {
+        let foreign = { (c: MetadataCandidate) in BookMatch.isForeign(title: c.title, description: c.summary) }
+        let fits = { (c: MetadataCandidate) -> Bool in
+            if author.isEmpty {
+                return BookMatch.titlesMatch(BookMatch.bareTitle(title), c.title)
+                    && !BookMatch.isOffshoot(title, author: "", c.title)
+            }
+            return BookMatch.sameBook(title: title, author: author, foundTitle: c.title, authors: [c.authors],
+                                      position: c.seriesIndex, description: c.summary)
+        }
+        let english = list.filter { !foreign($0) }
+        return english.filter(fits) + english.filter { !fits($0) } + list.filter(foreign)
+    }
+
     /// One book, however each catalogue wrote it: the title folded (case, accents, a series note in brackets gone)
     /// and the lead author's first initial and surname — "Herbert, Frank", "Frank Herbert", "F. Herbert" and
     /// "Frank Herbert, Brian Herbert" all lead with F. Herbert (and Brian Herbert's books stay apart). Nil for a
@@ -126,6 +143,9 @@ extension MetadataLookup {
     static func dedupeKey(_ c: MetadataCandidate) -> String? {
         let title = BookMatch.fold(c.title)
         guard !title.isEmpty else { return nil }
+        // a translation is never the same card as the English book: its blurb and jacket must not fill the English
+        // one's gaps, here or in the sheet's own fill
+        let foreign = BookMatch.isForeign(title: c.title, description: c.summary) ? "|foreign" : ""
         var lead = c.authors
         if let r = lead.range(of: #";|&| and "#, options: [.regularExpression, .caseInsensitive]) {
             lead = String(lead[..<r.lowerBound])
@@ -140,14 +160,13 @@ extension MetadataLookup {
         }
         let surname = names.popLast() ?? ""
         let initial = names.first.map { String($0.prefix(1)) } ?? ""
-        return title + "|" + initial + surname
+        return title + "|" + initial + surname + foreign
     }
 }
 
-/// Book metadata lookup: the same catalogues BookMaster asks — Open Library,
-/// Google Books and Apple Books through `CatalogueSearch` — never BookMaster
-/// itself. A match that lands on the reader's shelf is pinned from the shelf
-/// copy the app already keeps, so applying it can never push a duplicate.
+/// Book metadata lookup: the same catalogues BookMaster asks — Hardcover first, then Open Library, Google Books and
+/// Apple Books (through `CatalogueSearch`) to fill what it leaves out — never BookMaster itself. A match that lands on
+/// the reader's shelf is pinned from the shelf copy the app already keeps, so applying it can never push a duplicate.
 /// Only ever called on an explicit user action — the edit sheet's "Find Details"
 /// or a bulk "Find details" on selected books — never in the background.
 enum MetadataLookup {
@@ -207,8 +226,11 @@ enum MetadataLookup {
         finite(s.flatMap(Double.init))
     }
 
-    /// All sources at once. `progress` hears the merged list each time one answers (the fastest shows at once, the
-    /// slowest only adds); `stopWhen` ends the search early once the list so far holds what the caller wanted.
+    /// All sources at once, Hardcover's answers leading: its rows come first in the merged list, so `dedupe` keeps them
+    /// and the other catalogues only fill what they lack. `progress` hears the merged list each time one answers —
+    /// from the moment Hardcover has (or a short wait for it is over), so its cards are the first shown and the
+    /// slower sources only add below; `stopWhen` ends the search early once the list so far, Hardcover's answer in
+    /// it, holds what the caller wanted.
     /// `interactive` is the fast lane for a search the reader is watching —
     /// bulk fills take the polite one. `audio` adds Audible's catalogue —
     /// a real source of hi-res audio jackets a print search needn't pay for.
@@ -218,8 +240,9 @@ enum MetadataLookup {
         progress: (@MainActor ([MetadataCandidate]) -> Void)? = nil,
         stopWhen: (([MetadataCandidate]) -> Bool)? = nil
     ) async -> [MetadataCandidate] {
-        // a list made without Hardcover is not what a reader with a token should be handed back
-        let key = (title + "|" + author + "|" + (isbn ?? "") + (HardcoverClient.hasToken ? "|hc" : "") + (audio ? "|aud" : "")).lowercased()
+        // a list made without Hardcover is not what a reader with a token should be handed back — nor one kept by a
+        // build that listed Hardcover last ("|hc")
+        let key = (title + "|" + author + "|" + (isbn ?? "") + (HardcoverClient.hasToken ? "|hc1" : "") + (audio ? "|aud" : "")).lowercased()
         if let hit = await MainActor.run(body: { recalled(key) }) {
             // pins are worked out fresh: the shelf may have changed since the list was kept
             let pinned = await MainActor.run { pinToShelf(hit) }
@@ -233,19 +256,37 @@ enum MetadataLookup {
             let (left, right) = splitName(title)
             if !right.isEmpty { asks += [(left, right), (right, left)] }
         }
+        // what the list is ordered against: the first ask that names an author (a file name read as "Title - Author"
+        // is the likelier way round)
+        let lead = asks.first { !$0.author.isEmpty } ?? asks[0]
         // an ISBN names the book outright: asked of the two sources that take one, beside the title and author
         let extra = isbn.flatMap { ISBN.normalize($0) }
         let extraSlots = extra == nil ? 0 : 2
         let audioSlots = audio ? asks.count + extraSlots / 2 : 0
-        // Hardcover answers only with the reader's own token (Settings → Library & import)
+        // Hardcover answers with a token: the reader's own (Settings → Library & import), else the build's
         let hardcover = HardcoverClient.hasToken
         let hardcoverBase = asks.count * 2 + extraSlots + audioSlots
         let hardcoverSlots = hardcover ? asks.count + extraSlots / 2 : 0
         var slots: [[MetadataCandidate]] = Array(repeating: [], count: hardcoverBase + hardcoverSlots)
+        // Hardcover's slots first: the first copy of a book is the one `dedupe` keeps
+        func ordered() -> [MetadataCandidate] {
+            (slots[hardcoverBase...] + slots[..<hardcoverBase]).flatMap { $0 }
+        }
         var stopped = false
         // a source that didn't answer (Hardcover, or a catalogue timing out) leaves a list not to be remembered
         var sourceFailed = false
+        var pending = slots.count
+        var hardcoverPending = hardcoverSlots
+        // a reader watching is shown the others after this long, Hardcover or not; a lookup nobody watches waits for
+        // Hardcover (its own timeout ends the wait)
+        var waitOver = !hardcover
         await withTaskGroup(of: (Int, [MetadataCandidate], Bool).self) { group in
+            if hardcover, progress != nil {
+                group.addTask {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    return (-1, [], false)
+                }
+            }
             for (n, ask) in asks.enumerated() {
                 group.addTask {
                     let (list, failed) = await catalogue(ask.title, author: ask.author, interactive: interactive)
@@ -281,19 +322,34 @@ enum MetadataLookup {
                 }
             }
             for await (index, list, failed) in group {
-                slots[index] = list
-                sourceFailed = sourceFailed || failed
-                let deduped = dedupe(slots.flatMap { $0 })
-                let merged = await MainActor.run { pinToShelf(deduped) }
-                await progress?(merged)
-                if let stopWhen, stopWhen(merged) {
-                    stopped = true
+                if index < 0 {
+                    waitOver = true
+                } else {
+                    slots[index] = list
+                    sourceFailed = sourceFailed || failed
+                    pending -= 1
+                    if index >= hardcoverBase { hardcoverPending -= 1 }
+                }
+                let hardcoverIn = hardcoverPending == 0
+                if hardcoverIn || waitOver {
+                    let deduped = arrange(dedupe(ordered()), title: lead.title, author: lead.author)
+                    let merged = await MainActor.run { pinToShelf(deduped) }
+                    await progress?(merged)
+                    // the first source to name the book is enough — once Hardcover has had its say
+                    if hardcoverIn, let stopWhen, stopWhen(merged) {
+                        stopped = true
+                        group.cancelAll()
+                        break
+                    }
+                }
+                // every source has answered: only the wait for Hardcover can be left, and it is over
+                if pending == 0 {
                     group.cancelAll()
                     break
                 }
             }
         }
-        var deduped = dedupe(slots.flatMap { $0 })
+        var deduped = arrange(dedupe(ordered()), title: lead.title, author: lead.author)
         // Wikimedia's copy of a cover rides on the ISBN — one extra ask, only
         // where a typed or scanned ISBN gave it something to find
         if let extra {
@@ -374,7 +430,9 @@ enum MetadataLookup {
         comp.queryItems = [
             URLQueryItem(name: "q", value: q),
             URLQueryItem(name: "maxResults", value: "8"),
-            URLQueryItem(name: "fields", value: "items(id,volumeInfo(title,authors,publishedDate,imageLinks,description,industryIdentifiers,seriesInfo,pageCount))"),
+            // a preference Google does not always keep, so each volume's own language is checked as well
+            URLQueryItem(name: "langRestrict", value: "en"),
+            URLQueryItem(name: "fields", value: "items(id,volumeInfo(title,authors,publishedDate,imageLinks,description,industryIdentifiers,seriesInfo,pageCount,language))"),
         ]
         guard let url = comp.url,
               let (data, _) = try? await session.data(from: url),
@@ -384,7 +442,8 @@ enum MetadataLookup {
 
         return items.compactMap { item in
             guard let info = item["volumeInfo"] as? [String: Any],
-                  let t = info["title"] as? String, !t.isEmpty
+                  let t = info["title"] as? String, !t.isEmpty,
+                  !BookMatch.isForeign(title: t, language: info["language"] as? String)
             else { return nil }
             let authors = (info["authors"] as? [String] ?? []).joined(separator: ", ")
             let year = String((info["publishedDate"] as? String ?? "").prefix(4))
@@ -424,7 +483,9 @@ enum MetadataLookup {
 
     /// The hits, and whether asking went wrong — a failed Hardcover call must not be remembered as an empty one.
     private static func hardcoverBooks(_ query: String) async -> ([MetadataCandidate], Bool) {
-        let (hits, failed) = await HardcoverClient.search(query)
+        // a full page: Hardcover ranks by the words a record carries, and puts Dune fifteenth for "Dune Frank
+        // Herbert", behind its sequels and study guides; `arrange` brings the book itself to the front
+        let (hits, failed) = await HardcoverClient.search(query, perPage: HardcoverCore.maxPerPage)
         return (hits.map { hit in
             MetadataCandidate(
                 title: hit.title, authors: hit.authors, year: hit.year, summary: hit.summary,
@@ -432,7 +493,8 @@ enum MetadataLookup {
                 coverURLs: (hit.coverURL.map { [$0] } ?? []) + CoverLinks.isbn(hit.isbn) + CoverLinks.amazon(hit.isbn),
                 source: "Hardcover",
                 series: hit.series.isEmpty ? nil : hit.series,
-                seriesIndex: hit.seriesIndex)
+                seriesIndex: hit.seriesIndex,
+                pages: hit.pages)
         }, failed)
     }
 
@@ -455,7 +517,10 @@ enum MetadataLookup {
               let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
         else { return [] }
         return items.prefix(8).compactMap { item in
-            guard let t = item["title"] as? String, !t.isEmpty else { return nil }
+            // Audnexus names the narration's language in full: "english", "german"
+            guard let t = item["title"] as? String, !t.isEmpty,
+                  !BookMatch.isForeign(title: t, language: item["language"] as? String)
+            else { return nil }
             let authors = ((item["authors"] as? [[String: Any]]) ?? [])
                 .compactMap { $0["name"] as? String }.joined(separator: ", ")
             let isbn = ISBN.best(of: [(item["isbn"] as? String) ?? ""])
@@ -543,17 +608,21 @@ enum MetadataLookup {
         // the details are filled in without being looked at, so a match has to be the book: its ISBN, or the title
         // with an author that agrees. A name with an author in it ("Dune - Frank Herbert") is held to that author,
         // either way round; a book with no author at all takes only a match that names one.
+        // "the book" is BookMaster's test (`BookMatch.sameBook`): the same title and author, the same volume of a run,
+        // not a box set, summary, graphic novel or half of a split audiobook that shares the title, and not a
+        // translation — each of which Hardcover has ranked first for a real book
+        let fits = { (t: String, a: String, c: MetadataCandidate) -> Bool in
+            !c.authors.isEmpty && BookMatch.sameBook(title: t, author: a, foundTitle: c.title, authors: [c.authors],
+                                                     position: c.seriesIndex, description: c.summary)
+        }
         let agrees: (MetadataCandidate) -> Bool = { c in
             if ownISBN != nil, c.isbn == ownISBN { return true }
-            if !right.isEmpty {
-                return (BMShelf.titlesAgree(left, c.title) && !c.authors.isEmpty && BMShelf.authorsAgree(right, c.authors))
-                    || (BMShelf.titlesAgree(right, c.title) && !c.authors.isEmpty && BMShelf.authorsAgree(left, c.authors))
-            }
+            if !right.isEmpty { return fits(left, right, c) || fits(right, left, c) }
             // no author to hold a match to (and none in the name): only the ISBN says it is this book — any author
             // "agrees" with none, so "Notes.pdf" or "It.epub" took the first book of that title's details, unattended
             // on every Drive add. Those are left for Review.
             guard !askAuthor.isEmpty else { return false }
-            return BMShelf.titlesAgree(askTitle, c.title) && !c.authors.isEmpty && BMShelf.authorsAgree(askAuthor, c.authors)
+            return fits(askTitle, askAuthor, c)
         }
         // the first source to name the book is enough: the others need not be waited for
         let results = await search(title: askTitle, author: askAuthor, isbn: book.isbn,

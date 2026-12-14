@@ -153,6 +153,8 @@ enum DebugScenario {
     }
 
     static func run(library: LibraryStore, router: AppRouter, selectTab: @escaping (AppTab) -> Void) async {
+        // the first line of every debug launch: the CI run checks it reaches the console before it reads anything else
+        NSLog("PTDebugRun screen=%@", defaults.string(forKey: "PTDebugScreen") ?? "-")
         if defaults.bool(forKey: "PTDebugSpeechProbe") { Task { await SpeechProbe.run() } }
         if let voice = defaults.string(forKey: "PTDebugNeuralProbe") {
             let play = defaults.bool(forKey: "PTDebugNeuralPlay")
@@ -176,10 +178,20 @@ enum DebugScenario {
         switch screen {
         case "library", "search": selectTab(.library)
         case "reading": selectTab(.reading)
-        case "stats": router.showBookMaster(.stats)
+        // the BookMaster tab's pages, drawn natively (with `-PTDebugLinked 1` they read the made-up account)
+        case "stats", "progress": router.showBookMaster(.progress)
         case "together": router.showBookMaster(.together)
-        // the tabs that are BookMaster's own pages
         case "shelf": router.showBookMaster(.shelf)
+        case "today": router.showBookMaster(.today)
+        case "find": router.showBookMaster(.find)
+        case "series": router.showBookMaster(.series)
+        case "seriesdetail": router.showBookMaster(.series, then: [.series("s1")])
+        case "wrapped": router.showBookMaster(.wrapped)
+        case "profile": router.showBookMaster(.profile)
+        case "badges": router.showBookMaster(.progress, then: [.badges])
+        case "kept": router.showBookMaster(.profile, then: [.kept])
+        // a book's page: Moby-Dick's shelf row, with its sittings, a quote, the other reader's copy and the thread
+        case "bmbook": router.showBookMaster(.shelf, then: [.book(.pin("u1"))])
         case "settings": router.showSettings = true
         case "detail": router.detail = text
         // a book page's author tapped: the library shows that author's books, with the chip that goes back
@@ -441,6 +453,15 @@ enum DebugScenario {
             var b = second
             b.progression = 0.93
             b.lastOpenedAt = Date().addingTimeInterval(-86_400)
+            library.update(b)
+        }
+        // the audiobook part heard (48 s of its two minutes), so the Reading tab shows the one being listened to as a
+        // hero of its own under the one being read; opened an hour before Moby-Dick, which stays the book you are in
+        if let listening = books.first(where: { $0.isAudio && $0.drive == nil }) {
+            var b = listening
+            b.audioPosition = 48
+            b.progression = 0.4
+            b.lastOpenedAt = Date().addingTimeInterval(-3_600)
             library.update(b)
         }
         if let shelf = library.addShelf("Favourites") {

@@ -327,27 +327,33 @@ private struct PTHeroSurface: ViewModifier {
 
 /// The pour's light, alive: a glow wandering about its top corner and the rings off its edges breathing in and out,
 /// slowly — the loud surface is never quite still. At rest under Reduce Motion and in Low Power Mode.
+///
+/// The rings hang in overlays on a clear base, which takes exactly the surface's size: in a ZStack of
+/// `.frame(maxWidth: .infinity, maxHeight: .infinity)` frames each frame was at least its 300-pt ring, so a hero
+/// shorter than that grew a background taller than itself — poured up under the bar and down over the next heading.
 private struct PTHeroLight: View {
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(colors: [.white.opacity(0.16), .clear], center: .center,
-                                     startRadius: 0, endRadius: 150))
-                .frame(width: 300, height: 300)
-                .ptDrift(from: CGSize(width: 90, height: -110), to: CGSize(width: -30, height: -30), scale: 1.2, period: 9)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            Circle()
-                .strokeBorder(Color.white.opacity(0.07), lineWidth: 32)
-                .frame(width: 300, height: 300)
-                .ptDrift(from: CGSize(width: 84, height: -84), to: CGSize(width: 66, height: -66), scale: 1.07, period: 11)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            Circle()
-                .strokeBorder(Color.white.opacity(0.05), lineWidth: 18)
-                .frame(width: 180, height: 180)
-                .ptDrift(from: CGSize(width: -72, height: 64), to: CGSize(width: -56, height: 48), scale: 1.1, period: 13)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        }
-        .allowsHitTesting(false)
+        Color.clear
+            .overlay(alignment: .topTrailing) {
+                Circle()
+                    .fill(RadialGradient(colors: [.white.opacity(0.16), .clear], center: .center,
+                                         startRadius: 0, endRadius: 150))
+                    .frame(width: 300, height: 300)
+                    .ptDrift(from: CGSize(width: 90, height: -110), to: CGSize(width: -30, height: -30), scale: 1.2, period: 9)
+            }
+            .overlay(alignment: .topTrailing) {
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 32)
+                    .frame(width: 300, height: 300)
+                    .ptDrift(from: CGSize(width: 84, height: -84), to: CGSize(width: 66, height: -66), scale: 1.07, period: 11)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.05), lineWidth: 18)
+                    .frame(width: 180, height: 180)
+                    .ptDrift(from: CGSize(width: -72, height: 64), to: CGSize(width: -56, height: 48), scale: 1.1, period: 13)
+            }
+            .allowsHitTesting(false)
     }
 }
 

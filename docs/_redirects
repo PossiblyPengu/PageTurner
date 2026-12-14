@@ -1,15 +1,13 @@
 # Pageturner is an iPhone app; this site is only its backend (functions/) and these stable addresses.
-# The sideloading feeds and the IPA live as rolling-release assets; these paths never change, because
-# installed sources point at them. AltStore, SideStore and FlareStore all read the one AltStore-format
-# feed, so each store is handed it under a name of its own: /flarestore.json is that same feed, which
-# a FlareStore user is given (flarestore://viewSource=…) instead of a path named after another store.
-/altstore.json            https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/altstore.json   302
-/altstore-nightly.json    https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/altstore.json    302
-/flarestore.json          https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/altstore.json   302
-/flarestore-nightly.json  https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/altstore.json    302
-/Pageturner.ipa            https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/Pageturner.ipa   302
-/Pageturner-beta.ipa       https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/Pageturner.ipa   302
-# every app of mine, one source (built from each app's own feed: Tools/apps.json)
-/apps.json                 https://github.com/PossiblyPengu/PageTurner/releases/download/apps-latest/apps.json   302
+# The IPAs (for Sideloadly) and the update feeds (read by Settings → Updates) live as rolling-release assets;
+# these paths never change, because the app and the install page point at them.
+/Pageturner.ipa         https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/Pageturner.ipa   302
+/Pageturner-beta.ipa    https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/Pageturner.ipa   302
+/update.json            https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/update.json      302
+/update-nightly.json    https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/update.json      302
+# The store source FlareStore adds: the format AltStore, SideStore and FlareStore all read, in the same two releases,
+# under a name of its own for FlareStore (the app's own update feed above is not a store source).
+/flarestore.json         https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/altstore.json    302
+/flarestore-nightly.json https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/altstore.json    302
 # The address itself (BookMaster's link flow also lands here with ?bm-link=, which the app intercepts) shows the install page.
 /                       /about.html   200

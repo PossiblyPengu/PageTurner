@@ -160,7 +160,6 @@ final class BMWebPages {
 
     @ObservationIgnored private var pages: [BMWebApp: BMWebPage] = [:]
     @ObservationIgnored private var tabs: [BMWebTab: BMWebPage] = [:]
-    @ObservationIgnored private var places: [BMWebPlace: BMWebPage] = [:]
     /// What a tab does with a link into Kindred or Quest Log: open it in the browser (set by the app's root).
     @ObservationIgnored var onLeaveTab: ((BMWebApp, URL) -> Void)?
     /// The one on screen.
@@ -196,21 +195,10 @@ final class BMWebPages {
         return page
     }
 
-    /// BookMaster's own page for the rest of its pages (Today, Find a Book, Series, Wrapped, Profile): made as it is
-    /// first wanted and kept, so a place is where it was left, like a tab.
-    func place(_ place: BMWebPlace) -> BMWebPage {
-        if let page = places[place] { return page }
-        let page = BMWebPage(app: .bookmaster, home: place.url)
-        page.onSwitch = { [weak self] target, url in self?.onLeaveTab?(target, url) }
-        places[place] = page
-        return page
-    }
-
     /// Low on memory: let go of the pages nobody is looking at; they are made and loaded again when wanted.
     private func shed() {
         for (app, page) in pages where app != visible && page.webView.window == nil { pages[app] = nil }
         for (tab, page) in tabs where page.webView.window == nil { tabs[tab] = nil }
-        for (place, page) in places where page.webView.window == nil { places[place] = nil }
     }
 
     /// Forget every sign-in and everything the sites stored. The pages stay — a browser on screen is
@@ -220,11 +208,9 @@ final class BMWebPages {
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         for page in pages.values { page.unload() }
         for page in tabs.values { page.unload() }
-        for page in places.values { page.unload() }
         if let visible, let page = pages[visible], page.webView.window != nil { page.open() }
-        // a tab or a place on screen starts over at its page (BookMaster's sign-in, now)
+        // a tab on screen starts over at its page (BookMaster's sign-in, now)
         for page in tabs.values where page.webView.window != nil { page.open() }
-        for page in places.values where page.webView.window != nil { page.open() }
     }
 }
 

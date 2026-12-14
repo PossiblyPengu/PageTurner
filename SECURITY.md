@@ -7,8 +7,9 @@ and nothing here describes it.)
 
 ## What the app sends, and where
 
-- **Metadata lookups** send a book's title, author or ISBN to BookMaster, Google
-  Books or Open Library, and covers come from those hosts.
+- **Metadata lookups** send a book's title, author or ISBN to Hardcover (asked
+  first, with the build's token or the reader's own from the Keychain), BookMaster,
+  Open Library, Apple Books or Google Books, and covers come from those hosts.
 - **Neural read-aloud voices** download once from Hugging Face and stay on the
   device. Speech itself is made on the phone.
 - **BookMaster** (optional): reading progress, sessions, ratings, quotes, shelf
@@ -29,8 +30,8 @@ and nothing here describes it.)
 ## The site
 
 `pageturner.pages.dev` serves the two functions above, the install page and privacy
-policy, and the stable redirects to the sideloading feed — the one source AltStore,
-SideStore and FlareStore all read, under a name for each — and the IPA. Cloudflare Pages
+policy, and the stable redirects to the IPAs, the app's update feeds and the store
+source FlareStore adds. Cloudflare Pages
 sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: no-referrer` and a `Permissions-Policy` denying
 camera/microphone/geolocation (`docs/_headers`). The functions are deployed only

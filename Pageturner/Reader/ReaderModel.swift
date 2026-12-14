@@ -149,6 +149,8 @@ final class ReaderModel: ObservableObject {
     private var lastActivityAt = Date()
     /// How much of the book was actually read this sitting — page turns, not jumps.
     private var reading = ReadingSpan()
+    /// What the read-aloud voice read of this sitting: kept apart, so the reader's own pace is not the voice's.
+    private var voice = VoiceTally()
     private var searchTask: Task<Void, Never>?
     private var searchGeneration = 0
     /// Where the reader was when this app began a jump, and the location before
@@ -1172,12 +1174,12 @@ final class ReaderModel: ObservableObject {
         return wholeFile ?? first
     }
 
-    /// "~1 h 12 min left" at `progress`, from how fast this reader has read — nil without enough history.
+    /// "~1 h 12 min left" at `progress`, from how fast this reader has read — or, a book they have been listening
+    /// to, how fast the voice reads it at the speed set now. Nil without enough history.
     func timeLeftText(at progress: Double) -> String? {
-        guard let pace = ReadingPace.minutesPerBook(ReadingLog.shared.sessions, bookID: book.id),
-              let left = ReadingPace.minutesLeft(progress: progress, minutesPerBook: pace)
-        else { return nil }
-        return ReadingPace.label(minutesLeft: left)
+        ReadingPace.bookMinutesLeft(ReadingLog.shared.sessions, bookID: book.id, progress: progress,
+                                    voiceRate: settings.speechRate)
+            .map { ReadingPace.label(minutesLeft: $0) }
     }
 
     // MARK: - Search
@@ -1670,6 +1672,11 @@ final class ReaderModel: ObservableObject {
             guard let self, let readAloud, self.readAloud === readAloud else { return }
             self.narrated(to: locator)
         }
+        // the voice's stretches go with the sitting they were spoken in (none open: nothing to add them to)
+        readAloud.onSpoke = { [weak self, weak readAloud] seconds, rate, from, to in
+            guard let self, let readAloud, self.readAloud === readAloud, self.sessionStart != nil else { return }
+            self.voice.spoke(seconds: seconds, rate: rate, from: from, to: to)
+        }
         // "sleep at the end of the chapter" knows its chapter through the reader's contents
         readAloud.chapterID = { [weak self] locator in self?.chapterEntry(for: locator)?.id }
         readAloud.onVoiceFallback = { [weak self] in
@@ -1925,6 +1932,7 @@ final class ReaderModel: ObservableObject {
             sessionStart = (Date(), p)
             lastActivityAt = Date()
             reading.restart(at: p)
+            voice = VoiceTally()
         }
     }
 
@@ -1942,6 +1950,8 @@ final class ReaderModel: ObservableObject {
         let span = min(reading.span, 1)
         let reported = reading.reportable(end)
         reading.restart(at: nil)
+        let listened = voice
+        voice = VoiceTally()
         let endedAt = max(min(Date(), lastActivityAt.addingTimeInterval(300)), start.at)
         let minutes = endedAt.timeIntervalSince(start.at) / 60
         let moved = span * 100 >= 0.5
@@ -1949,7 +1959,8 @@ final class ReaderModel: ObservableObject {
         if moved || minutes >= 2 {
             // stamped when the reading stopped, not now: a sitting closed by the next morning's page turn
             // (`closeIdleSitting`) belongs to the night it was read
-            ReadingLog.shared.record(book: book, minutes: minutes, from: max(end - span, 0), to: end, audio: false, at: endedAt)
+            ReadingLog.shared.record(book: book, minutes: minutes, from: max(end - span, 0), to: end, audio: false,
+                                     voice: listened, at: endedAt)
         }
         let ref = book.bookMasterRef
         let key = book.id.uuidString

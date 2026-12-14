@@ -9,8 +9,9 @@ name: iOS release
 #   a pushed v2.14.0 tag          the tag must equal the version in package.json
 #
 # Either way the shared build compiles the commit, and the result becomes the GitHub "Latest" release
-# (the tag is made here when it does not exist) — plus an `ios-stable` rolling release so SideStore can
-# follow stable builds instead of nightly ones. The notes are the commit subjects since the last release.
+# (the tag is made here when it does not exist) — plus an `ios-stable` rolling release, which
+# pageturner.pages.dev/Pageturner.ipa (for Sideloadly) and /update.json (the app's update check on the stable
+# channel) point at. The notes are the commit subjects since the last release.
 on:
   push:
     tags:
@@ -125,34 +126,39 @@ jobs:
           } > notes.md
           cat notes.md
 
-      # The source's own fields point at the ios-stable alias so adding it follows every
-      # stable update; each `versions` row keeps its own tag's IPA, so history installs
-      # the version it names. The published feed is merged in, keeping the older rows.
-      - name: Publish the release and the stable source
+      # The stable update feed and the store source FlareStore adds: each row keeps its own tag's IPA, so a row
+      # downloads the version it names. The published feed is carried forward, keeping the older rows.
+      - name: Publish the release and the stable feed
         run: |
-          SURL="https://github.com/$REPO/releases/download/ios-stable/Pageturner.ipa"
           TURL="https://github.com/$REPO/releases/download/$TAG/Pageturner.ipa"
-          FEED="https://github.com/$REPO/releases/download/ios-stable/altstore.json"
-          curl -sfL "$FEED" -o out/altstore-prev.json 2>/dev/null || rm -f out/altstore-prev.json
+          FEED="https://github.com/$REPO/releases/download/ios-stable/update.json"
+          curl -sfL "$FEED" -o out/update-prev.json 2>/dev/null || rm -f out/update-prev.json
+          python3 Tools/make-update-feed.py out/Pageturner.ipa "$TURL" out/update.json stable \
+            $([ -s notes.md ] && printf '%s' "--notes notes.md") \
+            $([ -f out/update-prev.json ] && printf '%s' "--previous out/update-prev.json")
+          ALTFEED="https://github.com/$REPO/releases/download/ios-stable/altstore.json"
+          curl -sfL "$ALTFEED" -o out/altstore-prev.json 2>/dev/null || rm -f out/altstore-prev.json
           python3 Tools/make-altstore-source.py out/Pageturner.ipa "$REPO" "$TURL" out/altstore.json stable \
-            --alias-url "$SURL" --source-url "$FEED" --news-url "https://github.com/$REPO/releases/tag/$TAG" \
+            --alias-url "https://github.com/$REPO/releases/download/ios-stable/Pageturner.ipa" \
+            --source-url "$ALTFEED" --news-url "https://github.com/$REPO/releases/tag/$TAG" \
             $([ -s notes.md ] && printf '%s' "--notes notes.md") \
             $([ -f out/altstore-prev.json ] && printf '%s' "--previous out/altstore-prev.json")
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/Pageturner.ipa out/altstore.json --repo "$REPO" --clobber
+            gh release upload "$TAG" out/Pageturner.ipa out/update.json out/altstore.json --repo "$REPO" --clobber
             gh release edit "$TAG" --repo "$REPO" --latest
           else
             NOTES=--generate-notes
             [ -s notes.md ] && NOTES="--notes-file notes.md"
             # the tag is made here, on the commit that was built
-            gh release create "$TAG" out/Pageturner.ipa out/altstore.json --repo "$REPO" \
+            gh release create "$TAG" out/Pageturner.ipa out/update.json out/altstore.json --repo "$REPO" \
               --target "$SHA" --title "Pageturner $TAG" $NOTES --latest
           fi
           if gh release view ios-stable --repo "$REPO" >/dev/null 2>&1; then
             gh release upload ios-stable out/Pageturner.ipa --repo "$REPO" --clobber
+            gh release upload ios-stable out/update.json --repo "$REPO" --clobber
             gh release upload ios-stable out/altstore.json --repo "$REPO" --clobber
             gh release edit ios-stable --repo "$REPO" --title "Pageturner — latest stable" --prerelease
           else
-            gh release create ios-stable out/Pageturner.ipa out/altstore.json --repo "$REPO" \
+            gh release create ios-stable out/Pageturner.ipa out/update.json out/altstore.json --repo "$REPO" \
               --title "Pageturner — latest stable" --prerelease
           fi

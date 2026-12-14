@@ -24,10 +24,8 @@ CORE = {"phondata", "phondata-manifest", "phonindex", "phontab", "intonations"}
 
 # A Piper language code is espeak's most of the time, and the few that differ are named here.
 ALIASES = {
-    "zh": "cmn",   # Mandarin
-    "yue": "yue",
-    "nb": "nb",
-    "no": "no",
+    "zh": {"cmn"},        # Mandarin
+    "no": {"no", "nb"},   # Norwegian: the dictionary is no_dict, the language file lang/gmq/nb
 }
 
 
@@ -36,8 +34,15 @@ def wanted_languages() -> set[str]:
     codes = set()
     for voice in voices:
         base = voice["lang"].split("_")[0].lower()
-        codes.add(ALIASES.get(base, base))
+        codes |= ALIASES.get(base, {base})
     return codes
+
+
+def wanted_language_file(name: str, keep: set[str]) -> bool:
+    """A language's file, or one of its regional forms: a Piper voice names espeak's voice for its region (en-us,
+    en-gb-x-rp, pt-br, es-419, …), and espeak finds that voice by these files, so they stay with their language."""
+    name = name.lower()
+    return name in keep or name.split("-")[0] in keep
 
 
 def main() -> int:
@@ -68,10 +73,10 @@ def main() -> int:
         for family in sorted(lang.iterdir()):
             if not family.is_dir():
                 continue
-            for code in sorted(family.iterdir()):
-                if code.name not in keep:
-                    doomed.append(code)
-            if not any(family.iterdir()):
+            codes = sorted(family.iterdir())
+            gone = [code for code in codes if not wanted_language_file(code.name, keep)]
+            doomed.extend(gone)
+            if len(gone) == len(codes):
                 doomed.append(family)
 
     total = 0

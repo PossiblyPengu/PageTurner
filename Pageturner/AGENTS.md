@@ -19,7 +19,7 @@ design rules.
 - There is no Mac on this machine — builds run on GitHub Actions macOS runners.
   `.github/workflows/ios.yml` installs XcodeGen, generates the project from `project.yml`,
   builds Release unsigned (`CODE_SIGNING_ALLOWED=NO`) and uploads `Pageturner.ipa` (artifact
-  `Pageturner-ipa`). Install it with AltStore/SideStore/Sideloadly unless the project only needs a look:
+  `Pageturner-ipa`). Install it with Sideloadly unless the project only needs a look:
   `Pageturner.xcodeproj` **is committed** (Xcode 16 synchronized folders, so a new Swift file under
   `Pageturner/` joins the target with no project edit), because Run and the app's build tool both need
   a project in the repository. CI still regenerates it from `project.yml` before building, so a
@@ -38,31 +38,53 @@ design rules.
 - Two gates in `ios-build.yml` keep that true: **No warnings in the app's own code** fails the build on any
   `warning:` whose path is under `Pageturner/` (not `build/SourcePackages`, so a Readium or SDK deprecation
   cannot break a build the app can't fix), and **Committed Xcode project matches project.yml** *fails* when the
-  project differs from what xcodegen makes — with the pinned `XCODEGEN_PIN` version in that step; another
-  xcodegen only warns, since a tool bump can rewrite the project by itself. Raise the pin when a newer tool is wanted.
+  project differs from what xcodegen makes, and uploads the project it made as the `xcodeproj-generated` artifact —
+  commit that. XcodeGen is installed at one exact version (`XCODEGEN_VERSION` in `.github/actions/ios-env`, from
+  its GitHub release, not brew), so the gate is always strict; raising the version means committing its project too.
+- **Xcode:** CI builds on GitHub's `xcode-27` runner image (macOS 27) with the newest stable Xcode 27.x
+  (`xcode-version: "27"` in `ios-env`). The major is pinned on purpose: moving to Xcode 28 is an edit to `runs-on`
+  in `ios-build.yml` and `ios-sim.yml` and to `ios-env`, made when the app is ready for it.
+- **The compiled packages are cached between runs** (`.github/actions/ios-env` restores them, `ios-keep-packages` saves
+  them after a build that worked): Readium, sherpa-onnx and the rest compile once per Xcode build and package versions,
+  not on every push, so a run compiles only the app. The app's own outputs are never cached, so the app always
+  compiles and the warnings gate always reads a fresh compile. A new entry is saved only when the resolved versions or
+  `project.yml` change. Suspect a stale cache: raise `ios-packages-v1` in `ios-env` (or delete the `ios-packages-*`
+  entries under Actions → Caches) and the next run compiles everything again.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
-  `phonindex`, `intonations` and `phondata-manifest` whatever the language). Run it again when a voice is added.
-- AltStore/SideStore/FlareStore feeds: `Tools/make-altstore-source.py` writes `altstore.json` (versions history,
-  news, `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys — AltStore refuses a mismatch).
-  `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`);
-  `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes both as
-  `pageturner.pages.dev/altstore[-nightly].json`, and under the names FlareStore is given as
-  `pageturner.pages.dev/flarestore[-nightly].json` — the same feed, which its `flarestore://viewSource=` link
-  opens (`docs/about.html`); screens are pinned from a simulator run (`screens-baseline/README.md`).
+  `phonindex`, `intonations` and `phondata-manifest` whatever the language, and a kept language's regional files —
+  the voices ask espeak for `en-us`, `en-gb-x-rp`, `pt-br`, `es-419` and `nb` by those files). Run it again when a voice
+  is added.
+- **Installed with Sideloadly** (Dec 2026: the AltStore / SideStore sources and the combined "every app" source were
+  removed — do not bring them back; the one store source is FlareStore's, below). Update feeds: `Tools/make-update-feed.py`
+  writes `update.json`
+  (`{app, bundleIdentifier, channel, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
+  fifteen at most, read off the IPA itself; each row's `ipa` is that build's own release asset, never a rolling alias).
+  `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`, tested in
+  `tests/ios-release.test.js`); `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes them as
+  `pageturner.pages.dev/update[-nightly].json` and the IPAs as `/Pageturner.ipa` and `/Pageturner-beta.ipa`.
+- **The store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — versions history, news,
+  and `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys (AltStore refuses a mismatch) — published
+  beside the update feed on the same two releases (`Tools/publish-release.sh`, `ios-release.yml`). `docs/_redirects`
+  exposes both as `pageturner.pages.dev/flarestore[-nightly].json`, which the install page's
+  `flarestore://viewSource=` link opens. FlareStore signs with a certificate and installs on the phone; Sideloadly is
+  the route that needs a computer.
   `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
-  `buildVersion` with `CFBundleVersion` (every build number rises, which is what AltStore/SideStore compare) and tells
-  the reader a newer build is published — it never installs one, because a sideloaded app can't replace itself. The
-  reader follows one channel (`updater-channel`: stable unless chosen): a build on it is what the row reports, and one on
-  the other only says that a newer build is published over there (`Updater.elsewhere`, with the way to switch). A build
-  the reader skipped (`updater-skip-build`, one number, not a watermark) is not offered again; the ones after it are.
+  `build` with `CFBundleVersion` (every build number rises) and tells the reader a newer build is published, with **Send
+  the IPA to Your Computer** (a share sheet with the build's IPA link, for Sideloadly) — it never installs one, because a
+  sideloaded app can't replace itself. The reader follows one channel (`updater-channel`: stable unless chosen): a build
+  on it is what the row reports, and one on the other only says that a newer build is published over there
+  (`Updater.elsewhere`, with the way to switch). A build the reader skipped (`updater-skip-build`, one number, not a
+  watermark) is not offered again; the ones after it are. Screens are pinned from a simulator run (`screens-baseline/README.md`).
 - `.github/workflows/ios-sim.yml` (two parallel halves, `screens` and `voices`, artifacts `simulator-screens-<half>`) is the nearest thing to looking at the app: a **Debug** build in the
   iOS Simulator, launched once per screen (`Tools/simulator-shots.sh`) and photographed; the
   `simulator-screens` artifact holds PNGs, the app's log and any crash report. The launch arguments
   (`-PTDebugScreen`, `-PTDebugSeed`, `-PTDebugReaderSheet` (incl. `readaloud` with `-PTDebugHighlights sentence,line,word` and `-PTDebugVoice neural`), `-PTDebugReaderScroll` (scroll-mode layout for `reader`), `-PTDebugSettingsPush`, `-PTDebugVoiceSource`,
   `-PTDebugNeuralProbe <voice key>`, `-PTDebugSpeechProbe`) are read by `Debug/DebugScenario.swift`,
   which is `#if DEBUG` only — none of it is in the IPA. Download with
-  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`.
+  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. A commit it has passed already (on its branch) is not
+  photographed again when it reaches main. It does not hold up a push to main: the IPA build and the checks do, and
+  the photographs report after (the update feed never waited for them either).
 - **A made-up BookMaster link** — `-PTDebugLinked 1`, Debug builds only: `DebugScenario.linkForPhotos` fills a fake
   account with a ten-row shelf (one book of which is in the seeded library), a partner with a suggestion waiting and
   notices from the rest of the suite, and a book's thread of three notes. `BookMasterClient`'s DEBUG `isFake` then answers
@@ -244,6 +266,11 @@ design rules.
   shows when an audiobook is loaded too is `NowPlayingBar.choose` (pure, Linux-checked): whichever last took the stage, i.e.
   `AudioFocus.holder` (now `@Observable`; it mirrors `RemoteControls.activeOwner`). The simulator run (`-PTDebugReaderSheet readaloudaway`)
   starts the voice, leaves the reader and fails if no `PTNarrated` line follows; `68-readaloud-strip` is the photograph.
+  Play asks the page where its first sentence on screen is (`ReadAloud.firstOnScreen`, Readium's `firstVisibleElementLocator`, which
+  waits for the page to load and then for its script). A page out of its window may not answer until it is back, so that ask is given up
+  the moment the reader is left or the phone locked, and after 12 s in any case. The voice then starts at the navigator's own place. Without
+  that, Play followed quickly by Back was a voice that never began, and the strip's Play asked the hidden page again; this was the
+  simulator run's "read-aloud did not go on after the reader was left" in about half the runs.
 - One voice, always known to a reader (`ReadAloud.current`, `ReadAloud.stray`): a voice's play loop holds itself alive (its task retains the
   synthesizer), so a reader that is torn down mid-sentence leaves it speaking with nobody's controls showing it — and Play, offered afresh, started a second
   beside it (the double play after unlocking). `begin` now stops whatever `current` voice there is first (also cutting the shared `NeuralPlayer` and the
@@ -395,10 +422,25 @@ design rules.
   once `PAGETURNER_REQUIRE_KEY = "1"` lands on BookMaster a missing or stale key answers
   `404 "Unknown reader"` — the dead-link path already walks the reader through relinking.
 - Payloads follow BookMaster's `functions/_lib/routes/pageturner.ts`: ids are strings, `at` on a session
-  is milliseconds (a number), percents are 0–100. BookMaster is never a lookup *source*: catalogue and
-  metadata search go to Open Library + Apple Books through `Library/CatalogueSearch.swift` (a port of
-  BookMaster's `src/lib/search.ts` over `BookMatching`/`BookRanking`, pure and Linux-checked) plus Google
-  Books in `MetadataLookup`, and a hit that is already shelved is pinned by matching it against
+  is milliseconds (a number), percents are 0–100. BookMaster is never a lookup *source*: **Hardcover leads** catalogue
+  and metadata search (Dec 2026, in both apps; `HardcoverCore` pure and Linux-checked, `HardcoverClient` holds the
+  token — the reader's own from the Keychain, else the build's `HARDCOVER_API` secret — and paces calls to its sixty a
+  minute; BookMaster asks it server-side with `HARDCOVER_TOKEN`). The others fill only what it lacks: Open Library +
+  Apple Books through `Library/CatalogueSearch.swift` (a port of BookMaster's `src/lib/search.ts` over
+  `BookMatching`/`BookRanking`, pure and Linux-checked) plus Google Books in `MetadataLookup`. Find a Book puts
+  Hardcover's hits first with `CatalogueSearch.leadWithHardcover` (search.ts's `leadWithHardcover`: a hit the others
+  also hold folds into Hardcover's, taking Open Library's work id — what BookMaster's row is known by — and what else it
+  lacks). `MetadataLookup.search` lists Hardcover's slots first, so `dedupe` keeps its rows; a reader watching is shown
+  nothing until Hardcover answers or 2.5 s pass, and `stopWhen` waits for Hardcover, so a faster catalogue cannot take
+  the card or the unattended match. A card keeps what it showed when it came (`keep`): the same book later, with a work
+  id, is that card (`cardKeys`), and a pick takes what later sources added (`completed`). Without a token every source
+  answers as before. Whether a record *is* the book is one test in both apps, `BookMatch.sameBook` (matching.ts's
+  `sameBook`, Linux-checked against the same cases): a subtitle only after a colon, dash or ", or"; no box set,
+  summary, companion, graphic novel or half of a split audiobook that shares the title; the catalogue's own series
+  position; and no translation (a language code, "Spanish Edition" in the title, or a blurb in another language).
+  `sureMatch`, the merges and `arrange` (the book's cards first, translations last) use it, and `dedupeKey` keeps a
+  translation's card apart so its blurb and jacket never fill the English one. Google is asked with `langRestrict=en`,
+  Open Library with `lang=en` (its ISBN is the English edition's, `BookRank.editionISBN`), Apple's US store in English. A hit that is already shelved is pinned by matching it against
   `BookMaster.shelfRows` (`BMShelf.match`) — the same ladder the bridge ran, but on the local copy. A match by
   title needs both sides to name the same kind of author (an unknown one is not a known one), or a candidate's
   card would take another book's jacket, and its pick that art. The lookup grid keeps every card's identity and
@@ -439,8 +481,8 @@ design rules.
   through the bridge and checks what BookMaster kept.
 - A book added without a cover gets one (`Library/CoverFinder.swift`, after every import batch; Drive adds do the same through
   `enrichDriveBooks`): BookMaster's shelf first (the same `syncCovers`, narrowed to the new books), then the catalogues —
-  `MetadataLookup.sureMatch`, the agreement `autoApply` uses, so only a match that is the book — with Apple's publisher art first
-  (`CatalogueSearch` puts it over Open Library's, at 1200px) as BookMaster's add does, written as `found`. Forty books a batch, three
+  `MetadataLookup.sureMatch`, the agreement `autoApply` uses, so only a match that is the book — with Hardcover's jacket first,
+  then Apple's publisher art (`CatalogueSearch` puts it over Open Library's, at 1200px), written as `found`. Forty books a batch, three
   at a time. A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
   there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
   made before it started, let a fetched cover land on one the reader picked while it ran.
@@ -451,26 +493,34 @@ design rules.
   Nothing of the web site is involved — the address is never loaded. (`pageturner://link?code=`, which the removed
   web app used to hand over, is the older route; the app still handles both.) Why not
   `ASWebAuthenticationSession`: its callback came from a page that was never deployed, so linking never completed.
-- BookMaster's chat and its other pages are BookMaster's own pages, not a native copy; its shelf, Together and the
-  stats are drawn here. The **BookMaster** tab (`BookMasterTabView`; go there with
-  `router.showBookMaster(_:)` — Shelf, Together and Stats were three tabs) has **one** way between its pages: the title is a menu of every page,
-  each once (`BMWebNav.all`, Linux-checked: Today, Shelf, Together, Stats, Find a Book, Series, Wrapped, Profile; the title is the page on screen,
-  `BMWebNav.at(path:)`). `AppRouter.bmPage` is a `BMWebNav` — the page itself, a tab or a place — and every page is a state of the one tab rather
-  than something put over it: a menu item that presented a screen was refused by iOS without a word while the menu was still going away, which left
-  the reader on the page they were on. The chat is a web view of `/embed/chat` in `BMWebTabView` / `BMWebTabContent` (`BMWebTabs.swift`),
-  opened with `?in=pageturner` (remembered for the life of the view, `BookMaster/src/lib/embedded.ts`): BookMaster then draws the page alone — no bars,
-  bell, banners or chat button, and no heartbeat of its own — and Pageturner draws those around it (tab bar, Settings, the Together bell and the
-  "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). A `WKWebView` is kept alive per page
-  (`BMWebPages.tab(_:)`, `BMWebPages.place(_:)`), pull to refresh is the web view's own. A place (`BMWebPlace`) is BookMaster's own page in the
-  tab's web view as well, with Back out of it to the tab page it was opened from (`AppRouter.bmReturn`); a page below one of them (a book in the
-  library) opens in a browser over the app (`router.browser`). The bar is
-  the same on every page: Back (through the web page's history, or out of a place), the bell, Kindred/Quest Log (not BookMaster — this is it), the page menu, Settings. A notice
-  or link to a page the tab draws opens that tab (`AppRouter.present`, `BMWebNav.at(path:)`); a link to the chat opens its own screen (`BMChatScreen`).
-  Unlinked, a tab shows `BMLinkPrompt` instead. A link out of a tab into Kindred or
-  Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and `pageturner://open`. What stays native is what
-  needs the device: the link and its sync (`BookMasterClient`: progress, sessions, quotes, covers, shelf pull, shelving a book, comments and
-  suggestions on a book's page), the notifications and inbox (`Notifier`, `BMInbox*`), the floating chat button, and the barcode scanner. Do not
-  rebuild a BookMaster screen natively beyond the shelf, Together and the stats (`BMNativePages.swift`): change the web page, and every app shows it. `BMDot` (`BMDot.swift`) is the notification dot.
+- **The BookMaster tab is BookMaster, native** (`BookMasterTabView` in `BMWebTabs.swift`; Dec 2026 — it used to be three native pages and
+  the rest BookMaster's web pages over the app). Every page is drawn here from what the bridge answers, behind **one** menu, the title
+  (`BMPage`, Linux-checked: Today, Shelf, Together, Progress, Find a Book, Series, Wrapped, Profile — BookMaster's own pages, with its
+  `REDIRECTS` kept in `BMPage.formerPaths`), and what lies below a page is pushed on the tab's stack (`AppRouter.bmPath` of `BMDestination`:
+  a book, a series, the notifications, the badges, this phone's figures, the quotes). Go there with `router.showBookMaster(_:then:)`.
+  The layers: `BMNative.swift` (pure, Linux-checked — the answers' shapes, decoded leniently through `BMKey`/`BMLossy` because D1 sends
+  snake_case and camelCase side by side, a boolean as 0/1 and a list row this build cannot read must not take the answer with it; and the
+  arithmetic the pages show: `BMShelfView`, `BMToday`, `BMUpNext`, `BMBadgeWall` — the badges shelved as BookMaster's
+  trophy wall shelves them —, `BMPercent`, `BMNumber`), `BookMasterPages.swift` (one call per bridge
+  route: `read`/`readData`/`write` in `BookMasterClient`; writes are never queued — a page shows what came back), `BMNativeKit.swift` (the
+  pieces every page uses: `BMPageScroll`, `BMCover`, `BMStars`, `BMRowCard`, `BMRowMenu` + `BMRemoveDialog` — the one hold menu for a shelf
+  row — `BMGoalCard`, `BMBars`, `BMFlow`, `BMShelfMatchKey`, and `BookMaster.setStatus/rate/unshelve/toggleUpNext`), and a file per page
+  (`BMTodayPage`, `BMNativePages` (Shelf, Together, `BMPhoneStatsPage`), `BMBookScreen`, `BMProgressPage`, `BMFindPage`, `BMSeriesPages`,
+  `BMWrappedPage`, `BMProfilePage`). Each route must be in the bridge function's `ROUTES` (they all are: link … import). A change of
+  status on a row whose book is on this phone goes through `moveToShelf` so the book's own fields follow (Want to read forgets the place).
+  The shelf's library match is worked out in `.task(id: BMShelfMatchKey)`, not in `body`: a row × book match per redraw was a
+  thousand-book shelf squared per keystroke. A suggestion is answered on Together (`nudge-answer`: accept shelves it on Want to read;
+  then the shelf is pulled and its inbox item read). Every notice or link into BookMaster goes where it names (`AppRouter.present`,
+  `BMRoute`, Linux-checked): a page to that page, `/library/<id>` to its book under Shelf, `/series/<id>` to that series, the chat to
+  `BMChatScreen`; only an address none of these is (a `/link/…` hand-off, a page BookMaster adds later) opens BookMaster's own page
+  over the app (`router.browser`). With `-PTDebugLinked 1`, `BMFake.answer` gives every read a fixture (`Checks` decodes each one), and
+  `-PTDebugScreen today|shelf|together|progress|find|series|seriesdetail|wrapped|profile|badges|kept|bmbook` photographs them.
+  **The chat is the one page that stays BookMaster's own** (`BMWebTab.chat`, the only case left): Quest Log's room in it is Quest Log's
+  encrypted page and the app holds no keys or cipher. Unlinked, the tab shows `BMLinkPrompt`. The bar is the same on every page: the
+  bell (pushes the notifications), Kindred/Quest Log (not BookMaster — this is it), the page menu (with Chat at its foot), Settings.
+  A link out of a page into Kindred or Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and
+  `pageturner://open`. A new BookMaster page is a `BMPage` case, its route call in `BookMasterPages.swift`, its shapes in `BMNative.swift`
+  with a fixture in `BMFake` and a decode check, and its view — not a web view. `BMDot` (`BMDot.swift`) is the notification dot.
 - Chat: the suite's one shared room and Quest Log's own are BookMaster's chat page (`/embed/chat?close=pageturner`, with its two rooms), shown
   full screen by `BMChatScreen` (`BMWebTabs.swift`) — reached from the floating chat button below, and from a chat notice. Once the page is on
   screen and has said so — it posts `{type: "chat-header"}` to `window.webkit.messageHandlers.pageturner` (`BMWebPolicy.announcesOwnClose`,
@@ -503,10 +553,10 @@ design rules.
   from CI with `--branch=main`; without that the deploy lands as a *preview* and the bridge in production silently stays old — the app then
   answers "Unknown bridge route" for anything newer than the last real deploy.
 - Web apps in the app (`BMWebApps.swift` is pure and Linux-checked; `BMWebBrowser.swift` is the WebKit layer): BookMaster, Kindred and Quest Log
-  open inside Pageturner — BookMaster's pages as the tabs, and each app full screen from the Together tab's "Open an app" menu, a notice or a link
+  open inside Pageturner — BookMaster's chat as its own screen, and each app full screen from the BookMaster tab's other-apps menu, a notice or a link
   out of a tab (`router.browser`, one `BMWebBrowserView` with a switch between the three). All three live on
   `bookmaster.pages.dev` (BookMaster at the root, `/kindred/`, `/quest-log/`), so one persistent `WKWebsiteDataStore.default()` signs in once for
-  all; Settings → Chat & web apps clears it. One `WKWebView` per app, and per tab, is kept alive (`BMWebPages`, shed on a memory warning). `BMWebPolicy.decide` is the
+  all; Settings → Chat & web apps clears it. One `WKWebView` per app, and one for the chat, is kept alive (`BMWebPages`, shed on a memory warning). `BMWebPolicy.decide` is the
   only rule for where a page may go: our host is shown, a link into another of the three switches the browser to that app, every other site, `mailto:`
   and `tel:` go to iOS, and `pageturner://`, `file:`, `javascript:` and plain `http` are refused. The web view needs the app to supply what Safari does:
   JS alert/confirm/prompt panels (without them `confirm()` silently answers no), `target=_blank` links, and `WKDownload` for files a page saves
@@ -524,8 +574,8 @@ design rules.
   while the app is open (`PageturnerApp`), and tells what is new — a **banner** (`BMBannerHost` over the shell, not over the reader, not
   for a message arriving while the chat is open) when the app is active, a **local notification** when it is not (and the reader allowed
   it). Everything told is kept in the **inbox** (`BMInbox` pure and Linux-checked, `BMInboxStore` saves it per account, `BMInboxView` is
-  the list: the Together tab's bell and Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together
-  tab, or a page of a web app, `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The Together tab badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back (`dismissed`, saved with the history), or the next look would bring it back unread.
+  the list: the BookMaster tab's bell and Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together
+  page, or a page of a web app, `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The BookMaster tab's badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back (`dismissed`, saved with the history), or the next look would bring it back unread.
   Behind the app, iOS wakes Pageturner for a background refresh when it likes; **Stay connected** (`BackgroundKeepAlive`, off by default,
   `BMKeepAlive` holds the rules) loops a silent sound so the app is kept running and looks every 30 s (90 s in Low Power Mode). It mixes
   with other sound, leaves a book's audio session alone (the category is only set when it is not already `.playback`), and stops when the

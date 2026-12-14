@@ -207,7 +207,7 @@ struct LibrarySettingsPage: View {
         } header: {
             Text("Hardcover")
         } footer: {
-            Text("A token is built in — or your own, kept in the Keychain.")
+            Text("Find Details and Find a Book ask Hardcover first. A token is built in — or use your own, kept in the Keychain.")
         }
     }
 

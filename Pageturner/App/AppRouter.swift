@@ -2,8 +2,7 @@ import Foundation
 import Observation
 
 enum AppTab: Hashable {
-    /// `bookmaster` holds BookMaster's own pages — the shelf, the other reader, the numbers — behind one switch
-    /// (`AppRouter.bmPage`). They had grown into three tabs of their own.
+    /// `bookmaster` holds every one of BookMaster's pages, drawn natively, behind one menu (`AppRouter.bmPage`).
     case reading, library, bookmaster
 }
 
@@ -71,11 +70,9 @@ final class AppRouter {
     /// An ebook is open in the Reading tab and that tab is up: the reader, where nothing floats.
     var readerOpen: Bool { tab == .reading && reading != nil }
 
-    /// Which of BookMaster's pages its tab shows — one of its own (the shelf, Together, the stats, the chat) or a
-    /// place (Today, Find a Book, Series, Wrapped, Profile), which is BookMaster's own page in the tab's web view.
-    var bmPage: BMWebNav = .tab(.shelf)
-    /// The tab page a place was opened from: the way back out of one.
-    var bmReturn: BMWebNav = .tab(.shelf)
+    /// Which of BookMaster's pages its tab shows, and what has been opened below it (a book, a series…).
+    var bmPage: BMPage = .today
+    var bmPath: [BMDestination] = []
 
     /// The tab a book was opened from: leaving the book goes back there (it always went to the Library, from the
     /// Reading tab's list too).
@@ -94,14 +91,10 @@ final class AppRouter {
         tab = .reading
     }
 
-    /// The BookMaster tab, at `page`.
-    func showBookMaster(_ page: BMWebTab) {
-        showBookMaster(.tab(page))
-    }
-
-    /// The BookMaster tab, at one of its pages — a place too.
-    func showBookMaster(_ page: BMWebNav) {
+    /// The BookMaster tab, at `page` — and, with `then`, at what lies below it (a book's page on the shelf).
+    func showBookMaster(_ page: BMPage, then path: [BMDestination] = []) {
         bmPage = page
+        bmPath = path
         tab = .bookmaster
     }
 
@@ -230,23 +223,22 @@ final class AppRouter {
             Notifier.shared.noteChatOpened()
             showChat = true
         case let .web(app, url) where app == .bookmaster:
-            // the chat is not one of the tab's pages (`BMWebNav`): it is its own screen, with its own way out
-            if BMWebPolicy.isChat(url) {
+            // every BookMaster page is drawn here (`BMRoute`): a link to one shows it in the tab, a book or a series
+            // under the page that has it. The chat is its own screen, with its own way out; an address none of these
+            // is (a `/link/…` hand-off, a page BookMaster adds later) is BookMaster's own page over the app.
+            switch BMRoute.of(url) {
+            case .chat:
                 showChat = true
-                BMWebPages.shared.tab(.chat).open(BMWebNav.embedded(url))
-                return
-            }
-            // BookMaster's pages are the BookMaster tab's, shown there, not a second copy full screen. The shelf,
-            // Together and the stats are drawn natively, and a place (Today, Find a Book, Series, Wrapped, Profile)
-            // is BookMaster's own page in the tab's web view. A page below one of them (a book in the library) has
-            // nothing in the tab to show it, so it opens BookMaster's page over the app.
-            let path = BMWebNav.trimmed(url.path)
-            if let nav = BMWebNav.at(path: path), path == nav.path {
-                if case let .place(place) = nav {
-                    BMWebPages.shared.place(place).open(BMWebNav.embedded(url))
-                }
-                showBookMaster(nav)
-            } else {
+            case .chat:
+                showChat = true
+                if BMWebPolicy.isChat(url) { BMWebPages.shared.tab(.chat).open(BMWebNav.embedded(url)) }
+            case let .page(page):
+                showBookMaster(page)
+            case let .book(pin):
+                showBookMaster(.shelf, then: [.book(.pin(pin))])
+            case let .series(id):
+                showBookMaster(.series, then: [.series(id)])
+            case let .web(url):
                 browser = BMWebLaunch(app: .bookmaster, url: BMWebNav.embedded(url))
             }
         case let .web(app, url):

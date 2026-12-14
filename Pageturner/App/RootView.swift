@@ -87,7 +87,7 @@ struct RootView: View {
     /// Where presence says the reader is: the tab, and on BookMaster's which page.
     private func sayWhere() {
         switch router.tab {
-        case .bookmaster: bookMaster.place = router.bmPage == .tab(.stats) ? "stats" : "bookmaster"
+        case .bookmaster: bookMaster.place = router.bmPage == .progress ? "stats" : "bookmaster"
         case .library: bookMaster.place = "library"
         case .reading: break   // the reader and the player say where they are themselves
         }

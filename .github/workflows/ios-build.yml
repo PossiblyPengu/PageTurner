@@ -11,7 +11,7 @@ on:
         default: ""
     secrets:
       HARDCOVER_API:
-        description: "Hardcover API token baked into the app so Find Details can ask Hardcover. Optional."
+        description: "Hardcover API token baked into the app: Find Details, the cover finder and Find a Book ask Hardcover first. Optional; without it the other catalogues answer alone."
         required: false
 
 permissions:
@@ -19,7 +19,8 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    # GitHub's image for the newest Xcode (macOS 27, Xcode 27.x); ios-env picks the Xcode on it
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,37 +29,39 @@ jobs:
       - name: iOS build environment
         uses: ./.github/actions/ios-env
 
-      # ios-env runs `xcodegen`, so the project here is regenerated from project.yml. A difference from the
-      # committed project means a setting was added to one and not the other (see AGENTS.md). With the tool
-      # pinned below a difference FAILS — the committed project is the one Run and Xcode open, so it must be
-      # what the spec makes. With another xcodegen version it only warns: a tool bump can rewrite the project
-      # on its own, and that is not the app's mistake. Raise XCODEGEN_PIN when a newer tool is wanted.
+      # ios-env runs `xcodegen` (one exact version, pinned there), so the project here is regenerated from project.yml.
+      # A difference from the committed project means a setting was added to one and not the other (see AGENTS.md).
+      # The committed project is the one Run and Xcode open, so it must be what the spec makes: the build stops, and
+      # the project xcodegen made is uploaded as the xcodeproj-generated artifact — with no Mac at hand, commit that.
       - name: Committed Xcode project matches project.yml
-        env:
-          XCODEGEN_PIN: "2.43.0"
+        id: drift
         run: |
-          version=$(xcodegen --version 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
           if git diff --quiet -- Pageturner.xcodeproj && [ -z "$(git status --porcelain -- Pageturner.xcodeproj)" ]; then
-            echo "Xcode project matches project.yml (xcodegen ${version:-unknown})" >> "$GITHUB_STEP_SUMMARY"
+            echo "Xcode project matches project.yml ($(xcodegen --version 2>&1 | head -1))" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          echo "drift=true" >> "$GITHUB_OUTPUT"
           {
             echo "### Xcode project drift"
             echo
-            echo "xcodegen ${version:-unknown}, pinned $XCODEGEN_PIN"
             echo '```'
             git diff --stat -- Pageturner.xcodeproj
             git status --porcelain -- Pageturner.xcodeproj
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$version" = "$XCODEGEN_PIN" ]; then
-            echo "::error::Pageturner.xcodeproj differs from project.yml — run 'xcodegen' and commit the project"
-            exit 1
-          fi
-          echo "::warning::Pageturner.xcodeproj differs from project.yml under xcodegen ${version:-unknown} (pinned $XCODEGEN_PIN) — regenerate and commit it if the change is wanted"
+          echo "::error::Pageturner.xcodeproj differs from project.yml — commit the project xcodegen made (artifact xcodeproj-generated)"
+          exit 1
 
+      - name: Upload the project xcodegen made
+        if: always() && steps.drift.outputs.drift == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodeproj-generated
+          path: Pageturner.xcodeproj
+          include-hidden-files: true
+          retention-days: 7
 
-      # Liquid Glass lives in the iOS 26 SDK; dump the real signatures so the
+      # Liquid Glass came with the iOS 26 SDK; dump the real signatures so the
       # UI code is written against them rather than against memory.
       - name: Probe SwiftUI SDK
         run: |
@@ -82,9 +85,10 @@ jobs:
           name: sdk-probe
           path: sdk-probe.txt
           if-no-files-found: ignore
+          retention-days: 7
 
-      # The build number is this run's number, so every build is newer than the last and AltStore / SideStore
-      # (which update only when it rises) see each one as an update.
+      # The build number is this run's number, so every build is newer than the last — which is what the app's own
+      # update check (Settings → Updates, reading update.json) compares.
       - name: Build unsigned app
         env:
           HARDCOVER_API: ${{ secrets.HARDCOVER_API }}
@@ -98,10 +102,20 @@ jobs:
             -derivedDataPath build \
             -skipPackagePluginValidation \
             -skipMacroValidation \
+            -showBuildTimingSummary \
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             HARDCOVER_API="$HARDCOVER_API" \
             build 2>&1 | tee xcodebuild.log
+
+      # The packages this build compiled, kept for the next run (ios-env restored the last ones before it). Straight
+      # after the build, so a check failing further down does not throw away packages that compiled fine. The app's
+      # own outputs are never kept, so the app compiles on every run and the warnings gate below always reads it.
+      - name: Keep the compiled packages
+        continue-on-error: true   # a cache that could not be saved costs the next run time, never this build
+        uses: ./.github/actions/ios-keep-packages
+        with:
+          log: xcodebuild.log
 
       # The Readium sources the build resolved, so the UI code can be written
       # against the real 3.x signatures instead of memory (read them from the artifact).
@@ -119,6 +133,7 @@ jobs:
           name: readium-src
           path: readium-src.tgz
           if-no-files-found: ignore
+          retention-days: 7
 
       # xcodebuild's output is not turned into annotations, so a failed build
       # otherwise shows up as a bare "exit code 65". Put the diagnostics where
@@ -169,6 +184,7 @@ jobs:
             xcodebuild.log
             app-warnings.txt
           if-no-files-found: warn
+          retention-days: 14
 
       # What the build actually produced, checked rather than assumed: a key missing from the
       # generated Info.plist (background modes, URL scheme, document types) fails quietly on a device.
@@ -211,3 +227,6 @@ jobs:
           name: Pageturner-ipa
           path: build/Build/Products/Release-iphoneos/Pageturner.ipa
           if-no-files-found: error
+          # main's builds go on as the ios-latest release and a version's as its own release; this copy is for the
+          # same run's publish step, and for trying a branch's build
+          retention-days: 14

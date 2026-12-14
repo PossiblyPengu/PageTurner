@@ -189,6 +189,7 @@ func runData() async {
     runPlayheadChecks()
     runCatalogueChecks()
     runHardcoverChecks()
+    runMatchingChecks()
     runSweepReaderChecks()
     runBookSortChecks()
     runTextBook()

@@ -26,19 +26,26 @@ A native SwiftUI app (iOS 17+) built on the [Readium](https://readium.org) toolk
   **sentence**, the **line** (a soft band across the page at the line the voice is on) and the **word**. Device voices report each word; for a neural voice the word is worked out from
   how far the audio has played, and the next sentence is made while the current one is said so they follow without a gap. Voices are labelled Siri / Enhanced / Premium (iOS decides which of Siri's
   voices apps may use; whatever it offers is listed), and the neural ones cover the rest
-- **Reading tab:** the book you are in — cover, how far along, time left at your pace — one tap back to where you stopped, and the others you have begun.
+- **Reading tab:** the book you are in — cover, how far along, time left at your pace (or the read-aloud voice's at its set speed, for a book you have been listening to) — one tap back to where you stopped, and the others you have begun.
   Reading Stats adds today and the week, the streak, the books behind them, a calendar of the last year whose days open for their sittings, and a year in books — the books and authors a year went into, its month read most, and the year before — shared as one picture. A daily, weekly or year's goal, set from the Reading tab's card or Settings, is counted against each.
 - **Library:** All / Books / Audiobooks, a status filter, **shelves** (named collections, and a cover dragged onto one is filed there), an **Up next** shelf from BookMaster, search, sort, a **select mode** for
   bulk shelves / find details / remove, covers (designed jackets when there's no art), book details with description, year and ISBN, a book's own reading history (its sittings, newest first, from this phone's log), metadata lookup
-  (Open Library, Google Books and Apple Books — a hit already on the BookMaster shelf is pinned, never duplicated), mark as finished / start over; import from Files, a **zip of books**, or "Open in Pageturner";
+  (Hardcover first, then Open Library, Google Books and Apple Books for what it lacks — a hit already on the BookMaster shelf is pinned, never duplicated), mark as finished / start over; import from Files, a **zip of books**, or "Open in Pageturner";
   **Watch a Folder…** in Settings auto-imports whatever lands in a Files folder; **Google Drive** (Settings → Google Drive: one tap to sign in) browses My Drive and Shared with me and adds files or whole folders to the library *without downloading them* — each book shows a cloud badge and downloads on its own, in the background and resumably, when you tap Download (or tick **Download Too** in the browser to bring them down as they are added); a couple come down at a time in the order you asked, the rest wait their turn, and a bar at the top of the library shows each one's progress, with Cancel and Try Again — watches a Drive folder the same way, and backs the library up to a Drive folder of its own
 - **Liquid Glass:** built for iOS 26 — a tab bar that shrinks as you scroll, a mini player docked above it, floating glass controls in the reader and the player.
   Earlier versions (iOS 17+) get plain materials.
 - **BookMaster:** link once and your progress and finished sessions go to BookMaster as you read or listen (with a switch to pause that without unlinking);
-  see the other reader, accept their suggestions, comment on a book, send a passage as a quote, and see your streaks and goals. When BookMaster has you further on
-  than this phone, opening the book asks whether to jump there. Everything the other apps tell you — a suggestion, a chat message, news from Kindred or Quest Log — comes as a **banner** while Pageturner is open and is kept in a **notification list** (the bell on BookMaster's Together page); with it closed, Pageturner posts its own notification (with its own icon), and **Stay connected** (off by default) keeps it running quietly in the background so that happens within about a minute. Books are matched by ISBN / Open Library id as well as title.
+  see the other reader, accept their suggestions, comment on a book, send a passage as a quote, and see your streaks, goals and badges (the BookMaster tab, below). When BookMaster has you further on
+  than this phone, opening the book asks whether to jump there. Everything the other apps tell you — a suggestion, a chat message, news from Kindred or Quest Log — comes as a **banner** while Pageturner is open and is kept in a **notification list** (the bell at the top of the BookMaster tab); with it closed, Pageturner posts its own notification (with its own icon), and **Stay connected** (off by default) keeps it running quietly in the background so that happens within about a minute. Books are matched by ISBN / Open Library id as well as title.
   Pushes made offline are queued and replayed in order.
-- **BookMaster tab (Shelf, Together, Stats — drawn in the app now, not in BookMaster's web pages):** the shelf, the notices the rest of the suite sends, and reading time, streaks and a two-week chart from the phone itself — no account needed; when BookMaster is linked its streaks, goals, achievements, your shelf, the other reader and suggestions are on the same screen (the chat and BookMaster's other pages are still BookMaster's own, shown in the tab)
+- **BookMaster tab — all of BookMaster, native:** with BookMaster linked, every page of it is drawn by the app from one menu —
+  **Today** (streak, the year so far, what's on the go with a Continue button for books on the phone, Up next, goals, badges),
+  **Shelf** (filters, search and order; hold a book to move it, rate it, queue it on Up next or take it off), a page for every
+  **book** (stars, status, sittings, quotes and the shared thread, with notes further on sealed until you ask),
+  **Together** (the other reader, suggestions you accept or turn down right there, their shelf), **Progress** (level, figures,
+  goals you set and remove, the last 30 days, badges, and this phone's own reading time), **Find a Book** (the catalogues, a
+  barcode, the other reader's favourites), **Series**, **Wrapped** and **Profile** (your name, all your quotes, CSV/JSON export).
+  Only the chat is still BookMaster's own page, because Quest Log's encrypted room lives inside it. Unlinked, the tab offers the link.
 - **Siri, Shortcuts and Spotlight:** "Continue reading in Pageturner", "Open *Dune* in Pageturner"; every book is a Spotlight result (switch it off in Settings)
 - **Home Screen quick actions:** press and hold the app icon — continue the book you're in, open one of the others you have going, or add books
 - **Backup:** export the whole library to one zip and restore it here — also restores a backup made by the old web app (the format is in `docs/backup-format.md`)
@@ -53,27 +60,23 @@ The app isn't on the App Store. Releases on GitHub carry an unsigned `Pageturner
 - **Stable:** the [latest release](https://github.com/PossiblyPengu/PageTurner/releases/latest) — cut from the *iOS release* workflow (Actions → Run workflow; it makes the `v*` tag) or a pushed `v*` tag.
 - **Nightly:** the [ios-latest build](https://github.com/PossiblyPengu/PageTurner/releases/tag/ios-latest) — every green build on `main`.
 
-Install it with [AltStore](https://altstore.io), [SideStore](https://sidestore.io) or [FlareStore](https://flarestore.app), signing with your Apple ID (AltStore and SideStore) or a FlareStore certificate. A free Apple ID signs for 7 days — keep AltStore or SideStore running to refresh it automatically.
+Install it with [Sideloadly](https://sideloadly.io) on a Mac or PC: download the IPA, plug the iPhone in, drop the IPA into Sideloadly and sign with your Apple ID. A free Apple ID's signature lasts 7 days; Sideloadly can renew it over Wi-Fi while the computer is on. [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the download links: `pageturner.pages.dev/Pageturner.ipa` (the latest release) and `pageturner.pages.dev/Pageturner-beta.ipa` (the nightly).
+
+Or install it on the phone itself with [FlareStore](https://flarestore.app), which needs no computer: add its source once (**App Repositories**, with the address under **Updates** below) and pick a build, or give it any IPA and sign it with a certificate.
 
 To link BookMaster, tap the gear in the library → **Link BookMaster** (or the button on the BookMaster tab).
 
-### Update without reinstalling by hand
+### Updates
 
-Add a source once in AltStore or SideStore (Sources → +), or in FlareStore (App Repositories), and new builds are listed there — [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has tap-to-add buttons for each:
+**Settings → Updates** says whether a newer build is published, which channel it is from (stable or nightly — you pick which to follow; a newer build on the other is mentioned quietly) and what changed, and **Send the IPA to Your Computer** hands that build's IPA to AirDrop, Messages or Mail for Sideloadly. A build you skip is not offered again. The app can't install the update itself (a sideloaded app can't replace itself); Sideloadly installs it over the app, which keeps your library when it is signed with the same Apple ID.
 
-- Stable: `https://pageturner.pages.dev/altstore.json`
-- Nightly: `https://pageturner.pages.dev/altstore-nightly.json`
-- In FlareStore: `https://pageturner.pages.dev/flarestore.json` (nightly: `https://pageturner.pages.dev/flarestore-nightly.json`) — the same feed, under a name of its own for FlareStore
+It reads two small feeds, `pageturner.pages.dev/update.json` (stable) and `/update-nightly.json` (nightly), which redirect to `update.json` on the rolling `ios-stable` and `ios-latest` releases. Each lists the newest builds first — version, build, date, notes and that build's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
 
-(Those redirect to the rolling-release feeds, so `releases/download/ios-stable/altstore.json` and `releases/download/ios-latest/altstore.json` work too.) The feed lists recent versions with notes and the permissions the IPA actually declares; a news entry per stable release is what makes the apps badge the update. FlareStore signs a build itself and installs it, so it stands in for AltStore's signing; neither it nor the others builds the app — GitHub Actions does.
+FlareStore updates the app on the phone instead, from a source added once (**App Repositories**): stable at `https://pageturner.pages.dev/flarestore.json`, nightly at `https://pageturner.pages.dev/flarestore-nightly.json`, which redirect to `altstore.json` on the same two releases. That is the source AltStore, SideStore and FlareStore all read — recent versions with their notes, and the permissions the IPA declares — written out of the IPA by `Tools/make-altstore-source.py`; [pageturner.pages.dev](https://pageturner.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
 
-One source lists every app of mine, Pageturner among them: `https://pageturner.pages.dev/apps.json` (`releases/download/apps-latest/apps.json`). It is written out of each app's own feed — `Tools/apps.json` names them, in the order they are listed — and published with every Pageturner build, every few hours for the others, and on demand (**Every app, one source** in Actions). Adding another app is one line in that list; an app whose feed is in a private repository takes a `SOURCES_TOKEN` secret that can read it.
+Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again.
 
-Pageturner checks those same feeds itself: **Settings → Updates** says whether a newer build is published, which channel it is from, and what changed — with the source link to copy. It follows the channel you pick (stable or nightly) and says, quietly, when a newer build is on the other one; a build you skip is not offered again. It can't install the update (a sideloaded app can't replace itself): AltStore, SideStore or FlareStore does, from the source added once.
-
-Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again. (An update over the app keeps your library; a lapsed signature deletes it.)
-
-Every green build on `main` publishes the nightly source (the **Publish iOS build** workflow does the same by hand for any run you pick); every `v*` tag refreshes the stable one. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
+Every green build on `main` publishes the nightly; every release (the **iOS release** workflow, or a pushed `v*` tag) refreshes the stable one — the app's own update feed and the store source alike. Every build has a higher build number than the one before, which is what makes the app offer it as an update. A tag must equal `version` in `package.json` — `npm run version 2.8.0`, commit, tag `v2.8.0`, push both.
 
 ### Build
 
@@ -105,9 +108,9 @@ else. The old web app is in git history (the last commit that has it is `f251bbf
 Cloudflare Pages, because the app or its installs depend on it:
 
 - **The backend** — `functions/`: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story`. See **The iOS app** above.
-- **Stable addresses** — `docs/_redirects`: `/altstore.json`, `/altstore-nightly.json`, their `/flarestore.json` and
-  `/flarestore-nightly.json` names (the same two feeds, for FlareStore) and the IPA, which installed sources already
-  point at. They redirect to the rolling GitHub releases.
+- **Stable addresses** — `docs/_redirects`: the IPAs (`/Pageturner.ipa`, `/Pageturner-beta.ipa`), the update feeds the
+  app reads (`/update.json`, `/update-nightly.json`) and the store source FlareStore adds (`/flarestore.json`,
+  `/flarestore-nightly.json`). They redirect to the rolling GitHub releases.
 - **Two pages** — `docs/about.html` (the install page, also served at `/`) and `docs/privacy.html` (the privacy policy).
 - **`docs/sw.js`** — a service worker that only retires the old web app in a browser that still has it installed:
   it clears that app's caches and unregisters itself. Delete it once nobody could still have the app installed.

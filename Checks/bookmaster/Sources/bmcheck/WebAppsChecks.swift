@@ -25,11 +25,7 @@ func runWebAppsChecks() {
     check("every app has a name and a symbol",
           BMWebApp.allCases.count == 3 && BMWebApp.allCases.allSatisfy { !$0.name.isEmpty && !$0.symbol.isEmpty })
 
-    // ---- BookMaster's own pages as the tabs
-    check("each tab is the page BookMaster shows, asked to be drawn alone",
-          BMWebTab.shelf.url.absoluteString == "https://bookmaster.pages.dev/library?in=pageturner"
-          && BMWebTab.together.url.absoluteString == "https://bookmaster.pages.dev/together?in=pageturner"
-          && BMWebTab.stats.url.absoluteString == "https://bookmaster.pages.dev/progress?in=pageturner")
+    // ---- the chat, the one BookMaster page still shown as BookMaster's own
     check("the chat is its own page, already alone, so is not asked again — only for a close button the app catches",
           BMWebTab.chat.url.absoluteString == "https://bookmaster.pages.dev/embed/chat?close=pageturner")
     check("the chat page is known by its address, whatever it is asked",
@@ -50,17 +46,9 @@ func runWebAppsChecks() {
           && !BMWebPolicy.isChatClose(u("https://example.com/embed/chat/close"))
           && !BMWebPolicy.isChatClose(u("https://bookmaster.pages.dev/embed/chat"))
           && !BMWebPolicy.isChatClose(BMWebTab.chat.url))
-    check("every tab is on BookMaster's own host and in BookMaster's own part of it, and is named",
-          BMWebTab.allCases.allSatisfy {
-              $0.url.host == "bookmaster.pages.dev" && BMWebApp.app(for: $0.url) == .bookmaster && !$0.title.isEmpty
-          })
-
-    check("the pages the tabs' menu leads to are BookMaster's own, drawn alone, and named",
-          BMWebPlace.allCases.map(\.url.absoluteString) == [
-              "https://bookmaster.pages.dev/dashboard?in=pageturner", "https://bookmaster.pages.dev/search?in=pageturner",
-              "https://bookmaster.pages.dev/series?in=pageturner", "https://bookmaster.pages.dev/wrapped?in=pageturner",
-              "https://bookmaster.pages.dev/profile?in=pageturner",
-          ] && BMWebPlace.allCases.allSatisfy { !$0.title.isEmpty && BMWebApp.app(for: $0.url) == .bookmaster })
+    check("the chat is the only web page left, on BookMaster's own host and in its own part of it",
+          BMWebTab.allCases == [.chat]
+          && BMWebTab.chat.url.host == "bookmaster.pages.dev" && BMWebApp.app(for: BMWebTab.chat.url) == .bookmaster)
 
     // ---- where a notice goes
     // the paths the suite really sends: Kindred's are relative to its folder, Quest Log's already carry theirs

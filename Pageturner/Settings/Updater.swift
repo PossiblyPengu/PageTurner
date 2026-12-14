@@ -3,8 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// A build of Pageturner from one of the sideloading feeds — the one AltStore, SideStore and FlareStore all read —
-/// newer than the one that is running.
+/// A build of Pageturner from one of the update feeds — newer than the one that is running.
 struct AppUpdate: Identifiable, Hashable {
     /// "stable" or "nightly": the feed it came from.
     let channel: String
@@ -13,6 +12,8 @@ struct AppUpdate: Identifiable, Hashable {
     let date: String
     let notes: String
     let feed: URL
+    /// This build's own IPA — what goes into Sideloadly.
+    let ipa: URL?
 
     var id: String { "\(channel)-\(build)" }
 
@@ -22,22 +23,19 @@ struct AppUpdate: Identifiable, Hashable {
     }
 }
 
-/// Checks the sideloading feeds the project publishes — `.github/workflows/ios.yml` rolls the nightly one onto
-/// every green build on `main`, `ios-release.yml` the stable one onto every `v*` tag — for a build newer than this one.
-/// A sideloaded app can't update itself: AltStore, SideStore or FlareStore does, from a source added once. It can say
-/// a newer build is there, though, and which — and every build number rises over the one before it, which is what the
-/// apps compare.
+/// Checks the update feeds the project publishes (`Tools/make-update-feed.py`: `.github/workflows/ios.yml` rolls the
+/// nightly one onto every green build on `main`, `ios-release.yml` the stable one onto every `v*` tag) for a build newer
+/// than this one. A sideloaded app can't update itself — Sideloadly installs the next build from a computer, and a
+/// source added in FlareStore installs it on the phone (`Tools/make-altstore-source.py`) — but it can say a newer build
+/// is there, which, and hand over its IPA; every build number rises over the one before it.
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
 
-    /// Where a source is added — the nightly feed, which also has every stable build's history in it.
-    static let source = "https://pageturner.pages.dev/altstore-nightly.json"
-
     /// The feeds, each with the channel it publishes. `docs/_redirects` points both at their rolling releases.
     private static let feeds: [(channel: String, url: String)] = [
-        ("stable", "https://pageturner.pages.dev/altstore.json"),
-        ("nightly", "https://pageturner.pages.dev/altstore-nightly.json"),
+        ("stable", "https://pageturner.pages.dev/update.json"),
+        ("nightly", "https://pageturner.pages.dev/update-nightly.json"),
     ]
 
     /// The channel the reader hears about first, and the last build they would rather not hear about again.
@@ -126,7 +124,7 @@ final class Updater: ObservableObject {
         if elsewhere?.build == update.build { elsewhere = nil }
     }
 
-    /// The newest build a feed lists: the first row of its `versions`, which is written newest first.
+    /// The newest build a feed lists: the first of its `builds`, which are written newest first.
     private static func latest(in url: URL, channel: String) async throws -> AppUpdate {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
@@ -137,16 +135,12 @@ final class Updater: ObservableObject {
             throw UpdateError.feed
         }
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let app = (root["apps"] as? [[String: Any]])?.first,
-              let entry = (app["versions"] as? [[String: Any]])?.first,
-              let build = integer(entry["buildVersion"])
+              let entry = (root["builds"] as? [[String: Any]])?.first,
+              let build = integer(entry["build"])
         else { throw UpdateError.feed }
-        // the app-level fields are SideStore's, the `versions` rows AltStore's: either names a build
-        let rowVersion = (entry["version"] as? String) ?? (app["version"] as? String) ?? "—"
-        let rowDate = (entry["date"] as? String) ?? (app["versionDate"] as? String) ?? ""
-        let rowNotes = (entry["localizedDescription"] as? String) ?? (app["versionDescription"] as? String) ?? ""
-        return AppUpdate(channel: channel, version: rowVersion, build: build,
-                         date: rowDate, notes: rowNotes, feed: url)
+        return AppUpdate(channel: channel, version: entry["version"] as? String ?? "—", build: build,
+                         date: entry["date"] as? String ?? "", notes: entry["notes"] as? String ?? "", feed: url,
+                         ipa: (entry["ipa"] as? String).flatMap { URL(string: $0) })
     }
 
     /// A number a feed writes as a number or as text.
@@ -161,12 +155,12 @@ final class Updater: ObservableObject {
 private enum UpdateError: LocalizedError {
     case feed
 
-    var errorDescription: String? { "The source answered with something it can’t read." }
+    var errorDescription: String? { "The update feed answered with something it can’t read." }
 }
 
-/// Settings → Updates: what is installed, whether a newer build is published, and the source link to keep the app up to
-/// date in AltStore, SideStore or FlareStore — which is what installs the update, since a sideloaded app can’t install
-/// itself.
+/// Settings → Updates: what is installed, whether a newer build is published, and its IPA to send to the computer — or
+/// the source to add in FlareStore. Either installs the update: Sideloadly from the computer, FlareStore on the phone,
+/// since a sideloaded app can’t install itself.
 struct UpdatesSettingsPage: View {
     @EnvironmentObject private var library: LibraryStore
     @ObservedObject private var updater = Updater.shared
@@ -200,7 +194,7 @@ struct UpdatesSettingsPage: View {
             } header: {
                 Text("Pageturner")
             } footer: {
-                Text("Updates come through AltStore, SideStore or FlareStore.")
+                Text("Install an update with Sideloadly on your computer, or from the source added in FlareStore: it goes over this one and keeps your library.")
             }
             // a newer build on the channel not followed: said once, so a channel is not a blind spot
             if let other = updater.elsewhere {
@@ -221,12 +215,18 @@ struct UpdatesSettingsPage: View {
                     if !update.notes.isEmpty {
                         Text(update.notes).font(.footnote).foregroundStyle(.secondary)
                     }
-                    Button {
-                        UIPasteboard.general.string = Updater.source
-                        copied = true
-                    } label: {
-                        Label(copied ? "Source Link Copied" : "Copy the Source Link",
-                              systemImage: copied ? "checkmark" : "link")
+                    // the IPA goes to the computer Sideloadly runs on: AirDrop, Messages or Mail it there
+                    if let ipa = update.ipa {
+                        ShareLink(item: ipa) {
+                            Label("Send the IPA to Your Computer", systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            UIPasteboard.general.url = ipa
+                            copied = true
+                        } label: {
+                            Label(copied ? "Download Link Copied" : "Copy the Download Link",
+                                  systemImage: copied ? "checkmark" : "link")
+                        }
                     }
                     // a build the reader won't take is not announced again; the ones after it still are
                     Button { updater.skip(update) } label: {
@@ -257,8 +257,9 @@ struct UpdatesSettingsPage: View {
                     Text("A check needs a network.")
                 }
             }
-            // An update installs over the app and keeps its library; a lapsed signature deletes it, and then only a copy
-            // taken out of the app comes back. Made here, it carries the books, the covers, the reading log and the settings.
+            // An update installs over the app and keeps its library — signed with the same Apple ID. Signed with another,
+            // or after the app was deleted, only a copy taken out of the app comes back. Made here, it carries the books,
+            // the covers, the reading log and the settings.
             Section {
                 Button { backUp() } label: {
                     if backupBusy {

@@ -15,6 +15,7 @@ on:
   push:
     branches:
       - main
+      - "claude/**"   # an agent's working branch, photographed before it reaches main
     paths:
       - "Pageturner/**"
       - "Pageturner.xcodeproj/**"
@@ -23,6 +24,7 @@ on:
       - "Tools/simulator-shots.sh"
       - ".github/workflows/ios-sim.yml"
       - ".github/actions/ios-env/**"
+      - ".github/actions/ios-keep-packages/**"
 
 concurrency:
   group: ios-sim-${{ github.ref }}
@@ -32,9 +34,41 @@ permissions:
   contents: read
 
 jobs:
+  # A commit this workflow has passed already, or is photographing in another run now, is not photographed again.
+  # An agent's branch is photographed first and main then gets the very same commit (a fast-forward), often while
+  # the branch's run is still going: a second run checked nothing new and was one more chance to flake, on two
+  # machines for forty minutes. Run workflow, by hand, always photographs.
+  seen:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN: ${{ github.run_id }}
+        run: |
+          # another run of this commit that passed, or is still going (it reports, not this one)
+          other=$(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" --jq \
+            "[.workflow_runs[] | select(.id != $RUN) | select(.conclusion == \"success\" or .status != \"completed\")
+              | .html_url] | first // empty" 2>/dev/null || true)
+          if [ "$EVENT" = push ] && [ -n "$other" ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "$SHA is photographed by another run (its branch, before main): $other" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   screens:
+    needs: seen
+    if: needs.seen.outputs.passed != 'true'
     name: screens (${{ matrix.set }})
-    runs-on: macos-15
+    runs-on: xcode-27   # the same image and Xcode as the IPA build (ios-build.yml)
     timeout-minutes: 60
     # the baselines pull request (its own step below); photographing needs nothing but read
     permissions:
@@ -50,27 +84,35 @@ jobs:
 
       - name: iOS build environment
         uses: ./.github/actions/ios-env
+        with:
+          derived-data: build-sim
+          products: Debug-iphonesimulator
 
       - name: Create a simulator
         id: sim
         run: |
           xcrun simctl list runtimes
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
-          import sys, json
-          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS")]
-          rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
-          print(rs[-1]["identifier"] if rs else "")
-          ')
-          TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
-          import sys, json
-          ts = [t for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith("iPhone")]
-          names = {t["name"]: t["identifier"] for t in ts}
-          for want in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15 Pro"]:
-              if want in names:
-                  print(names[want]); break
-          else:
-              print(ts[-1]["identifier"] if ts else "")
-          ')
+          # The newest general iOS runtime and a device it runs. A runtime made for one new model only
+          # (com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4 on the Xcode 27 image) cannot host the
+          # iPhone 17 Pro and simctl refuses it, so only identifiers ending in the version itself count.
+          read -r RUNTIME TYPE <<< "$(python3 - <<'PY'
+          import json, re, subprocess
+          def simctl(what):
+              return json.loads(subprocess.check_output(["xcrun", "simctl", "list", what, "-j"]))[what]
+          runtimes = [r for r in simctl("runtimes") if r.get("isAvailable")
+                      and re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+", r["identifier"])]
+          runtimes.sort(key=lambda r: [int(x) for x in r["version"].split(".")], reverse=True)
+          iphones = [t for t in simctl("devicetypes") if t["name"].startswith("iPhone")]
+          for runtime in runtimes:
+              runs = {t["identifier"] for t in runtime.get("supportedDeviceTypes", [])} or {t["identifier"] for t in iphones}
+              names = {t["name"]: t["identifier"] for t in iphones if t["identifier"] in runs}
+              pick = next((names[n] for n in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15 Pro"] if n in names), None)
+              pick = pick or (sorted(names.values())[-1] if names else None)
+              if pick:
+                  print(runtime["identifier"], pick)
+                  break
+          PY
+          )"
           echo "runtime: $RUNTIME  type: $TYPE"
           UDID=$(xcrun simctl create PT-Test "$TYPE" "$RUNTIME")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -88,6 +130,13 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee xcodebuild-sim.log
+
+      # both halves build the same app: whichever saves first keeps the packages, the other's save is turned away
+      - name: Keep the compiled packages
+        continue-on-error: true
+        uses: ./.github/actions/ios-keep-packages
+        with:
+          log: xcodebuild-sim.log
 
       - name: Report compiler diagnostics
         if: always()
@@ -153,6 +202,7 @@ jobs:
           name: screenshot-diffs-${{ matrix.set }}
           path: shots/diff
           if-no-files-found: ignore
+          retention-days: 14
       - name: Upload screenshots
         if: always()
         continue-on-error: true
@@ -161,3 +211,5 @@ jobs:
           name: simulator-screens-${{ matrix.set }}
           path: shots
           if-no-files-found: ignore
+          # about 140 MB a half, two halves a push: kept two weeks, not GitHub's default 90 days
+          retention-days: 14

@@ -40,34 +40,25 @@
   </ul>
   <section class="install">
     <h2>Put it on your iPhone</h2>
-    <p>Sideload the IPA with AltStore or SideStore, then add the source once — new builds arrive as updates.</p>
+    <p>Download the IPA on your computer and drop it into <a href="https://sideloadly.io">Sideloadly</a> with your
+      iPhone plugged in. Sideloadly signs it with your Apple ID; a free Apple ID's signature lasts 7 days, and
+      Sideloadly can renew it over Wi-Fi. The app's Settings → Updates says when a newer build is out.</p>
     <div class="btns">
-      <a class="btn primary" href="altstore://source?url=https%3A%2F%2Fpageturner.pages.dev%2Faltstore.json">Add to AltStore</a>
-      <a class="btn primary" href="sidestore://source?url=https%3A%2F%2Fpageturner.pages.dev%2Faltstore.json">Add to SideStore</a>
-      <a class="btn" href="Pageturner.ipa">Download the IPA</a>
+      <a class="btn primary" href="Pageturner.ipa">Download the IPA</a>
+      <a class="btn" href="Pageturner-beta.ipa">Nightly build</a>
     </div>
-    <p style="margin-top:.9rem">Living on the edge? The nightly feed follows every build:
-      <code>pageturner.pages.dev/altstore-nightly.json</code></p>
+    <p style="margin-top:.9rem">The nightly follows every green build; the IPA is the latest release.</p>
   </section>
   <section class="install">
-    <h2>Or through FlareStore</h2>
-    <p>FlareStore reads the same source: open App Repositories, add this address, then sign a build with your
-      certificate and install it.</p>
+    <h2>Or on the phone with FlareStore</h2>
+    <p>FlareStore signs and installs without a computer: open App Repositories, add this source once, and new builds
+      arrive there — signed with your certificate, so a free Apple ID's 7 days no longer matter.</p>
     <div class="btns">
       <a class="btn primary" href="flarestore://viewSource=https://pageturner.pages.dev/flarestore.json">Add to FlareStore</a>
+      <a class="btn" href="flarestore://viewSource=https://pageturner.pages.dev/flarestore-nightly.json">Add the nightly</a>
     </div>
-    <p style="margin-top:.9rem"><code>pageturner.pages.dev/flarestore.json</code>, or the nightly one:
-      <code>pageturner.pages.dev/flarestore-nightly.json</code></p>
-  </section>
-  <section class="install">
-    <h2>One source, every app</h2>
-    <p>Add it once and every app of mine — Pageturner, Manitee and the rest — updates from it.</p>
-    <div class="btns">
-      <a class="btn primary" href="altstore://source?url=https%3A%2F%2Fpageturner.pages.dev%2Fapps.json">Add to AltStore</a>
-      <a class="btn primary" href="sidestore://source?url=https%3A%2F%2Fpageturner.pages.dev%2Fapps.json">Add to SideStore</a>
-      <a class="btn primary" href="flarestore://viewSource=https://pageturner.pages.dev/apps.json">Add to FlareStore</a>
-    </div>
-    <p style="margin-top:.9rem"><code>pageturner.pages.dev/apps.json</code></p>
+    <p style="margin-top:.9rem"><code>pageturner.pages.dev/flarestore.json</code> (nightly:
+      <code>pageturner.pages.dev/flarestore-nightly.json</code>)</p>
   </section>
   <div class="links">
     <a href="https://github.com/PossiblyPengu/PageTurner/releases/latest">Get the iPhone app</a>

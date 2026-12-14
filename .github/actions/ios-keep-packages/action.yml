@@ -1,0 +1,42 @@
+name: Keep the compiled Swift packages
+description: After a build that worked, saves the packages it compiled for the next run — only when they differ from what ios-env restored.
+
+inputs:
+  log:
+    description: "The xcodebuild log, whose 'Resolved source packages' list names the versions built."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The entry's name ends in a digest of the package versions xcodebuild resolved (and project.yml, whose project
+    # settings the packages build with too). The same digest as the entry restored means the packages are the ones it
+    # already holds, and nothing is uploaded; a new one (a Readium bump, a dependency's new release, a new Xcode)
+    # saves a new entry, which the next run's restore picks up as the most recent.
+    - name: Name the packages built
+      id: built
+      shell: bash
+      env:
+        LOG: ${{ inputs.log }}
+      run: |
+        resolved=$(sed -n '/^Resolved source packages:/,/^$/p' "$LOG" | sed 's/^ *//' | sort)
+        if [ -z "$resolved" ]; then
+          echo "::warning::$LOG names no resolved packages, so the compiled packages are not kept"
+          exit 0
+        fi
+        digest=$( { echo "$resolved"; cat project.yml; } | shasum -a 256 | cut -c1-16)
+        key="$PT_PACKAGES_PREFIX$digest"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        if [ "$key" = "$PT_PACKAGES_MATCHED" ]; then
+          echo "Compiled packages unchanged since $key" | tee -a "$GITHUB_STEP_SUMMARY"
+        else
+          echo "save=true" >> "$GITHUB_OUTPUT"
+          echo "Keeping the compiled packages as $key" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Save the compiled packages
+      if: steps.built.outputs.save == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ env.PT_PACKAGES_PATHS }}
+        key: ${{ steps.built.outputs.key }}

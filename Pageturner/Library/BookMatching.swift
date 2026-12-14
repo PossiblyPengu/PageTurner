@@ -14,19 +14,25 @@ enum BookMatch {
     /// that other catalogues do not, and any two sources may differ in accents,
     /// case or punctuation. Stripping all of that leaves words to compare.
     static func fold(_ value: String) -> String {
-        // NFD, then the combining marks out — "Alas de ónix" folds beside "onix".
-        var scalars = String.UnicodeScalarView()
-        for scalar in value.decomposedStringWithCanonicalMapping.unicodeScalars
-        where !(0x300 ... 0x36F).contains(Int(scalar.value)) {
-            scalars.append(scalar)
-        }
-        var s = String(scalars).lowercased()
+        var s = withoutMarks(value).lowercased()
         s = replacing(#"\([^)]*\)|\[[^\]]*\]"#, in: s, with: " ")
+        // "Pride & Prejudice" is "Pride and Prejudice" under another typesetter.
+        s = s.replacingOccurrences(of: "&", with: " and ")
         // Apostrophes are dropped rather than spaced out, so that "Ender's
         // Game" folds to "enders game" and not to "ender s game".
         s = replacing(#"['‘’]"#, in: s, with: "")
         s = replacing(#"[^\p{L}\p{N}]+"#, in: s, with: " ")
         return s.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// NFD, then the combining marks out — "Alas de ónix" folds beside "onix".
+    static func withoutMarks(_ value: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in value.decomposedStringWithCanonicalMapping.unicodeScalars
+        where !(0x300 ... 0x36F).contains(Int(scalar.value)) {
+            scalars.append(scalar)
+        }
+        return String(scalars)
     }
 
     private static let wordNumbers: [String: Int] = [
@@ -99,10 +105,25 @@ enum BookMatch {
     /// the wrong artwork with full confidence. A record carrying no number is
     /// taken to be the first volume, which is what it invariably turns out to
     /// be.
-    static func volumesAgree(_ want: String, _ got: String) -> Bool {
+    ///
+    /// `position` is the candidate's place in its series where the catalogue
+    /// says so outright — Hardcover does — rather than in its title. And a book
+    /// whose number comes only from Goodreads' series note, under a title of
+    /// its own, is matched by that title: "Cursed Fates (Zodiac Academy, #5)" is
+    /// the only book called Cursed Fates, and the catalogues file it as plain
+    /// "Cursed Fates". That does not hold when the title is the series' own
+    /// name, which is the Gas Station case again.
+    static func volumesAgree(_ want: String, _ got: String, position: Double? = nil) -> Bool {
         guard let a = volumeOf(want) else { return true }
-        guard let b = volumeOf(got) else { return a <= 1 }
-        return a == b
+        if let b = volumeOf(got) { return a == b }
+        let placed = position.map(\.isFinite) ?? false
+        if placed, position == Double(a) { return true }
+        // a position from another series the book also belongs to — Discworld's City Watch against Discworld
+        // itself — does not outvote a title of its own
+        let bare = bareTitle(want)
+        let series = group(#"\(([^,)#]+?)[,\s]*#[\d.]+\)"#, in: want) ?? ""
+        if volumeOf(bare) == nil, fold(bare) == fold(got), fold(series) != fold(bare) { return true }
+        return !placed && a <= 1
     }
 
     /// The phrasings worth trying for a title, best first.
@@ -146,18 +167,45 @@ enum BookMatch {
         return stripped.isEmpty ? title : stripped
     }
 
+    /// A title up to where its subtitle starts: "Dune" of "Dune: Book One",
+    /// "Babel" of "Babel, or The Necessity of Violence".
+    static func mainTitle(_ title: String) -> String {
+        let plain = replacing(#"\([^)]*\)|\[[^\]]*\]"#, in: title, with: " ")
+        guard let re = regex(#"\s*:\s*|\s+[-–—]+\s+|\s*[–—]\s*|\s*--\s*|,\s+(?=or\s)"#, [.caseInsensitive]),
+              let m = re.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)),
+              let r = Range(m.range, in: plain)
+        else { return plain.trimmingCharacters(in: .whitespaces) }
+        let head = plain[..<r.lowerBound].trimmingCharacters(in: .whitespaces)
+        return head.isEmpty ? plain : head
+    }
+
+    /// What an edition adds to a title without making it another book.
+    private static let editionWords: Set<String> = [
+        "a", "an", "novel", "edition", "anniversary", "illustrated", "deluxe", "special", "collectors", "collector",
+        "unabridged", "paperback", "hardcover", "hardback", "ebook", "reprint", "classic", "classics", "revised",
+        "expanded", "updated", "international",
+    ]
+
     /// Whether two titles name the same book.
     ///
-    /// Editions disagree about subtitles — "Dune" against "Dune: Book One" — so
-    /// a whole-word prefix counts, but only when the shorter title is long
-    /// enough to mean something. Without that floor, "It" would match half the
-    /// catalogue.
+    /// Editions disagree about subtitles — "Dune" against "Dune: Book One" — so a
+    /// title counts when it is the other's main title, the part before the
+    /// colon (or the dash, or ", or"). Words simply carried on after it do not:
+    /// "It" is not "It Ends with Us", "The Shining" is not "The Shining
+    /// Collection", and "The Hobbit" is not "The Hobbit & The Lord of the Rings"
+    /// — the three of them found on Hardcover for exactly those searches. The
+    /// one run-on allowed is an edition's own description of itself: "Dune
+    /// Deluxe Edition", "Circe: A Novel".
     static func titlesMatch(_ want: String, _ got: String) -> Bool {
         let a = fold(want), b = fold(got)
         if a.isEmpty || b.isEmpty { return false }
         if a == b { return true }
+        if fold(mainTitle(want)) == b || a == fold(mainTitle(got)) { return true }
         let (short, long) = a.count <= b.count ? (a, b) : (b, a)
-        return short.count >= 8 && long.hasPrefix(short + " ")
+        guard long.hasPrefix(short + " ") else { return false }
+        return long.dropFirst(short.count + 1).split(separator: " ").allSatisfy { word in
+            editionWords.contains(String(word)) || matches(#"^\d+(st|nd|rd|th)$"#, in: String(word))
+        }
     }
 
     /// Split a credit that names several people into the individual names.
@@ -191,5 +239,158 @@ enum BookMatch {
         return credits.contains { credit in
             splitAuthors(credit).contains { nameKey($0) == a }
         }
+    }
+
+    /// The people a credit line names. Apple writes "A & B", Hardcover, Google
+    /// and Audible "A, B" — but "Herbert, Frank" is one person, surname first,
+    /// the way an EPUB's file-as name and a library catalogue write it.
+    static func people(_ credit: String) -> [String] {
+        let parts = replacing(#"\s*;\s*|\s*&\s*|\s+and\s+"#, in: credit, with: "\u{1}", options: [.caseInsensitive])
+            .split(separator: "\u{1}").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return parts.flatMap { part -> [String] in
+            let pieces = part.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard pieces.count >= 2 else { return [part] }
+            if pieces.allSatisfy({ $0.contains(" ") }) { return pieces }
+            if pieces.count == 2, !pieces[0].contains(" ") { return ["\(pieces[1]) \(pieces[0])"] }
+            return [part]
+        }
+    }
+
+    /// Whether a credit line names the person (or one of the people) asked for, however each side writes them.
+    static func creditsAgree(_ want: String, _ credit: String) -> Bool {
+        let got = Set(people(credit).compactMap(nameKey))
+        return people(want).contains { nameKey($0).map(got.contains) ?? false }
+    }
+
+    // MARK: - Offshoots and translations
+
+    /// Words that mark an omnibus rather than the book itself.
+    static let bundle =
+        #"\b(box(ed)?[\s-]?set|collection set|books? set|\d+[\s-]books?|omnibus|bundle|trilogy set|series set)\b"#
+
+    /// Study aids and companions that ride on a bestseller's title.
+    static let studyAid =
+        #"\b(summary|summaries|study guide|analysis|workbook|sparknotes|cliffsnotes|quicklet|movie guide|reader'?s guide|after reading|unofficial)\b"#
+
+    /// What a record says about itself when it is not the book but something made from it, sold beside it or bound
+    /// up with it, in families. A family is only held against a record when the book's own title has none of it —
+    /// "The Notebook" is a novel, "Circe: Madeline Miller Notebook" is stationery, and a box set asked for may be
+    /// listed as "Books 1-7".
+    private static let offshoot: [[String]] = [
+        // several books in one
+        [
+            bundle,
+            #"\b(books?|volumes?|vols?\.?|parts?)\s*\d+\s*(-|–|—|to|through|and|&)\s*\d+\b"#,
+            #"\b(collection|omnibus|anthology|trilogy|duology|quartet|complete series|series collection)\b"#,
+        ],
+        // written about it
+        [
+            studyAid,
+            #"\b(spark ?notes|cliff'?s? ?notes|conversation starters|discussion (guide|questions)|book club (guide|kit)|lesson plans?|teacher'?s guide|literature guide)\b"#,
+            #"\bthe (art|making|science|world|worlds|philosophy|unofficial|official) of\b"#,
+        ],
+        // sold beside it
+        [#"\b(companion|colou?ring|activity book|sticker book|quiz|trivia|puzzles?|cookbook|notebook|journal|planner|calendar)\b"#],
+        // retold in another form
+        [#"\b(graphic novel|manga|comics?|dramati[sz]ed|full[- ]cast|radio (play|drama)|audio drama|screenplay|novelization|picture book|board book|young readers'? edition|adapted for)\b"#],
+        // a taste of it
+        [#"\b(sampler|excerpt|sneak peek|preview|first \d+ chapters)\b"#],
+        // one half of an audiobook split in two: "Part 1 of 2", "It [1/2]"
+        [#"\bpart \d+ of \d+\b"#, #"\b\d{1,2}\s*/\s*\d{1,2}\b"#],
+    ]
+
+    /// A title with Goodreads' series note taken out, the rest kept as written.
+    private static func plainTitle(_ title: String) -> String {
+        withoutMarks(replacing(#"\(([^)]*?)(#\s*[\d.]+|\bbook\s+\d+|\bvol(ume)?\.?\s*\d+)\s*\)"#,
+                               in: title, with: " ", options: [.caseInsensitive]))
+    }
+
+    /// Whether a record is something made from the book rather than the book: a box set or a two-in-one, a summary,
+    /// a graphic novel, a colouring book, half of a split audiobook, or a title that names the book's author in the
+    /// third person ("Stieg Larsson's The Girl with the Dragon Tattoo: A Graphic Novel"). The title check lets these
+    /// through whenever their main title is the book's own — Hardcover answered "Harry Potter and the Sorcerer's
+    /// Stone" with "…: Spark Notes", crediting J.K. Rowling beside SparkNotes, so the author check passed as well.
+    static func isOffshoot(_ want: String, author: String, _ got: String) -> Bool {
+        let a = plainTitle(want), b = plainTitle(got)
+        func has(_ title: String, _ family: [String]) -> Bool { family.contains { matches($0, in: title) } }
+        if offshoot.contains(where: { has(b, $0) && !has(a, $0) }) { return true }
+        // two titles bound as one: "The Silent Patient / The Maidens"
+        if matches(#"\s[/+]\s"#, in: b), !matches(#"\s[/+]\s"#, in: a) { return true }
+
+        let surname = fold(people(author).first ?? "").split(separator: " ").last.map(String.init) ?? ""
+        guard surname.count >= 3 else { return false }
+        let name = NSRegularExpression.escapedPattern(for: surname)
+        let named = #"\b("# + name + #"['’]s|by\s+(\S+\s+){0,3}"# + name + #")\b"#
+        return matches(named, in: b.lowercased()) && !matches(named, in: a.lowercased())
+    }
+
+    /// A title that says it is a translation: "It (Spanish Edition)", "Verity (Edición en español)", "Onyx Storm –
+    /// Deutsche Ausgabe". The title check cannot see these — the bracket folds away and the rest is the English title.
+    private static let foreignEdition =
+        #"\b((spanish|french|german|italian|portuguese|brazilian|dutch|polish|russian|japanese|chinese|korean|turkish|swedish|norwegian|danish|finnish|czech|hungarian|greek|hebrew|arabic|hindi|catalan|romanian|ukrainian|vietnamese|indonesian|thai)\s+(edition|version|language|translation)|edicion en espanol|en espanol|version espanola|deutsche ausgabe|auf deutsch|edition francaise|en francais|edizione italiana|in italiano|edicao (em )?portugues|em portugues|nederlandse editie|wydanie polskie)\b"#
+
+    /// Words common in English prose and rare elsewhere.
+    private static let englishWords: Set<String> = Set((
+        "the and of to with his her she he that for from this who their they when into has " +
+        "have are were been would which what after about its you your but not by him them " +
+        "there out new one").split(separator: " ").map(String.init))
+
+    /// Words common in the languages a translation of an English book is most often in, and rare in English:
+    /// Spanish, French, German, Italian, Portuguese, Dutch, the Scandinavian languages and Polish.
+    private static let otherWords: Set<String> = Set((
+        "el la los las y que del una por con para es su sus se lo como mas pero sobre entre " +
+        "cuando muy tambien ya este esta anos vida " +
+        "le les et est une des du dans qui sur avec au aux ce cette il elle sont pas ne sa ses " +
+        "mais tout etre fait " +
+        "der die das und ist nicht ein eine einen einem einer sie mit dem zu auf fur sich " +
+        "auch von wird werden sein seine ihr ihre nach wie aus bei oder noch nur uber wenn zum " +
+        "zur im vom " +
+        "di che gli della delle dei per un non sono nel nella alla lei lui suo sua anche ma " +
+        "piu questo " +
+        "os da dos uma nao em ele ela seu ao na pelo pela " +
+        "het een van en niet dat zijn op voor ook naar maar hij zij haar wordt deze " +
+        "och att det som ar pa med av inte har og af til ikke jeg hun han " +
+        "sie nie ze jest jak dla jego jej przez oraz").split(separator: " ").map(String.init))
+
+    private static func count(_ pattern: String, in s: String) -> Int {
+        regex(pattern)?.numberOfMatches(in: s, range: NSRange(s.startIndex..., in: s)) ?? 0
+    }
+
+    /// Whether a passage is plainly not in English: mostly in a script other than Latin, or prose whose common words
+    /// are another language's. Too short to tell is not foreign.
+    static func looksForeign(_ text: String?) -> Bool {
+        let plain = replacing("<[^>]*>", in: text ?? "", with: " ")
+        let letters = count(#"\p{L}"#, in: plain)
+        if letters >= 10, Double(count(#"\p{Latin}"#, in: plain)) / Double(letters) < 0.5 { return true }
+        let words = fold(plain).split(separator: " ").map(String.init)
+        guard words.count >= 8 else { return false }
+        var english = 0, other = 0
+        for word in words {
+            if englishWords.contains(word) { english += 1 } else if otherWords.contains(word) { other += 1 }
+        }
+        return other >= 3 && Double(other) / Double(words.count) >= 0.12 && other > english * 2
+    }
+
+    /// Whether a record is a translation: its catalogue says so, its title says so, or its blurb is in another
+    /// language. Both readers read in English, and a German blurb or a Spanish jacket on an English book is the
+    /// language mix-up readers keep reporting.
+    static func isForeign(title: String, description: String? = nil, language: String? = nil) -> Bool {
+        let code = (language ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        if !code.isEmpty, !matches(#"^(en|eng|english)([-_].*)?$"#, in: code) { return true }
+        if matches(foreignEdition, in: plainTitle(title).lowercased()) { return true }
+        return looksForeign(title) || looksForeign(description)
+    }
+
+    /// Whether a catalogue record is the book asked about: the same title and author, the same volume of a run, the
+    /// book itself and not something made from it, and in English — BookMaster's `sameBook`. `authors` are the
+    /// record's credit lines; `phrase` is the title as it was searched for, when a shorter phrasing found the record.
+    static func sameBook(title: String, author: String, foundTitle: String, authors: [String],
+                         position: Double? = nil, description: String? = nil, language: String? = nil,
+                         phrase: String? = nil) -> Bool {
+        titlesMatch(phrase ?? bareTitle(title), foundTitle)
+            && authors.contains { creditsAgree(author, $0) }
+            && volumesAgree(title, foundTitle, position: position)
+            && !isOffshoot(title, author: author, foundTitle)
+            && !isForeign(title: foundTitle, description: description, language: language)
     }
 }

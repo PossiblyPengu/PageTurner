@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""Write an AltStore / SideStore source (altstore.json) for a built Pageturner.ipa.
+"""Write the store source (altstore.json) for a built Pageturner.ipa — the feed FlareStore adds, and the one
+AltStore and SideStore read too. The app's own Settings → Updates reads `update.json` instead
+(`make-update-feed.py`); this is only the source a signing store browses.
 
 usage: make-altstore-source.py <Pageturner.ipa> <owner/repo> <download-url> <out.json> [variant]
                                [--alias-url URL] [--notes FILE] [--previous FILE] [--news-url URL]
                                [--source-url URL]
 
-`variant` distinguishes parallel channels ("" for nightly, "stable" for tagged releases) so a
-source added for each doesn't share one identifier inside SideStore.
+`variant` distinguishes parallel channels ("" for nightly, "stable" for tagged releases) so a source added for
+each doesn't share one identifier inside the store.
 
 `download-url` is the immutable URL of *this* build's IPA (its release tag) — it's what the new
 `versions` entry keeps. `--alias-url` is the rolling alias (ios-latest / ios-stable) the app-level
-fields point at, so SideStore's quick fields always fetch the newest build. `--previous` merges the
+fields point at, so the store's quick fields always fetch the newest build. `--previous` merges the
 published source's `versions`/`news` forward (newest first, capped) so the source grows a real
 history instead of a single row. Entries from before this existed point at a rolling alias — they
 would install today's IPA under an old version's name, so they're dropped. `--notes` is the "what's
 new" text for this version and its news item. `--news-url` is where a tap on the news item goes.
-`--source-url` is the feed's own canonical address (SideStore uses it to re-fetch faster).
+`--source-url` is the feed's own canonical address.
 
 The version, build number, minimum iOS and bundle id are read from the IPA itself, so the source can never
 disagree with the file it points at — and the `privacy` map is every NS*UsageDescription key in its
@@ -138,7 +140,7 @@ app = {
     "versions": versions,
     "appPermissions": {"entitlements": [], "privacy": privacy},
 }
-# what the source page in AltStore and SideStore says: short, and true of the channel it is
+# what the source page in the store says: short, and true of the channel it is
 source_subtitle = "Each tagged release" if variant == "stable" else "Every green build"
 source_description = (
     "The tagged releases of Pageturner, with what changed in each." if variant == "stable"
@@ -156,6 +158,6 @@ source = {
     "news": news,
 }
 if source_url:
-    source["sourceURL"] = source_url   # SideStore: re-fetch the feed from its canonical address
+    source["sourceURL"] = source_url   # re-fetch the feed from its canonical address
 Path(out).write_text(json.dumps(source, indent=2) + "\n")
 print(f"{bundle} {version} ({build}), {size} bytes, {len(versions)} version(s), privacy {sorted(privacy)} -> {out}")
