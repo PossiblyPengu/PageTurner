@@ -21,6 +21,7 @@ struct BMShelfPage: View {
                     }
                     .padding(.top, 40)
                 } else {
+                    next(rows, mine)
                     ForEach(BMShelf.groups(rows)) { group in
                         VStack(alignment: .leading, spacing: 10) {
                             PTRunningHead(title: group.title, folio: "\(group.rows.count)")
@@ -57,6 +58,65 @@ struct BMShelfPage: View {
             }
         }
         return out
+    }
+
+    /// The book the shelf is pointing at — what BookMaster has queued, or the one being read — with its jacket and how
+    /// far in it is: the one thing at the top of the page, and the way straight back into a book.
+    @ViewBuilder
+    private func next(_ rows: [BMShelfRow], _ mine: [String: Book]) -> some View {
+        if let row = rows.first(where: { $0.upNext != nil }) ?? rows.first(where: { $0.status == "reading" }) {
+            let book = mine[row.userBookId]
+            Button {
+                if let book { router.open(book, library: library) }
+            } label: {
+                HStack(alignment: .top, spacing: 14) {
+                    RemoteCover(urls: row.coverURLs, jacket: (row.title, row.author ?? ""))
+                        .frame(width: 66, height: 99)
+                        .ptBound(pages: false)
+                    VStack(alignment: .leading, spacing: 5) {
+                        PTEyebrow(row.upNext != nil ? "Up next" : "Reading now", colour: Color.ptAccent)
+                        Text(row.title)
+                            .font(.ptDisplay(.headline))
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                        if let author = row.author, !author.isEmpty {
+                            Text(author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        PTRibbon(fraction: share(row))
+                            .padding(.top, 2)
+                        HStack(spacing: 6) {
+                            Text(shareLine(row)).font(.caption2.weight(.semibold)).foregroundStyle(Color.ptMuted)
+                            if book != nil {
+                                Spacer(minLength: 0)
+                                Label("Read", systemImage: "book")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Color.ptAccent)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .ptCard(cornerRadius: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(book == nil)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(book == nil ? "" : "Opens the book")
+        }
+    }
+
+    /// How far into a row the reader is, 0…1: BookMaster sends a percentage or a fraction.
+    private func share(_ row: BMShelfRow) -> Double {
+        guard let percent = row.percent, percent > 0 else { return 0 }
+        return min(max(percent <= 1 ? percent : percent / 100, 0), 1)
+    }
+
+    /// "62% read", or where the row stands when it has not been started.
+    private func shareLine(_ row: BMShelfRow) -> String {
+        let percent = share(row)
+        return percent > 0 ? "\(Int((percent * 100).rounded()))% read" : BMShelf.label(forStatus: row.status)
     }
 
     /// One row of the shelf: its jacket, title, author and where it stands — tapping opens the book, when the
@@ -126,7 +186,9 @@ struct BMStatsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                hero
+                // the day against its goal, the streak and the week — the card the Reading tab shows, with the goals
+                // it sets and the fuller sheet behind it
+                ReadingGoalCard()
                 figures
                 chart
                 books
@@ -138,26 +200,10 @@ struct BMStatsPage: View {
         .ptSoftScrollEdges()
     }
 
-    /// This week, on the poured surface — the one loud thing on the page.
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PTEyebrow("This week", colour: .white.opacity(0.92))
-            Text(ReadingStats.duration(minutes: stats.minutesLast7Days))
-                .font(.ptDisplay(.largeTitle))
-                .foregroundStyle(.white)
-            Text(stats.currentStreak == 1 ? "1 day in a row" : "\(stats.currentStreak) days in a row")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.92))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .ptHero(cornerRadius: 26)
-    }
-
-    /// Today, all time and the longest run.
+    /// The week, all time and the best run.
     private var figures: some View {
         HStack(spacing: 12) {
-            figure("Today", ReadingStats.duration(minutes: stats.minutesToday))
+            figure("This week", ReadingStats.duration(minutes: stats.minutesLast7Days))
             figure("All time", ReadingStats.duration(minutes: stats.minutesTotal))
             figure("Best", stats.longestStreak == 1 ? "1 day" : "\(stats.longestStreak) days")
         }

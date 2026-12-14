@@ -146,3 +146,242 @@ enum ReadingTrends {
         }
     }
 }
+
+
+/// The last year of reading, a month at a time: every day of every month with what was read on it and the sittings
+/// that made it, so the Reading Stats calendar can shade a day and say what it holds. A month nothing was read in is
+/// kept, empty. Pure, like `ReadingStats`: a `Calendar` and "now" come in, so the day and month boundaries can be
+/// checked off-device.
+struct ReadingCalendar: Equatable {
+    struct Day: Equatable, Identifiable {
+        /// Start of the day.
+        var date: Date
+        var minutes: Double
+        /// The sittings on it, oldest first.
+        var sessions: [ReadingSession]
+        var id: Date { date }
+    }
+
+    struct Month: Equatable, Identifiable {
+        /// The first of the month.
+        var date: Date
+        /// The month's every day, with the empty days either side of it that finish its first and last weeks, so the
+        /// grid lines up under the weekday names. A blank is not a day.
+        var days: [Day?]
+        /// Every minute read in it.
+        var minutes: Double
+        var id: Date { date }
+    }
+
+    /// The last `count` months, oldest first, ending with the month `ending` is in. A month nothing was read in is kept,
+    /// empty — the calendar shows a quiet month rather than skipping it, and a sitting with no minutes is not reading.
+    static func months(
+        _ sessions: [ReadingSession], ending: Date = Date(), count: Int = 12, calendar: Calendar = .current
+    ) -> [Month] {
+        let first = calendar.dateInterval(of: .month, for: ending)?.start ?? calendar.startOfDay(for: ending)
+        var perDay: [Date: [ReadingSession]] = [:]
+        for session in sessions where session.minutes > 0 && session.minutes.isFinite {
+            perDay[calendar.startOfDay(for: session.end), default: []].append(session)
+        }
+
+        var months: [Month] = []
+        for back in (0 ..< max(count, 0)).reversed() {
+            guard let start = calendar.date(byAdding: .month, value: -back, to: first),
+                  let range = calendar.range(of: .day, in: .month, for: start)
+            else { continue }
+            // the empty days before the first: the weekday it starts on, counted from the calendar's own first
+            let lead = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
+            var days = [Day?](repeating: nil, count: lead)
+            var minutes = 0.0
+            for day in range {
+                guard let date = calendar.date(byAdding: .day, value: day - 1, to: start) else { continue }
+                let taken = (perDay[date] ?? []).sorted { $0.end < $1.end }
+                let read = taken.reduce(0.0) { $0 + $1.minutes }
+                minutes += read
+                days.append(Day(date: date, minutes: read, sessions: taken))
+            }
+            // …and after the last, so the last week is a whole one
+            while days.count % 7 != 0 { days.append(nil) }
+            months.append(Month(date: start, days: days, minutes: minutes))
+        }
+        return months
+    }
+}
+
+
+/// A year of reading, worked out from its sittings: what was read and listened to, the books it reached the end of, the
+/// longest streak, the month it went into most, the books and authors it went into, and how it compares with the year
+/// before. Pure, like `ReadingStats`: a `Calendar` and the authors by book come in, so it can be checked off-device.
+struct ReadingYear: Equatable {
+    struct MonthTotal: Equatable, Identifiable {
+        /// 1…12.
+        var month: Int
+        var minutes: Double
+        var id: Int { month }
+    }
+
+    struct AuthorTotal: Equatable, Identifiable {
+        var name: String
+        var minutes: Double
+        var id: String { name }
+    }
+
+    var year: Int
+    /// Everything read and listened to.
+    var minutes = 0.0
+    /// The part of it that was listened to.
+    var listenMinutes = 0.0
+    var sessionCount = 0
+    /// The days something was read on.
+    var daysRead = 0
+    /// The books a sitting in it reached the end of.
+    var booksFinished = 0
+    var longestStreak = 0
+    /// The month read most, nil for a year nothing was read in.
+    var bestMonth: MonthTotal?
+    /// Most time first.
+    var books: [ReadingStats.BookTotal] = []
+    /// Most time first.
+    var authors: [AuthorTotal] = []
+    /// Everything read the year before, for the comparison.
+    var previousMinutes = 0.0
+
+    /// The sittings of `year` — and of the year before it, for the comparison. `authors` names each book's author;
+    /// a book from before the log kept authors for still gathers under nothing.
+    static func compute(
+        _ sessions: [ReadingSession], year: Int, authors: [UUID: String] = [:], calendar: Calendar = .current
+    ) -> ReadingYear {
+        var report = ReadingYear(year: year)
+        var perDay: [Date: Double] = [:]
+        var perMonth: [Int: Double] = [:]
+        var books: [UUID: ReadingStats.BookTotal] = [:]
+        var byAuthor: [String: Double] = [:]
+        var finished: Set<UUID> = []
+
+        for session in sessions where session.minutes > 0 && session.minutes.isFinite {
+            let sittingYear = calendar.component(.year, from: session.end)
+            if sittingYear == year - 1 {
+                report.previousMinutes += session.minutes
+                continue
+            }
+            guard sittingYear == year else { continue }
+
+            report.minutes += session.minutes
+            report.sessionCount += 1
+            if session.audio { report.listenMinutes += session.minutes }
+            perDay[calendar.startOfDay(for: session.end), default: 0] += session.minutes
+            perMonth[calendar.component(.month, from: session.end), default: 0] += session.minutes
+
+            var total = books[session.bookID]
+                ?? ReadingStats.BookTotal(bookID: session.bookID, title: session.title, minutes: 0, audio: session.audio)
+            total.minutes += session.minutes
+            total.title = session.title   // the most recent name wins
+            books[session.bookID] = total
+
+            if let author = authors[session.bookID]?.trimmingCharacters(in: .whitespacesAndNewlines), !author.isEmpty {
+                byAuthor[author, default: 0] += session.minutes
+            }
+            // a sitting that reached the end of the book finished it
+            if session.progressEnd >= 0.995 { finished.insert(session.bookID) }
+        }
+
+        report.daysRead = perDay.count
+        report.booksFinished = finished.count
+        report.books = books.values.sorted {
+            $0.minutes != $1.minutes ? $0.minutes > $1.minutes : $0.title < $1.title
+        }
+        report.authors = byAuthor.map { AuthorTotal(name: $0.key, minutes: $0.value) }
+            .sorted { $0.minutes != $1.minutes ? $0.minutes > $1.minutes : $0.name < $1.name }
+        report.bestMonth = perMonth.max { $0.value < $1.value }.map {
+            MonthTotal(month: $0.key, minutes: $0.value)
+        }
+
+        // the longest run of days that count for a streak, run as `ReadingStats` runs them
+        var run = 0
+        var previous: Date?
+        for date in perDay.filter({ $0.value >= ReadingStats.streakMinutes }).keys.sorted() {
+            if let previous, calendar.date(byAdding: .day, value: 1, to: previous) == date { run += 1 } else { run = 1 }
+            report.longestStreak = max(report.longestStreak, run)
+            previous = date
+        }
+        return report
+    }
+
+    /// The years the log reaches back through, oldest first, ending with the year `now` is in — the picker's own list.
+    static func years(
+        _ sessions: [ReadingSession], now: Date = Date(), calendar: Calendar = .current
+    ) -> [Int] {
+        let this = calendar.component(.year, from: now)
+        let earliest = sessions.map { calendar.component(.year, from: $0.end) }.min() ?? this
+        return Array(min(earliest, this) ... this)
+    }
+}
+
+
+extension ReadingYear {
+    /// The year's goal — a number of books finished, or of hours read and listened to. Off unless the reader sets one
+    /// (`AppPrefs.annualGoalAmount` 0), so nothing is drawn for a goal nobody asked for.
+    struct Goal: Equatable {
+        enum Kind: String, CaseIterable, Identifiable {
+            case books, hours
+            var id: String { rawValue }
+            var label: String { self == .books ? "Books" : "Hours" }
+            /// What the amount is counted in — "20 books", "100h".
+            var unit: String { self == .books ? "books" : "h" }
+            /// The amounts the picker offers; none is "off".
+            var amounts: [Int] { self == .books ? Goal.bookAmounts : Goal.hourAmounts }
+        }
+
+        var kind: Kind
+        /// Books, or hours — never less than one, so a goal can't divide by nothing.
+        var amount: Int
+
+        static let bookAmounts = [5, 10, 12, 20, 24, 30, 50, 100]
+        static let hourAmounts = [12, 24, 50, 100, 150, 200, 300, 500]
+
+        /// The goal the reader set, nil while it is off.
+        static var current: Goal? {
+            guard AppPrefs.annualGoalAmount > 0 else { return nil }
+            return Goal(kind: Kind(rawValue: AppPrefs.annualGoalKind) ?? .books, amount: AppPrefs.annualGoalAmount)
+        }
+
+        static func set(kind: Kind, amount: Int) {
+            AppPrefs.annualGoalKind = kind.rawValue
+            AppPrefs.annualGoalAmount = max(amount, 0)
+        }
+
+        /// How much of it `report` reaches, 0…1.
+        func progress(_ report: ReadingYear) -> Double {
+            let aim = Double(max(amount, 1))
+            let done = kind == .books ? Double(report.booksFinished) : report.minutes / 60
+            let share = done / aim
+            return share.isFinite ? min(max(share, 0), 1) : 0
+        }
+
+        /// Whether the year has reached it.
+        func done(_ report: ReadingYear) -> Bool { progress(report) >= 1 }
+
+        /// "12 of 20 books", or "8h 30m of 100h".
+        func label(_ report: ReadingYear) -> String {
+            let aim = "\(max(amount, 1))\(kind == .books ? " books" : "h")"
+            return kind == .books
+                ? "\(report.booksFinished) of \(aim)"
+                : "\(ReadingStats.duration(minutes: report.minutes)) of \(aim)"
+        }
+
+        /// How the goal itself reads: "20 books", "100h".
+        var aim: String { "\(max(amount, 1))\(kind == .books ? " books" : "h")" }
+    }
+}
+
+extension ReadingYear {
+    /// The minutes read in the calendar year `now` is in, at this reader's own day boundaries.
+    static func minutesThisYear(
+        _ sessions: [ReadingSession], now: Date = Date(), calendar: Calendar = .current
+    ) -> Double {
+        let year = calendar.component(.year, from: now)
+        return sessions
+            .filter { $0.minutes > 0 && $0.minutes.isFinite && calendar.component(.year, from: $0.end) == year }
+            .reduce(0) { $0 + $1.minutes }
+    }
+}

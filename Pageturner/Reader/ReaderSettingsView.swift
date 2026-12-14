@@ -7,11 +7,15 @@ struct ReaderSettingsView: View {
     @Binding var settings: ReaderSettings
     /// False for PDFs and comics, whose pages are fixed: font, spacing and margins are hidden.
     var adjustsType = true
+    /// Whether this book keeps a look of its own, and the way to take one up or let it go.
+    var usesOwnLook = false
+    var onKeepLook: () -> Void = {}
+    var onResetLook: () -> Void = {}
 
     var body: some View {
         PTForm {
             Section {
-                ThemePicker(theme: $settings.theme)
+                ThemePicker(theme: $settings.theme, font: settings.font)
             }
             if adjustsType {
                 Section {
@@ -26,8 +30,13 @@ struct ReaderSettingsView: View {
                         ForEach(ReaderSettings.FontChoice.allCases) {
                             Text($0.label).tag($0)
                         }
+                        // a face of the reader's own keeps its name here while it is the one in use; the list below picks it
+                        if let custom = settings.font.customFamily {
+                            Text(custom).tag(settings.font)
+                        }
                     }
                 }
+                CustomFontsSection(font: $settings.font)
             }
             Section {
                 HStack(spacing: 12) {
@@ -51,7 +60,24 @@ struct ReaderSettingsView: View {
                     ReaderMoreOptions(settings: $settings, adjustsType: adjustsType)
                 }
             }
+            Section {
+                Toggle("Use for this book", isOn: usingOwnLook)
+                if usesOwnLook {
+                    Button("Reset to the Shared Look", role: .destructive) { onResetLook() }
+                }
+            } header: {
+                Text("This Book")
+            } footer: {
+                Text(usesOwnLook
+                     ? "Its page, type and read-aloud speed stay with it, and so does the speed it is listened to at. Reset puts the book back on your shared look."
+                     : "On, this book keeps its own page, type and read-aloud speed, apart from your other books.")
+            }
         }
+    }
+
+    /// The switch: on keeps this book's look to itself, off puts the book back on the shared one.
+    private var usingOwnLook: Binding<Bool> {
+        Binding(get: { usesOwnLook }, set: { on in on ? onKeepLook() : onResetLook() })
     }
 }
 
@@ -163,39 +189,221 @@ struct ReadAloudSheetContent: View {
     }
 }
 
-/// The five page palettes as little "Aa" tiles, in the colours they will have.
+/// The five page palettes as little "Aa" tiles, in the colours they will have — and, under **Your Themes**, the
+/// palettes the reader made: each swiped away, and **New Theme…** for another.
 private struct ThemePicker: View {
     @Binding var theme: ReaderSettings.ThemeChoice
+    /// The face the editor's sample page is set in.
+    var font: ReaderSettings.FontChoice = .book
+    /// The palettes the reader made, read again whenever one is added or swiped away.
+    @State private var yours = PageThemes.all
+    /// The palette being made.
+    @State private var composing = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(ReaderSettings.ThemeChoice.allCases) { choice in
-                let selected = theme == choice
-                Button { theme = choice } label: {
-                    VStack(spacing: 6) {
-                        Text("Aa")
-                            .font(.system(.title3, design: .serif).weight(.semibold))
-                            .foregroundStyle(Color(rgb: choice.text))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(Color(rgb: choice.background), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(
-                                        selected ? Color.ptAccent : Color.secondary.opacity(0.35),
-                                        lineWidth: selected ? 3 : 1))
-                        Text(choice.label)
-                            .font(.caption2)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ForEach(ReaderSettings.ThemeChoice.allCases) { choice in
+                    tile(choice, swiped: nil)
+                }
+            }
+            if !yours.isEmpty {
+                PTRunningHead(title: "Your Themes", folio: "\(yours.count)")
+                    .padding(.top, 2)
+                HStack(spacing: 10) {
+                    ForEach(yours) { palette in
+                        tile(.custom(palette.name), swiped: palette.name)
                     }
-                    .contentShape(Rectangle())
+                }
+            }
+            Button { composing = true } label: {
+                Label("New Theme…", systemImage: "plus")
+            }
+            .padding(.top, 2)
+        }
+        .padding(.vertical, 4)
+        .sheet(isPresented: $composing) {
+            ThemeComposer(font: font) { palette in
+                PageThemes.add(palette)
+                yours = PageThemes.all
+                theme = .custom(palette.name)
+            }
+        }
+    }
+
+    /// One palette as a tile — one of the reader's own is swiped away, and the book goes back to Paper when it was in it.
+    private func tile(_ choice: ReaderSettings.ThemeChoice, swiped: String?) -> some View {
+        let selected = theme == choice
+        return Button { theme = choice } label: {
+            VStack(spacing: 6) {
+                Text("Aa")
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(Color(rgb: choice.text))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color(rgb: choice.background), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                selected ? Color.ptAccent : Color.secondary.opacity(0.35),
+                                lineWidth: selected ? 3 : 1))
+                Text(choice.label)
+                    .font(.caption2)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(choice.label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    guard let name = swiped,
+                          abs(value.translation.width) > abs(value.translation.height),
+                          value.translation.width < -40 else { return }
+                    remove(name)
+                })
+        .accessibilityAction(named: "Remove Theme") {
+            if let name = swiped { remove(name) }
+        }
+    }
+
+    /// Forget a palette: a book set in it goes back to Paper.
+    private func remove(_ name: String) {
+        if theme == .custom(name) { theme = .paper }
+        PageThemes.remove(named: name)
+        yours = PageThemes.all
+    }
+}
+
+/// The editor for a page palette, over the Reading sheet: a live sample page on top — a paragraph in the chosen face and
+/// ink over the page's colour — a row of five page colours and a row of five ink colours under it, and the palette's name
+/// beneath them. Save is the one button in the seal; Cancel puts it away.
+private struct ThemeComposer: View {
+    /// The face the sample page is set in — the reader's own type.
+    var font: ReaderSettings.FontChoice = .book
+    /// Called with the palette Save makes.
+    let onSave: (PagePalette) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var page = PageThemes.pages.first?.colour ?? 0xFBF8F2
+    @State private var ink = PageThemes.inks.first?.colour ?? 0x1D1A14
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Why the name can't be used, nil when it can.
+    private var problem: String? {
+        if trimmed.isEmpty { return "Give the theme a name." }
+        if trimmed.count > 40 { return "Names can be up to 40 characters." }
+        if PageThemes.taken(trimmed) { return "That name is already used." }
+        return nil
+    }
+
+    /// The face the sample is set in: the reader's own when it names one this phone has, else a book's.
+    private var face: Font {
+        if let family = font.customFamily { return .custom(family, size: 16) }
+        switch font.rawValue {
+        case "georgia": return .custom("Georgia", size: 16)
+        case "charter": return .custom("Charter", size: 16)
+        case "palatino": return .custom("Palatino", size: 16)
+        case "iowan": return .custom("Iowan Old Style", size: 16)
+        case "sans": return .system(size: 16)
+        default: return .system(size: 16, design: .serif)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            PTForm {
+                Section {
+                    sample
+                }
+                Section("Page") {
+                    wells(PageThemes.pages, chosen: page) { page = $0 }
+                        .accessibilityLabel("Page colour")
+                }
+                Section("Ink") {
+                    wells(PageThemes.inks, chosen: ink) { ink = $0 }
+                        .accessibilityLabel("Ink colour")
+                }
+                Section {
+                    TextField("Name", text: $name)
+                        .textInputAutocapitalization(.words)
+                } footer: {
+                    Text(problem ?? "It joins your themes, ready to be picked in the Reading sheet.")
+                }
+            }
+            .navigationTitle("New Theme")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundStyle(.secondary)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .fontWeight(.semibold)
+                        .disabled(problem != nil)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    /// The live sample: a paragraph in the chosen face and ink, over the page's colour, as a card.
+    private var sample: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("The sea was calm, and the ship held its course.")
+                .font(face)
+                .foregroundStyle(Color(rgb: ink))
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Pageturner")
+                .font(.system(size: 10, weight: .medium))
+                .tracking(1.2)
+                .textCase(.uppercase)
+                .foregroundStyle(Color(rgb: ink).opacity(0.45))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(Color(rgb: page), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.ptHairline, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sample page, \(PageThemes.pages.first { $0.colour == page }?.name ?? "your page") with \(PageThemes.inks.first { $0.colour == ink }?.name ?? "your ink")")
+    }
+
+    /// A row of colour wells, the chosen one ringed in the page's ink — terracotta is left for Save.
+    private func wells(
+        _ colours: [(colour: Int, name: String)], chosen: Int, pick: @escaping (Int) -> Void
+    ) -> some View {
+        HStack(spacing: 10) {
+            ForEach(colours, id: \.colour) { well in
+                let selected = well.colour == chosen
+                Button { pick(well.colour) } label: {
+                    Circle()
+                        .fill(Color(rgb: well.colour))
+                        .frame(width: 34, height: 34)
+                        .overlay { Circle().strokeBorder(Color.ptHairline, lineWidth: 1) }
+                        .overlay {
+                            if selected { Circle().strokeBorder(Color.primary, lineWidth: 3) }
+                        }
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(choice.label)
+                .accessibilityLabel(well.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private func save() {
+        guard problem == nil else { return }
+        onSave(PagePalette(name: trimmed, page: page, ink: ink))
+        dismiss()
     }
 }

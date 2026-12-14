@@ -1041,7 +1041,12 @@ struct ReaderView: View {
 
     private var settingsSheet: some View {
         NavigationStack {
-            ReaderSettingsView(settings: $model.settings, adjustsType: model.adjustsType)
+            ReaderSettingsView(
+                settings: $model.settings,
+                adjustsType: model.adjustsType,
+                usesOwnLook: model.usesOwnLook,
+                onKeepLook: { model.keepLookForThisBook() },
+                onResetLook: { model.resetLook() })
                 .navigationTitle("Reading")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

@@ -50,9 +50,10 @@ struct ReadingNowView: View {
             .first { ($0.progression ?? 0) < 0.001 && $0.id != current?.id }
     }
 
-    /// "~2 h 10 min left" at this reader's pace, for a book of text.
+    /// "~2 h 10 min left" at this reader's pace — for an audiobook at its listening pace, the same line under its hero
+    /// as under the one for a book of text.
     private func timeLeft(_ book: Book) -> String? {
-        guard !book.isAudio, let pace = ReadingPace.minutesPerBook(log.sessions, bookID: book.id),
+        guard let pace = ReadingPace.minutesPerBook(log.sessions, bookID: book.id, audio: book.isAudio),
               let left = ReadingPace.minutesLeft(progress: book.progression ?? 0, minutesPerBook: pace)
         else { return nil }
         return ReadingPace.label(minutesLeft: left)
@@ -87,42 +88,45 @@ struct ReadingNowView: View {
                             .padding(.horizontal, 18)
                             .ptEntrance(1)
                     }
-                    // what is being listened to and what comes next, side by side under the art
-                    if listening != nil || nextVolume != nil {
-                        HStack(alignment: .top, spacing: 14) {
-                            if let audio = listening {
-                                ReadingTile(book: audio, cover: library.coverThumbnail(for: audio, maxPixels: 400),
-                                            eyebrow: "Keep listening", detail: nil) {
-                                    router.open(audio, library: library)
-                                }
-                            }
-                            if let next = nextVolume {
-                                ReadingTile(book: next, cover: library.coverThumbnail(for: next, maxPixels: 400),
-                                            eyebrow: "Next in the series", detail: SeriesShelf.place(of: next)) {
-                                    router.open(next, library: library)
-                                }
-                            }
+                    // what is being listened to: the same stage as the book above — the pour, the book standing on it,
+                    // its title, what is left and where to go on — rather than a smaller tile of its own
+                    if let audio = listening {
+                        ContinueStage(
+                            book: audio,
+                            cover: library.coverThumbnail(for: audio, maxPixels: 900),
+                            timeLeft: timeLeft(audio),
+                            finish: finishForecast(audio)
+                        ) {
+                            router.open(audio, library: library)
+                        }
+                        .id(audio.id)
+                        .ptEntrance(2)
+                    }
+                    if let next = nextVolume {
+                        ReadingTile(book: next, cover: library.coverThumbnail(for: next, maxPixels: 400),
+                                    eyebrow: "Next in the series", detail: SeriesShelf.place(of: next)) {
+                            router.open(next, library: library)
                         }
                         .padding(.horizontal, 18)
-                        .ptEntrance(2)
+                        .ptEntrance(3)
                     }
                     PartnerStrip()
                         .padding(.horizontal, 18)
-                        .ptEntrance(3)
+                        .ptEntrance(4)
                     // every highlight and saved word, from every book
                     if notesCount > 0 {
                         Button { showHighlights = true } label: { notesRow }
                             .buttonStyle(PressableStyle())
                             .padding(.horizontal, 18)
-                            .ptEntrance(4)
+                            .ptEntrance(5)
                     }
                     if !alsoReading.isEmpty {
                         PTRunningHead(title: "Also reading", folio: "\(alsoReading.count)")
                             .padding(.horizontal, 18)
-                            .ptEntrance(5)
+                            .ptEntrance(6)
                         // the others as a wall of covers, edge to edge, named on the covers themselves
                         BookGrid(books: alsoReading)
-                            .ptEntrance(6)
+                            .ptEntrance(7)
                     }
                 }
                 .padding(.bottom, 28)

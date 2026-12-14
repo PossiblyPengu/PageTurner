@@ -71,8 +71,11 @@ final class AppRouter {
     /// An ebook is open in the Reading tab and that tab is up: the reader, where nothing floats.
     var readerOpen: Bool { tab == .reading && reading != nil }
 
-    /// Which of BookMaster's pages its tab shows.
-    var bmPage: BMWebTab = .shelf
+    /// Which of BookMaster's pages its tab shows — one of its own (the shelf, Together, the stats, the chat) or a
+    /// place (Today, Find a Book, Series, Wrapped, Profile), which is BookMaster's own page in the tab's web view.
+    var bmPage: BMWebNav = .tab(.shelf)
+    /// The tab page a place was opened from: the way back out of one.
+    var bmReturn: BMWebNav = .tab(.shelf)
 
     /// The tab a book was opened from: leaving the book goes back there (it always went to the Library, from the
     /// Reading tab's list too).
@@ -93,6 +96,11 @@ final class AppRouter {
 
     /// The BookMaster tab, at `page`.
     func showBookMaster(_ page: BMWebTab) {
+        showBookMaster(.tab(page))
+    }
+
+    /// The BookMaster tab, at one of its pages — a place too.
+    func showBookMaster(_ page: BMWebNav) {
         bmPage = page
         tab = .bookmaster
     }
@@ -229,13 +237,15 @@ final class AppRouter {
                 return
             }
             // BookMaster's pages are the BookMaster tab's, shown there, not a second copy full screen. The shelf,
-            // Together and the stats are drawn natively, so a link to one of them shows that page. A place (Today,
-            // Find a Book, Series, Wrapped, Profile), or one of the tab's pages asked for something below it (a book
-            // in the library), has no native page to show it: it opens BookMaster's own page over the app. Asking a
-            // native page for its web view made one that was never shown, so a link to a place went nowhere.
+            // Together and the stats are drawn natively, and a place (Today, Find a Book, Series, Wrapped, Profile)
+            // is BookMaster's own page in the tab's web view. A page below one of them (a book in the library) has
+            // nothing in the tab to show it, so it opens BookMaster's page over the app.
             let path = BMWebNav.trimmed(url.path)
-            if let nav = BMWebNav.at(path: path), case let .tab(tab) = nav, path == nav.path {
-                showBookMaster(tab)
+            if let nav = BMWebNav.at(path: path), path == nav.path {
+                if case let .place(place) = nav {
+                    BMWebPages.shared.place(place).open(BMWebNav.embedded(url))
+                }
+                showBookMaster(nav)
             } else {
                 browser = BMWebLaunch(app: .bookmaster, url: BMWebNav.embedded(url))
             }

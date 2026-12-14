@@ -16,6 +16,10 @@ func runQolChecks() {
     check("the pace is minutes over the part of the book covered", ReadingPace.minutesPerBook(own, bookID: a) == 300)
     check("with no history there is no estimate", ReadingPace.minutesPerBook([], bookID: a) == nil)
     check("audio sittings are not text reading", ReadingPace.minutesPerBook([sitting(a, minutes: 30, from: 0, to: 0.1, audio: true)]) == nil)
+    // …and for an audiobook they are its pace, where text reading is not
+    check("an audiobook's pace comes from its listening",
+          ReadingPace.minutesPerBook([sitting(a, minutes: 30, from: 0, to: 0.1, audio: true)], bookID: a, audio: true) == 300
+              && ReadingPace.minutesPerBook([sitting(a, minutes: 30, from: 0, to: 0.1)], bookID: a, audio: true) == nil)
     check("another book's sittings do when this book has none", ReadingPace.minutesPerBook(own, bookID: b) == 300)
     check("a sitting that went nowhere (a book left open) is not a pace",
           ReadingPace.minutesPerBook([sitting(a, minutes: 300, from: 0.5, to: 0.5)]) == nil

@@ -25,7 +25,10 @@ final class ReaderModel: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var book: Book
     @Published private(set) var showChrome = true
-    @Published var settings = ReaderSettings.load()
+    @Published var settings: ReaderSettings
+    /// Whether this book keeps a look of its own (`BookLooks`): what is changed in the Reading sheet is saved with the
+    /// book rather than for every book, and the book opens in it again next time.
+    @Published private(set) var usesOwnLook = false
     @Published var toc: [ReadiumShared.Link] = []
     /// The pending save is the voice's slow one (`scheduleSaveForVoice`).
     private var savesForVoice = false
@@ -113,6 +116,12 @@ final class ReaderModel: ObservableObject {
     private var directionalAdapter: DirectionalNavigationAdapter?
     /// Whether the page in front has been told the bionic switch's current state.
     private var bionicApplied = false
+    /// The reader's own font families the open book's navigator was built with, and those a page has been given by
+    /// script since — a font added while the book is open is not in the navigator's own declarations.
+    private var declaredFonts: Set<String> = []
+    private var injectedFonts: Set<String> = []
+    /// The open book's page scripts, so a font added while it is open reaches the chapters loaded after it.
+    private weak var pageScripts: WKUserContentController?
     /// Whether it is after dark right now — kept fresh by `refreshNight`, so a theme that follows the
     /// clock changes while the book is open.
     @Published private(set) var nightNow = ReaderSettings.isNight(Date())
@@ -186,6 +195,10 @@ final class ReaderModel: ObservableObject {
         self.book = book
         self.stored = book
         self.library = library
+        // a book with a look of its own opens exactly in it; every other book in the shared one
+        let own = BookLooks.look(for: book.id)
+        settings = own ?? ReaderSettings.load()
+        usesOwnLook = own != nil
         openedUnfinished = (book.progression ?? 0) < 0.995
         endReached = (book.progression ?? 0) >= 0.995
         #if DEBUG
@@ -288,8 +301,12 @@ final class ReaderModel: ObservableObject {
 
             // comics (cbz) are opened by the EPUB navigator too — the CBZ one is deprecated
             if publication.conforms(to: .epub) || publication.conforms(to: .divina) {
+                let fonts = CustomFonts.shared
+                declaredFonts = Set(fonts.fonts.map(\.family))
+                injectedFonts = []
                 var config = EPUBNavigatorViewController.Configuration(
-                    preferences: activeSettings.epubPreferences
+                    preferences: activeSettings.epubPreferences,
+                    fontFamilyDeclarations: fonts.declarations
                 )
                 // custom action on the selection menu — handled by
                 // ReaderContainerViewController in the responder chain
@@ -1208,7 +1225,7 @@ final class ReaderModel: ObservableObject {
         // the speed has to be one the new voice can do
         let fitted = settings.fittedSpeechRate
         if fitted != settings.speechRate { settings.speechRate = fitted }
-        settings.save()
+        saveSettings()
         (navigator as? EPUBNavigatorViewController)?
             .submitPreferences(pagePreferences)
         (navigator as? PDFNavigatorViewController)?
@@ -1218,6 +1235,7 @@ final class ReaderModel: ObservableObject {
             let command = BionicReading.command(on: settings.bionic)
             Task { _ = await (navigator as? EPUBNavigatorViewController)?.evaluateJavaScript(command) }
         }
+        applyCustomFont()
         directionalAdapter?.pointerPolicy.horizontalEdgeThresholdPercent = settings.tapZone.percent
         directionalAdapter?.pointerPolicy.minimumHorizontalEdgeSize = settings.tapZone.minimumEdge
         directionalAdapter?.animatedTransition = settings.pageTurn == .slide
@@ -1226,7 +1244,55 @@ final class ReaderModel: ObservableObject {
         readAloud?.setHighlights(settings.highlights)
     }
 
+    // MARK: - This book's own look
+
+    /// Keep the look this book has now to itself: from here on what is changed in the Reading sheet is saved with the
+    /// book, and every other book keeps the shared look it had.
+    func keepLookForThisBook() {
+        guard !usesOwnLook else { return }
+        usesOwnLook = true
+        BookLooks.set(settings, for: book.id)
+        Log.event("reader", "“\(book.title)” keeps its own look")
+    }
+
+    /// Back on the shared look: the book's own is forgotten, the shared settings are taken up at once — and the speed it
+    /// was listened to at goes with it, so its audiobook follows the shared speed again.
+    func resetLook() {
+        guard usesOwnLook else { return }
+        usesOwnLook = false
+        BookLooks.clear(for: book.id)
+        settings = ReaderSettings.load()
+        applySettings()
+        library.mutate(book.id) { $0.audioRate = nil }
+        Log.event("reader", "“\(book.title)” is back on the shared look")
+    }
+
+    /// Writes the settings where they belong: with the book while it keeps a look of its own, else for every book.
+    private func saveSettings() {
+        if usesOwnLook {
+            BookLooks.set(settings, for: book.id)
+        } else {
+            settings.save()
+        }
+    }
+
     // MARK: - Laying the pages out again
+
+    /// A font the reader brought in after this book was opened is not in the navigator's declarations, which are
+    /// fixed when it is built: the page in front gets its `@font-face` by script, and the chapters loaded after it
+    /// get it from the script the web view is handed.
+    private func applyCustomFont() {
+        guard let family = settings.font.customFamily,
+              !declaredFonts.contains(family),
+              !injectedFonts.contains(family),
+              let font = CustomFonts.shared.font(family: family),
+              let script = CustomFonts.shared.styleScript(for: font)
+        else { return }
+        injectedFonts.insert(family)
+        pageScripts?.addUserScript(WKUserScript(
+            source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        Task { _ = await (navigator as? EPUBNavigatorViewController)?.evaluateJavaScript(script) }
+    }
 
     /// Whether `fit` has been flipped to make Readium lay its pages out again (see `reloadPages`). Kept, so the
     /// next change of any setting does not flip it back and lay them out a second time.
@@ -1609,7 +1675,7 @@ final class ReaderModel: ObservableObject {
         readAloud.onVoiceFallback = { [weak self] in
             guard let self else { return }
             settings.voiceIdentifier = nil
-            settings.save()
+            saveSettings()
             notice = "That voice can't play — switched to the automatic voice."
             Log.error("readaloud", "chosen voice failed — fell back to automatic")
         }
@@ -1923,6 +1989,7 @@ final class ReaderModel: ObservableObject {
 extension ReaderModel: EPUBNavigatorDelegate, PDFNavigatorDelegate {
     /// Every chapter's web view gets the bionic-reading script, started on or off as the reader has it.
     func navigator(_ navigator: EPUBNavigatorViewController, setupUserScripts userContentController: WKUserContentController) {
+        pageScripts = userContentController
         userContentController.addUserScript(WKUserScript(
             source: BionicReading.script(startOn: settings.bionic),
             injectionTime: .atDocumentEnd, forMainFrameOnly: false))

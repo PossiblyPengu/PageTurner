@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// A build of Pageturner from one of the AltStore / SideStore feeds — newer than the one that is running.
+/// A build of Pageturner from one of the sideloading feeds — the one AltStore, SideStore and FlareStore all read —
+/// newer than the one that is running.
 struct AppUpdate: Identifiable, Hashable {
     /// "stable" or "nightly": the feed it came from.
     let channel: String
@@ -21,10 +22,11 @@ struct AppUpdate: Identifiable, Hashable {
     }
 }
 
-/// Checks the AltStore / SideStore feeds the project publishes — `.github/workflows/ios.yml` rolls the nightly one onto
+/// Checks the sideloading feeds the project publishes — `.github/workflows/ios.yml` rolls the nightly one onto
 /// every green build on `main`, `ios-release.yml` the stable one onto every `v*` tag — for a build newer than this one.
-/// A sideloaded app can't update itself: AltStore or SideStore does, from a source added once. It can say a newer build
-/// is there, though, and which — and every build number rises over the one before it, which is what the apps compare.
+/// A sideloaded app can't update itself: AltStore, SideStore or FlareStore does, from a source added once. It can say
+/// a newer build is there, though, and which — and every build number rises over the one before it, which is what the
+/// apps compare.
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
@@ -163,7 +165,8 @@ private enum UpdateError: LocalizedError {
 }
 
 /// Settings → Updates: what is installed, whether a newer build is published, and the source link to keep the app up to
-/// date in AltStore or SideStore — which is what installs the update, since a sideloaded app can’t install itself.
+/// date in AltStore, SideStore or FlareStore — which is what installs the update, since a sideloaded app can’t install
+/// itself.
 struct UpdatesSettingsPage: View {
     @EnvironmentObject private var library: LibraryStore
     @ObservedObject private var updater = Updater.shared
@@ -197,7 +200,7 @@ struct UpdatesSettingsPage: View {
             } header: {
                 Text("Pageturner")
             } footer: {
-                Text("Updates come through AltStore or SideStore.")
+                Text("Updates come through AltStore, SideStore or FlareStore.")
             }
             // a newer build on the channel not followed: said once, so a channel is not a blind spot
             if let other = updater.elsewhere {

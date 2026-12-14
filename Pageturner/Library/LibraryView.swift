@@ -37,6 +37,8 @@ struct LibraryView: View {
     @State private var showCatalogs = false
     /// The books coming down from Google Drive, each one's progress and the way to stop it.
     @State private var showDownloads = false
+    /// Every bookmark in every book, from the toolbar's ⋯ menu.
+    @State private var showBookmarks = false
     private let downloads = DriveDownloads.shared
     /// Removing the ticked books is being asked — over the select bar's Remove, not the middle of the screen.
     @State private var removingSelected = false
@@ -216,6 +218,7 @@ struct LibraryView: View {
         content
             .sheet(isPresented: $showCatalogs) { NavigationStack { OPDSCatalogsView() } }
             .sheet(isPresented: $showDownloads) { DownloadsSheet() }
+            .sheet(isPresented: $showBookmarks) { BookmarksSheet() }
             // the misses "Find Details" couldn't match, one lookup sheet at a time
             #if DEBUG
             // the simulator run's photograph of this sheet: a fixed answer set, no network
@@ -833,6 +836,17 @@ struct LibraryView: View {
                     if library.importing { ProgressView() } else { Image(systemName: "plus") }
                 }
                 .accessibilityLabel("Add books")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                // what the shelf itself holds, apart from the books on it
+                Menu {
+                    Button { showBookmarks = true } label: {
+                        Label("Bookmarks", systemImage: "bookmark")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("More")
             }
             SettingsToolbarItem(router: router)
         }

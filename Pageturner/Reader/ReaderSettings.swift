@@ -3,71 +3,134 @@ import ReadiumNavigator
 
 /// Reading appearance and read-aloud preferences, shared by every book.
 struct ReaderSettings: Codable, Equatable {
-    /// The five page palettes. The raw values of the first three are what
-    /// earlier builds saved.
-    enum ThemeChoice: String, Codable, CaseIterable, Identifiable {
-        case paper, sepia, gray, night, black
+    /// A page palette: one of the five built in — the raw values of the first three are what earlier builds saved — or
+    /// one the reader made, saved by its name after "theme:", so an older build's choice reads back as the same palette.
+    struct ThemeChoice: RawRepresentable, Codable, Hashable, Identifiable {
+        let rawValue: String
+
+        init(rawValue: String) { self.rawValue = rawValue }
+
+        static let paper = ThemeChoice(rawValue: "paper")
+        static let sepia = ThemeChoice(rawValue: "sepia")
+        static let gray = ThemeChoice(rawValue: "gray")
+        static let night = ThemeChoice(rawValue: "night")
+        static let black = ThemeChoice(rawValue: "black")
+
+        /// The palettes built in, in the order the Reading sheet lists them.
+        static let allCases: [ThemeChoice] = [.paper, .sepia, .gray, .night, .black]
+
+        /// One of the reader's own, by the name they gave it.
+        static func custom(_ name: String) -> ThemeChoice { ThemeChoice(rawValue: "theme:" + name) }
+
+        /// The name of a palette of the reader's own, nil for one built in.
+        var customName: String? {
+            rawValue.hasPrefix("theme:") ? String(rawValue.dropFirst("theme:".count)) : nil
+        }
+
         var id: String { rawValue }
-        var label: String { rawValue.capitalized }
+
+        var label: String { customName ?? rawValue.capitalized }
+
+        /// The palette itself. A palette of the reader's own that has gone falls back to Paper's.
+        var palette: PagePalette {
+            if let name = customName, let palette = PageThemes.theme(named: name) { return palette }
+            switch rawValue {
+            case "sepia": return PagePalette(name: "Sepia", page: 0xF4ECD9, ink: 0x3A2F1D)
+            case "gray": return PagePalette(name: "Gray", page: 0x4B4B4E, ink: 0xECEBE7)
+            case "night": return PagePalette(name: "Night", page: 0x131311, ink: 0xE8E4DA)
+            case "black": return PagePalette(name: "Black", page: 0x000000, ink: 0xCFCBC2)
+            default: return PagePalette(name: "Paper", page: 0xFBF8F2, ink: 0x1D1A14)
+            }
+        }
 
         /// Page and text colour as 0xRRGGBB.
-        var background: Int {
-            switch self {
-            case .paper: return 0xFBF8F2
-            case .sepia: return 0xF4ECD9
-            case .gray: return 0x4B4B4E
-            case .night: return 0x131311
-            case .black: return 0x000000
-            }
-        }
+        var background: Int { palette.page }
+        var text: Int { palette.ink }
 
-        var text: Int {
-            switch self {
-            case .paper: return 0x1D1A14
-            case .sepia: return 0x3A2F1D
-            case .gray: return 0xECEBE7
-            case .night: return 0xE8E4DA
-            case .black: return 0xCFCBC2
-            }
+        /// Whether the page is dark — the reader's own chrome follows it. A palette of the reader's own is read from how
+        /// light its page colour is, so a slate page gets dark chrome and a cream one light.
+        var isDark: Bool {
+            let colour = background
+            let r = Double((colour >> 16) & 0xFF), g = Double((colour >> 8) & 0xFF), b = Double(colour & 0xFF)
+            return 0.299 * r + 0.587 * g + 0.114 * b < 128
         }
-
-        /// Whether the page is dark — the reader's own chrome follows it.
-        var isDark: Bool { self == .gray || self == .night || self == .black }
 
         var readium: Theme {
-            switch self {
-            case .paper: return .light
-            case .sepia: return .sepia
-            case .gray, .night, .black: return .dark
-            }
+            background == 0xF4ECD9 ? .sepia : isDark ? .dark : .light
+        }
+
+        init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
-    enum FontChoice: String, Codable, CaseIterable, Identifiable {
-        case book, iowan, georgia, charter, palatino, sans, dyslexic
+    /// The face a book is set in: one of the built-in ones, or one the reader added from Files — saved by the
+    /// family the file declares, after "custom:", so an older build's choice reads back as the same face.
+    struct FontChoice: RawRepresentable, Codable, Hashable, Identifiable {
+        let rawValue: String
+
+        init(rawValue: String) { self.rawValue = rawValue }
+
+        static let book = FontChoice(rawValue: "book")
+        static let iowan = FontChoice(rawValue: "iowan")
+        static let georgia = FontChoice(rawValue: "georgia")
+        static let charter = FontChoice(rawValue: "charter")
+        static let palatino = FontChoice(rawValue: "palatino")
+        static let sans = FontChoice(rawValue: "sans")
+        static let dyslexic = FontChoice(rawValue: "dyslexic")
+
+        /// The faces built in, in the order the Reading sheet lists them.
+        static let allCases: [FontChoice] = [.book, .iowan, .georgia, .charter, .palatino, .sans, .dyslexic]
+
+        /// One of the reader's own, as its file declares the family.
+        static func custom(_ family: String) -> FontChoice { FontChoice(rawValue: "custom:" + family) }
+
+        /// The family a choice of the reader's own names, nil for a built-in face.
+        var customFamily: String? {
+            rawValue.hasPrefix("custom:") ? String(rawValue.dropFirst("custom:".count)) : nil
+        }
+
         var id: String { rawValue }
+
         var label: String {
-            switch self {
-            case .book: return "Book"
-            case .iowan: return "Iowan"
-            case .georgia: return "Georgia"
-            case .charter: return "Charter"
-            case .palatino: return "Palatino"
-            case .sans: return "Sans"
-            case .dyslexic: return "OpenDyslexic"
+            if let custom = customFamily { return custom }
+            switch rawValue {
+            case "iowan": return "Iowan"
+            case "georgia": return "Georgia"
+            case "charter": return "Charter"
+            case "palatino": return "Palatino"
+            case "sans": return "Sans"
+            case "dyslexic": return "OpenDyslexic"
+            default: return "Book"
             }
         }
+
         /// nil → the publisher's typeface
         var family: FontFamily? {
-            switch self {
-            case .book: return nil
-            case .iowan: return .iowanOldStyle
-            case .georgia: return .georgia
-            case .charter: return FontFamily(rawValue: "Charter")
-            case .palatino: return FontFamily(rawValue: "Palatino")
-            case .sans: return .sansSerif
-            case .dyslexic: return .openDyslexic
+            if let custom = customFamily { return FontFamily(rawValue: custom) }
+            switch rawValue {
+            case "iowan": return .iowanOldStyle
+            case "georgia": return .georgia
+            case "charter": return FontFamily(rawValue: "Charter")
+            case "palatino": return FontFamily(rawValue: "Palatino")
+            case "sans": return .sansSerif
+            case "dyslexic": return .openDyslexic
+            default: return nil
             }
+        }
+
+        init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
@@ -268,5 +331,110 @@ struct ReaderSettings: Codable, Equatable {
         if let data = try? JSONEncoder().encode(self) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
+    }
+}
+
+
+/// The books that keep a look of their own, by book id — the Reading sheet's "Use for this book". A book with an entry
+/// opens in it and saves what is changed while it is open to it; a book without one follows the shared `ReaderSettings`.
+enum BookLooks {
+    private static let key = "reader-looks"
+
+    /// The look this book keeps, nil when it follows the shared one.
+    static func look(for id: UUID) -> ReaderSettings? { all()[id.uuidString] }
+
+    /// Whether this book keeps a look of its own.
+    static func hasLook(for id: UUID) -> Bool { look(for: id) != nil }
+
+    /// Keep `look` with the book.
+    static func set(_ look: ReaderSettings, for id: UUID) {
+        var looks = all()
+        looks[id.uuidString] = look
+        save(looks)
+    }
+
+    /// Forget the book's own look: it goes back to the shared one.
+    static func clear(for id: UUID) {
+        var looks = all()
+        guard looks.removeValue(forKey: id.uuidString) != nil else { return }
+        save(looks)
+    }
+
+    private static func all() -> [String: ReaderSettings] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let looks = try? JSONDecoder().decode([String: ReaderSettings].self, from: data)
+        else { return [:] }
+        return looks
+    }
+
+    private static func save(_ looks: [String: ReaderSettings]) {
+        guard let data = try? JSONEncoder().encode(looks) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+}
+
+
+/// A page palette of the reader's own: the page's colour, the ink's, and the name they gave it.
+struct PagePalette: Identifiable, Codable, Hashable {
+    var name: String
+    /// Page and ink colour as 0xRRGGBB.
+    var page: Int
+    var ink: Int
+    var id: String { name }
+}
+
+/// The palettes the reader made — the Reading sheet's **New Theme…** — kept in UserDefaults by name. A palette is
+/// chosen and saved like the five built in, with the book or for every book (`ReaderSettings.theme`).
+enum PageThemes {
+    private static let key = "reader-themes"
+
+    /// The five page colours and the five ink colours the editor offers, each with a name to read out — the same warm
+    /// family the five built-ins come from.
+    static let pages: [(colour: Int, name: String)] = [
+        (0xFBF8F2, "Cream"), (0xF4ECD9, "Parchment"), (0xE7E2DA, "Stone"), (0x3C3F45, "Slate"), (0x0E0D0B, "Black"),
+    ]
+    static let inks: [(colour: Int, name: String)] = [
+        (0x1D1A14, "Ink"), (0x3A2F1D, "Sepia ink"), (0xE8E4DA, "Cream ink"), (0x9BB6CE, "Denim"), (0xA0B69C, "Sage"),
+    ]
+
+    /// The palettes the reader made, in the order they were made.
+    static var all: [PagePalette] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let themes = try? JSONDecoder().decode([PagePalette].self, from: data)
+        else { return [] }
+        return themes
+    }
+
+    /// The reader's palette of that name, when it is one of theirs.
+    static func theme(named name: String) -> PagePalette? {
+        all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Whether a palette of that name is already the reader's — names are kept apart, ignoring case.
+    static func taken(_ name: String) -> Bool { theme(named: name) != nil }
+
+    /// Keep `palette`, or change the one of its name.
+    static func add(_ palette: PagePalette) {
+        var themes = all
+        if let i = themes.firstIndex(where: { $0.name.caseInsensitiveCompare(palette.name) == .orderedSame }) {
+            themes[i] = palette
+        } else {
+            themes.append(palette)
+        }
+        save(themes)
+    }
+
+    /// Forget the palette of that name; a book set in it goes back to Paper.
+    static func remove(named name: String) {
+        var themes = all
+        let before = themes.count
+        themes.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        guard themes.count != before else { return }
+        save(themes)
+    }
+
+    private static func save(_ themes: [PagePalette]) {
+        guard let data = try? JSONEncoder().encode(themes) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }

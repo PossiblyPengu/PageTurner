@@ -43,11 +43,13 @@ design rules.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
   `phonindex`, `intonations` and `phondata-manifest` whatever the language). Run it again when a voice is added.
-- AltStore/SideStore feeds: `Tools/make-altstore-source.py` writes `altstore.json` (versions history,
+- AltStore/SideStore/FlareStore feeds: `Tools/make-altstore-source.py` writes `altstore.json` (versions history,
   news, `appPermissions.privacy` = the IPA's own `NS*UsageDescription` keys — AltStore refuses a mismatch).
   `ios.yml` rolls it onto the `ios-latest` release each green build (`Tools/publish-release.sh`);
   `ios-release.yml` rolls `ios-stable` per tag. `docs/_redirects` exposes both as
-  `pageturner.pages.dev/altstore[-nightly].json`; screens are pinned from a simulator run (`screens-baseline/README.md`).
+  `pageturner.pages.dev/altstore[-nightly].json`, and under the names FlareStore is given as
+  `pageturner.pages.dev/flarestore[-nightly].json` — the same feed, which its `flarestore://viewSource=` link
+  opens (`docs/about.html`); screens are pinned from a simulator run (`screens-baseline/README.md`).
   `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
   `buildVersion` with `CFBundleVersion` (every build number rises, which is what AltStore/SideStore compare) and tells
   the reader a newer build is published — it never installs one, because a sideloaded app can't replace itself. The
@@ -198,6 +200,19 @@ design rules.
   `ReaderModel.act(_:on:)`: the choices take the selection they were given, it is cleared before the sheet); search is a Contents tab;
   the Reading sheet is one short screen with More Options (`ReaderMoreOptions`), and read-aloud's settings open from the read-aloud
   bar (`ReadAloudSheetContent`). A new action goes into one of these, not a new button or menu.
+- A book can keep a look of its own (`ReaderModel.usesOwnLook`, `BookLooks` in `Reader/ReaderSettings.swift`): **Use for
+  this book** in the Reading sheet stores the whole `ReaderSettings` — theme, type, layout, read-aloud speed and the rest —
+  under the book's id in `reader-looks`, and what is changed while it is open is saved there rather than for every book
+  (`saveSettings()`). A book with no entry follows the shared `ReaderSettings`, which is what Settings → Reading edits, and
+  opens in it. **Reset to the Shared Look** forgets the book's own, takes the shared one up at once, and drops the book's
+  own audiobook speed (`Book.audioRate`) so listening follows the shared speed again.
+- A page palette can be made too (`ReaderSettings.ThemeChoice` is a raw string; `PageThemes`/`PagePalette` in
+  `Reader/ReaderSettings.swift`): the Reading sheet's tiles end in **New Theme…** (`ThemeComposer` in
+  `ReaderSettingsView.swift`) — a medium sheet with a live sample paragraph in the reader's face and ink over the page's
+  colour, five page colours and five ink colours to pick, and a name; Save is the only terracotta on it. Palettes are kept by
+  name in `reader-themes` and a built-in's own is worked out in code. `background`, `text`, `isDark` (read from the page's
+  lightness) and `readium` all come from the palette, so a book with its own look takes a palette of the reader's exactly like
+  a built-in one; a tile swiped away is forgotten and a book set in it goes back to Paper.
 
 - `Design/Glass.swift` is the only place that touches `glassEffect` / `GlassEffectContainer` and the
   `.glass` button styles — call its `ptGlass`, `PTGlassGroup`, `ptButtonStyle` helpers, never
@@ -440,13 +455,16 @@ design rules.
   stats are drawn here. The **BookMaster** tab (`BookMasterTabView`; go there with
   `router.showBookMaster(_:)` — Shelf, Together and Stats were three tabs) has **one** way between its pages: the title is a menu of every page,
   each once (`BMWebNav.all`, Linux-checked: Today, Shelf, Together, Stats, Find a Book, Series, Wrapped, Profile; the title is the page on screen,
-  `BMWebNav.at(path:)`). The chat is a web view of `/embed/chat` in `BMWebTabView` / `BMWebTabContent` (`BMWebTabs.swift`),
+  `BMWebNav.at(path:)`). `AppRouter.bmPage` is a `BMWebNav` — the page itself, a tab or a place — and every page is a state of the one tab rather
+  than something put over it: a menu item that presented a screen was refused by iOS without a word while the menu was still going away, which left
+  the reader on the page they were on. The chat is a web view of `/embed/chat` in `BMWebTabView` / `BMWebTabContent` (`BMWebTabs.swift`),
   opened with `?in=pageturner` (remembered for the life of the view, `BookMaster/src/lib/embedded.ts`): BookMaster then draws the page alone — no bars,
   bell, banners or chat button, and no heartbeat of its own — and Pageturner draws those around it (tab bar, Settings, the Together bell and the
-  "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). One `WKWebView` is kept alive
-  for the chat (`BMWebPages.tab(_:)`), pull to refresh is the web view's own; a place (`BMWebPlace`) has no native page, so it opens in a browser
-  over the app (`router.browser`), and so does one of the tab's own pages asked for something below it (a book in the library). The bar is
-  the same on the chat: Back (while sent somewhere), the bell, Kindred/Quest Log (not BookMaster — this is it), the page menu, Settings. A notice
+  "Open an app" menu) and says where you are (`place`, set from the selected tab in `RootView`). A `WKWebView` is kept alive per page
+  (`BMWebPages.tab(_:)`, `BMWebPages.place(_:)`), pull to refresh is the web view's own. A place (`BMWebPlace`) is BookMaster's own page in the
+  tab's web view as well, with Back out of it to the tab page it was opened from (`AppRouter.bmReturn`); a page below one of them (a book in the
+  library) opens in a browser over the app (`router.browser`). The bar is
+  the same on every page: Back (through the web page's history, or out of a place), the bell, Kindred/Quest Log (not BookMaster — this is it), the page menu, Settings. A notice
   or link to a page the tab draws opens that tab (`AppRouter.present`, `BMWebNav.at(path:)`); a link to the chat opens its own screen (`BMChatScreen`).
   Unlinked, a tab shows `BMLinkPrompt` instead. A link out of a tab into Kindred or
   Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and `pageturner://open`. What stays native is what
@@ -663,6 +681,10 @@ design rules.
   First"). A book's details often name one person twice ("John doe" and "John Doe", "Doe, John" and "John Doe"), and the
   line read "John doe & John Doe". The catalogue cleans lines saved before this when it loads (`AuthorNames.cleaned`).
 - `OpenAt` (`Library/HighlightsHub.swift`) carries a one-shot "open at this place" from the hub to the reader.
+- Every bookmark in the library (`Library/BookmarksView.swift`): the bookmarks each book already keeps, newest first,
+  each with its book, chapter (`Bookmark.title`), a line from the locator's own text and the date it was made. A row opens
+  the book there through `OpenAt` — the library's sheet or Settings is put away first — and a swipe removes it with
+  `library.mutate`. Reached from the library's ⋯ menu (`BookmarksSheet`) and Settings → Bookmarks.
 - Scheduled backup (`Library/AutoBackup.swift`, planning in `AutoBackupPlan.swift`, Linux-checked): the same zip as the manual
   export, named by day into a Files folder kept as a bookmark, oldest copies pruned. Made on opening the app when due, and by a
   `BGProcessingTask` (needs `processing` + the identifier in Info.plist; handler registered in `PageturnerApp.init`) — iOS picks
@@ -716,6 +738,18 @@ design rules.
   follows the ringer switch and never touches the audio session an audiobook is using.
 - Trends (`ReadingTrends` in `Library/ReadingStats.swift`, Linux-checked): weekly totals and the finish-date forecast, which
   spreads what a book gained over the days since its first sitting in the last three weeks (days off count against the pace).
+- The year's calendar (`ReadingCalendar` in `Library/ReadingStats.swift`, Linux-checked; drawn in `ReadingStatsSheet`): the last
+  twelve months, oldest first, each with every day of it, the minutes read on that day and the sittings that made them
+  (`Day.sessions`, oldest first) — `Day.date` is the start of the day. A month nothing was read in is kept, empty, and the
+  blank days that finish its first and last weeks line the grid up under the weekday names (a blank is not a day). The
+  sheet shades a day by the month's busiest one, rings today, moves a month by a swipe or a chevron, and lists a tapped
+  day's sittings; the grid is one line to VoiceOver for the whole month.
+- The year in books (`ReadingYear` in `Library/ReadingStats.swift`, Linux-checked; `Library/YearInBooksView.swift`): a year's
+  sittings add up to its minutes and the listen part of them, the books a sitting reached the end of (`progressEnd` ≥ 0.995),
+  the longest run of days that count for a streak, the month read most, the books and the authors (by book, through the authors
+  passed in) most time first, and the minutes of the year before for the comparison. `ReadingYear.years` is what the picker reaches
+  back through, oldest first. Share draws `YearInBooksCard` at 360 × 640, three times its size, in the light room's paper and
+  terracotta (`ImageRenderer`, as `QuoteCard` does); the sheet opens from Reading Stats' "Year in Books" row.
 - When a book is finished (`Reader/BookEnding.swift`, Linux-checked): the place a page reports is where it *starts*, so the
   last page saved 99% and the book never finished. Readium's viewport (`navigator(_:viewportDidChange:)`, the bottom of what is
   on screen) is what counts: its upper bound at the end of the story (`BookEnding.showsEnd`) — the book's end, or the start of
@@ -801,3 +835,19 @@ design rules.
 - **Reading goals** (`Settings/AppPrefs.swift`, `Library/ReadingExtras.swift`, `ReadingStatsSheet`): a daily goal
   (`daily-goal-min`, the Reading tab's ring) and, when the reader sets one, a week's (`weekly-goal-min`, 0 for off) — "2 h 10
   min of 3 h this week" under the ring and in the stats sheet, which also says it when shared. The goal menu offers both.
+  The **year's goal** is there too (`annual-goal-kind` "books" or "hours", `annual-goal-amount` 0 for off; `ReadingYear.Goal` in
+  `Library/ReadingStats.swift`, Linux-checked, set in Settings → Reading's `YearGoalSection` and the card's menu): a number of
+  books finished or of hours read and listened to. The card draws its own bar for the year, the Year in Books screen and the
+  shared card draw a "12 of 20 books" bar, and Reading Stats' "This year" row says it beside the year's totals. Moving the kind
+  puts the amount back to Off — 20 books is no 20 hours.
+- **A book's history** (`Library/ReadingHistory.swift`, `Library/ReadingHistoryView.swift`, Linux-checked): Book Info's
+  **Your History** lists that book's sittings from this phone's own log (`ReadingHistory.of`), newest first — the day, how long,
+  whether it was read or listened to and where it stopped, with the first and last time it was read and the days they fall on.
+  Nothing leaves the phone, and a book never opened here says so rather than showing an empty list. Where a sitting stopped comes
+  from `ReadingSession.progressEnd`, and a sitting whose numbers cannot be read keeps its place with the place it stopped unsaid.
+- The Reading tab's stage (`Library/ReadingNowView.swift`): the book most recently opened — **Continue reading**, or **Keep
+  listening** for an audiobook — is one `ContinueStage` (the pour, the book standing on it, the title and author, what is
+  left at this reader's pace and the finish forecast, the progress ribbon and one white pill: Read or Play). An audiobook in
+  progress that is not the most recent book gets the same stage below the goal card, never a smaller tile, so continue
+  listening looks like continue reading — and an audiobook's time left comes from its listening sittings
+  (`ReadingPace.minutesPerBook(_:bookID:audio:)`), not its text ones.

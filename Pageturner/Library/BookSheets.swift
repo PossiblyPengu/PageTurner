@@ -42,6 +42,8 @@ struct BookDetailSheet: View {
     /// guessed pause (a sheet asked for while another is still going away is dropped by iOS), and end on the shelf.
     @State private var editing = false
     @State private var choosingShelves = false
+    /// Every sitting this book has had on this phone, newest first.
+    @State private var showingHistory = false
     /// The file is gone (deleted in the Files app): finding it again, or removing the book, from right here.
     @State private var findingFile = false
     @State private var confirmRemoveMissing = false
@@ -533,6 +535,8 @@ struct BookDetailSheet: View {
                     Button(book.collections.isEmpty ? "Add to a Shelf…" : "Shelves: \(book.collections.joined(separator: ", "))") {
                         choosingShelves = true
                     }
+                    // what this book has taken out of this phone's own log, a sitting at a time
+                    Button("Your History") { showingHistory = true }
                     if let onTextVersion, book.ext == "pdf", cloud == nil {
                         textVersionRow(onTextVersion)
                     }
@@ -576,6 +580,7 @@ struct BookDetailSheet: View {
         }
         // sheets, the share button and the alerts: a chain of their own, so the
         // type checker never faces the whole page at once
+        .sheet(isPresented: $showingHistory) { ReadingHistorySheet(book: book) }
         .modifier(FindMissingFile(book: book, isPresented: $findingFile))
         .modifier(DetailPresented(book: book, changeCover: $changeCover, showNotes: $showNotes,
             editing: $editing, choosingShelves: $choosingShelves, detent: $detent, coverFailed: $coverFailed,

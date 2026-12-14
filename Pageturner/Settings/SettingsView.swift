@@ -5,7 +5,7 @@ enum SettingsDestination: String, Hashable {
     // the suite
     case bookmaster, notifications, chat
     // reading and listening
-    case reading, playback, readaloud
+    case reading, bookmarks, playback, readaloud
     // the library
     case library, drive, backup
     // about
@@ -72,6 +72,7 @@ struct SettingsView: View {
         var rows: [(SettingsDestination, String, String, Color)] = [
             (.bookmaster, "BookMaster", "link", .ptAccent),
             (.reading, "Reading", "book.fill", .ptDenim),
+            (.bookmarks, "Bookmarks", "bookmark.fill", .ptSage),
             (.playback, "Audiobooks", "headphones", .ptAccent),
             (.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum),
             (.library, "Library & import", "books.vertical.fill", .ptSage),
@@ -106,6 +107,7 @@ struct SettingsView: View {
             suite
             Section("Reading") {
                 row(.reading, "Reading", "book.fill", .ptDenim)
+                row(.bookmarks, "Bookmarks", "bookmark.fill", .ptSage)
             }
             Section("Listening") {
                 row(.playback, "Audiobooks", "headphones", .ptAccent)
@@ -202,6 +204,7 @@ struct SettingsView: View {
         case .notifications: NotificationsSettingsPage()
         case .chat: ChatAppsSettingsPage()
         case .reading: SettingsPageForm("Reading") { ReadingSection(); AppearanceSection(); StoryServerSection() }
+        case .bookmarks: BookmarksView()
         case .readaloud: SettingsPageForm("Read Aloud") { ReadAloudSection() }
         case .playback: SettingsPageForm("Audiobooks") { PlaybackSection() }
         case .library: LibrarySettingsPage()

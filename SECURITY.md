@@ -29,7 +29,8 @@ and nothing here describes it.)
 ## The site
 
 `pageturner.pages.dev` serves the two functions above, the install page and privacy
-policy, and the stable redirects to the AltStore feeds and the IPA. Cloudflare Pages
+policy, and the stable redirects to the sideloading feed — the one source AltStore,
+SideStore and FlareStore all read, under a name for each — and the IPA. Cloudflare Pages
 sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: no-referrer` and a `Permissions-Policy` denying
 camera/microphone/geolocation (`docs/_headers`). The functions are deployed only

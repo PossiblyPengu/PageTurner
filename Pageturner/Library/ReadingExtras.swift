@@ -7,6 +7,9 @@ struct ReadingGoalCard: View {
     @AppStorage("daily-goal-min") private var goal = 20
     /// A week's goal is optional: 0 for none.
     @AppStorage("weekly-goal-min") private var weeklyGoal = 0
+    /// The year's goal: what it is counted in, and how many — 0 for none, which is how it starts.
+    @AppStorage("annual-goal-kind") private var annualKind = ReadingYear.Goal.Kind.books.rawValue
+    @AppStorage("annual-goal-amount") private var annualAmount = 0
     /// The day (its start, in seconds since 1970) the goal was last celebrated: paper is thrown once a day, not on every
     /// visit after it is reached.
     @AppStorage("goal-celebrated-day") private var celebratedDay = 0.0
@@ -19,6 +22,33 @@ struct ReadingGoalCard: View {
     }
 
     private var reachedToday: Bool { log.stats.minutesToday >= Double(max(goal, 1)) }
+
+    /// The year's goal as the card's menu sees it: what it counts, how many (0 off).
+    private var goalKind: ReadingYear.Goal.Kind {
+        ReadingYear.Goal.Kind(rawValue: annualKind) ?? .books
+    }
+
+    /// The kind picker, which also puts the amount back to Off when it moves — 20 books is no 20 hours.
+    private var annualKindBinding: Binding<String> {
+        Binding(
+            get: { annualKind },
+            set: { next in
+                guard next != annualKind else { return }
+                annualKind = next
+                annualAmount = 0
+            })
+    }
+
+    /// The goal itself, nil while it is off.
+    private var annual: ReadingYear.Goal? {
+        annualAmount > 0 ? ReadingYear.Goal(kind: goalKind, amount: annualAmount) : nil
+    }
+
+    /// What this year has reached — the books its sittings finished, and the minutes they added up to. The authors the
+    /// year can name are the recap's to show, not this card's.
+    private var thisYear: ReadingYear {
+        ReadingYear.compute(log.sessions, year: Calendar.current.component(.year, from: Date()))
+    }
 
     /// The goal reached, and not yet celebrated today: say so, a moment after the card is in view.
     private func celebrateIfDue() {
@@ -59,6 +89,18 @@ struct ReadingGoalCard: View {
                         Picker("Weekly goal", selection: $weeklyGoal) {
                             Text("Off").tag(0)
                             ForEach([60, 120, 180, 300, 420, 600], id: \.self) { Text("\($0 / 60) hours").tag($0) }
+                        }
+                    }
+                    // …and so is the year's — a number of books finished, or of hours read and listened to
+                    Section("Year goal") {
+                        Picker("Year goal", selection: annualKindBinding) {
+                            ForEach(ReadingYear.Goal.Kind.allCases) { Text($0.label).tag($0.rawValue) }
+                        }
+                        Picker("Year goal", selection: $annualAmount) {
+                            Text("Off").tag(0)
+                            ForEach(goalKind.amounts, id: \.self) { amount in
+                                Text(goalKind == .books ? "\(amount) books" : "\(amount) hours").tag(amount)
+                            }
                         }
                     }
                 } label: {
@@ -107,6 +149,16 @@ struct ReadingGoalCard: View {
                         VStack(alignment: .leading, spacing: 6) {
                             PTRibbon(fraction: week)
                             Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    // and the year's, when they have set one: what this year has reached against it
+                    if let yearly = annual {
+                        VStack(alignment: .leading, spacing: 6) {
+                            PTRibbon(fraction: yearly.progress(thisYear))
+                                .ptAnimation(.smooth(duration: 0.6), value: thisYear.minutes)
+                            Text("\(yearly.label(thisYear)) this year")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }

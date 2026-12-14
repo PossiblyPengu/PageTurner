@@ -44,6 +44,17 @@ enum AppPrefs {
         set { defaults.set(newValue, forKey: "weekly-goal-min") }
     }
 
+    /// The year's goal: what it is counted in ("books" or "hours"), and how many — 0 for none, which is how it starts.
+    static var annualGoalKind: String {
+        get { defaults.string(forKey: "annual-goal-kind") ?? "books" }
+        set { defaults.set(newValue, forKey: "annual-goal-kind") }
+    }
+
+    static var annualGoalAmount: Int {
+        get { defaults.object(forKey: "annual-goal-amount") as? Int ?? 0 }
+        set { defaults.set(newValue, forKey: "annual-goal-amount") }
+    }
+
     /// Whether a notification that arrives while Pageturner is open is told as a banner (default on).
     static var bannersOn: Bool { enabled("bm-banners") }
 

@@ -49,6 +49,18 @@
         }
       }
     },
+    "Bookmarks" : {
+      "comment" : "Settings → Bookmarks, and the list of every bookmark",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks"
+          }
+        }
+      }
+    },
     "Diagnostics" : {
       "comment" : "Settings → Diagnostics",
       "extractionState" : "manual",
@@ -153,6 +165,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Updates"
+          }
+        }
+      }
+    },
+    "Year in Books" : {
+      "comment" : "The year in books, opened from Reading Stats",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Year in Books"
           }
         }
       }

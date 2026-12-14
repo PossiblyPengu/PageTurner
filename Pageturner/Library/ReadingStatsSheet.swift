@@ -11,6 +11,12 @@ struct ReadingStatsSheet: View {
     @ScaledMetric(relativeTo: .largeTitle) private var heroFigure: CGFloat = 60
     /// The fortnight's bars rise from the floor, one after another, as the sheet opens.
     @State private var risen = false
+    /// The month the calendar shows: its place among the last twelve, this one last.
+    @State private var shownMonth = 11
+    /// The day whose sittings are listed over the sheet.
+    @State private var shownDay: ReadingCalendar.Day?
+    /// The year behind these numbers, on a screen of its own.
+    @State private var showYear = false
 
     var body: some View {
         NavigationStack {
@@ -18,14 +24,18 @@ struct ReadingStatsSheet: View {
                 VStack(alignment: .leading, spacing: 20) {
                     hero.ptEntrance(0)
                     figures.ptEntrance(1)
-                    chart.ptEntrance(2)
-                    books.ptEntrance(3)
+                    yearRow.ptEntrance(2)
+                    chart.ptEntrance(3)
+                    calendarCard.ptEntrance(4)
+                    books.ptEntrance(5)
                 }
                 .padding(18)
                 .ptReadableWidth()
             }
             .ptSoftScrollEdges()
             .ptPage()
+            .sheet(item: $shownDay) { day in daySheet(day) }
+            .sheet(isPresented: $showYear) { YearInBooksView() }
             .navigationTitle("Reading Stats")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -72,6 +82,8 @@ struct ReadingStatsSheet: View {
             Divider().opacity(0.5)
             figure("All time", "\(ReadingStats.duration(minutes: stats.minutesTotal)) · \(stats.sessionCount) \(stats.sessionCount == 1 ? "sitting" : "sittings")")
             Divider().opacity(0.5)
+            figure("This year", thisYear)
+            Divider().opacity(0.5)
             figure("Streak", streakLine)
         }
         .padding(.horizontal, 14)
@@ -108,6 +120,16 @@ struct ReadingStatsSheet: View {
         let read = ReadingStats.duration(minutes: stats.minutesToday)
         let goal = AppPrefs.dailyGoalMinutes
         return goal > 0 ? "\(read) of \(ReadingStats.duration(minutes: Double(goal)))" : read
+    }
+
+    /// The year so far — "18h 5m", or, with a year's goal set, what it has reached of it: "12 of 20 books" for a goal of
+    /// books, "18h 5m of 100h" for one of hours.
+    private var thisYear: String {
+        guard let aim = ReadingYear.Goal.current else {
+            return ReadingStats.duration(minutes: ReadingYear.minutesThisYear(log.sessions))
+        }
+        let report = ReadingYear.compute(log.sessions, year: Calendar.current.component(.year, from: Date()))
+        return aim.label(report)
     }
 
     /// "1 day", "3 days" — a streak of one is no "1 days".
@@ -153,6 +175,218 @@ struct ReadingStatsSheet: View {
         }
         .padding(14)
         .ptCard(cornerRadius: 22)
+    }
+
+    /// The year behind these numbers, on a screen of its own: its figures, the months, the books, its authors and the
+    /// year before — with the way to share it as one picture.
+    private var yearRow: some View {
+        Button { showYear = true } label: {
+            HStack(spacing: 12) {
+                PTIconTile(systemImage: "trophy.fill", size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Year in Books").font(.ptDisplay(.headline))
+                    Text("The year at a glance, and the one before").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(14)
+            .ptCard(cornerRadius: 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Shows the year in books")
+    }
+
+    // MARK: The year
+
+    /// The last twelve months, a month at a time: every day shaded by how much of the month's busiest day was read on
+    /// it, today ringed. A day is tapped for its sittings; a swipe — or a chevron — moves a month, and a month nothing
+    /// was read in keeps its grid. The whole grid is one line to VoiceOver.
+    @ViewBuilder
+    private var calendarCard: some View {
+        let months = ReadingCalendar.months(log.sessions)
+        if !months.isEmpty {
+            let index = min(max(shownMonth, 0), months.count - 1)
+            let month = months[index]
+            VStack(alignment: .leading, spacing: 10) {
+                monthHeader(months, index: index)
+                weekdays
+                monthGrid(month)
+                if month.minutes <= 0 {
+                    Text("Nothing read this month.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+            .ptCard(cornerRadius: 22)
+            .gesture(monthSwipe(index: index, count: months.count))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.summary(month))
+            .accessibilityHint("Swipes to the month before or after it")
+        }
+    }
+
+    /// The month's name, a chevron either side of it for the one before and after.
+    private func monthHeader(_ months: [ReadingCalendar.Month], index: Int) -> some View {
+        HStack(spacing: 8) {
+            Button { shownMonth = max(index - 1, 0) } label: {
+                Image(systemName: "chevron.left")
+                    .font(.footnote.weight(.semibold))
+                    .frame(width: 32, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(index == 0)
+            .accessibilityLabel("The month before")
+            Spacer(minLength: 0)
+            Text(months[index].date.formatted(.dateTime.month(.wide).year()))
+                .font(.headline)
+            Spacer(minLength: 0)
+            Button { shownMonth = min(index + 1, months.count - 1) } label: {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .frame(width: 32, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(index == months.count - 1)
+            .accessibilityLabel("The month after")
+        }
+    }
+
+    /// The weekday names over the grid, in the calendar's own order — Sunday first, in most places.
+    private var weekdays: some View {
+        let calendar = Calendar.current
+        let symbols = calendar.shortWeekdaySymbols
+        let names = (0 ..< 7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
+        return HStack(spacing: 4) {
+            ForEach(Array(names.enumerated()), id: \.offset) { _, name in
+                Text(name)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func monthGrid(_ month: ReadingCalendar.Month) -> some View {
+        let peak = month.days.compactMap { $0?.minutes }.max() ?? 0
+        let today = Calendar.current.startOfDay(for: Date())
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+        return LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(Array(month.days.enumerated()), id: \.offset) { _, day in
+                if let day {
+                    dayCell(day, peak: peak, today: today)
+                } else {
+                    Color.clear.frame(height: 34)
+                }
+            }
+        }
+    }
+
+    /// One day: its number on a tile shaded by how much of the month's busiest day was read on it, today ringed.
+    private func dayCell(_ day: ReadingCalendar.Day, peak: Double, today: Date) -> some View {
+        let share = peak > 0 ? min(max(day.minutes / peak, 0), 1) : 0
+        let isToday = Calendar.current.isDate(day.date, inSameDayAs: today)
+        return Button { shownDay = day } label: {
+            Text(day.date.formatted(.dateTime.day()))
+                .font(.system(size: 12, weight: day.minutes > 0 ? .semibold : .regular))
+                .foregroundStyle(day.minutes > 0 ? Color.white : Color.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(day.minutes > 0 ? Color.ptAccent.opacity(0.25 + 0.75 * share) : Color.ptRaised)
+                }
+                .overlay {
+                    if isToday {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.ptAccent, lineWidth: 2)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(Self.sitting(day))")
+        .accessibilityHint(day.sessions.isEmpty ? "" : "Shows the sittings on it")
+    }
+
+    /// A swipe across the card for the month before or after the one showing.
+    private func monthSwipe(index: Int, count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height),
+                      abs(value.translation.width) > 40 else { return }
+                if value.translation.width < 0 {
+                    shownMonth = min(index + 1, count - 1)
+                } else {
+                    shownMonth = max(index - 1, 0)
+                }
+            }
+    }
+
+    /// One day's sittings, over the sheet: which books, how long, and whether they were listened to.
+    private func daySheet(_ day: ReadingCalendar.Day) -> some View {
+        NavigationStack {
+            PTList {
+                Section {
+                    if day.sessions.isEmpty {
+                        Text("Nothing was read on this day.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(day.sessions) { session in
+                        sitting(session)
+                    }
+                } header: {
+                    Text("\(ReadingStats.duration(minutes: day.minutes)) read")
+                }
+            }
+            .navigationTitle(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { shownDay = nil }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func sitting(_ session: ReadingSession) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: session.audio ? "headphones" : "book.closed.fill")
+                .font(.footnote)
+                .foregroundStyle(Color.ptAccent)
+                .frame(width: 22)
+            Text(session.title).font(.subheadline).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(ReadingStats.duration(minutes: session.minutes))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(session.title), \(session.audio ? "listened to" : "read"), \(ReadingStats.duration(minutes: session.minutes))")
+    }
+
+    /// "March 2026, 3h 20m on 12 days", or "March 2026, nothing read" — the month's one line to VoiceOver.
+    private static func summary(_ month: ReadingCalendar.Month) -> String {
+        let name = month.date.formatted(.dateTime.month(.wide).year())
+        let read = month.days.compactMap { $0 }.filter { $0.minutes > 0 }.count
+        guard month.minutes > 0 else { return "\(name), nothing read" }
+        return "\(name), \(ReadingStats.duration(minutes: month.minutes)) on \(read == 1 ? "1 day" : "\(read) days")"
+    }
+
+    /// One day's line to VoiceOver: its name and what was read on it.
+    private static func sitting(_ day: ReadingCalendar.Day) -> String {
+        let name = day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+        return day.minutes > 0 ? "\(name), \(ReadingStats.duration(minutes: day.minutes))" : "\(name), nothing read"
     }
 
     // MARK: By book
