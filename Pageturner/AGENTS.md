@@ -75,7 +75,9 @@ design rules.
   (`-PTDebugScreen`, `-PTDebugSeed`, `-PTDebugReaderSheet` (incl. `readaloud` with `-PTDebugHighlights sentence,line,word` and `-PTDebugVoice neural`), `-PTDebugReaderScroll` (scroll-mode layout for `reader`), `-PTDebugSettingsPush`, `-PTDebugVoiceSource`,
   `-PTDebugNeuralProbe <voice key>`, `-PTDebugSpeechProbe`) are read by `Debug/DebugScenario.swift`,
   which is `#if DEBUG` only — none of it is in the IPA. Download with
-  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`.
+  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. A commit it has passed already (on its branch) is not
+  photographed again when it reaches main. It does not hold up a push to main: the IPA build and the checks do, and
+  the photographs report after (the update feed never waited for them either).
 - **A made-up BookMaster link** — `-PTDebugLinked 1`, Debug builds only: `DebugScenario.linkForPhotos` fills a fake
   account with a ten-row shelf (one book of which is in the seeded library), a partner with a suggestion waiting and
   notices from the rest of the suite, and a book's thread of three notes. `BookMasterClient`'s DEBUG `isFake` then answers

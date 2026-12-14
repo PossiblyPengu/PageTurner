@@ -34,7 +34,39 @@ permissions:
   contents: read
 
 jobs:
+  # A commit this workflow has passed already, or is photographing in another run now, is not photographed again.
+  # An agent's branch is photographed first and main then gets the very same commit (a fast-forward), often while
+  # the branch's run is still going: a second run checked nothing new and was one more chance to flake, on two
+  # machines for forty minutes. Run workflow, by hand, always photographs.
+  seen:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN: ${{ github.run_id }}
+        run: |
+          # another run of this commit that passed, or is still going (it reports, not this one)
+          other=$(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" --jq \
+            "[.workflow_runs[] | select(.id != $RUN) | select(.conclusion == \"success\" or .status != \"completed\")
+              | .html_url] | first // empty" 2>/dev/null || true)
+          if [ "$EVENT" = push ] && [ -n "$other" ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "$SHA is photographed by another run (its branch, before main): $other" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   screens:
+    needs: seen
+    if: needs.seen.outputs.passed != 'true'
     name: screens (${{ matrix.set }})
     runs-on: xcode-27   # the same image and Xcode as the IPA build (ios-build.yml)
     timeout-minutes: 60
