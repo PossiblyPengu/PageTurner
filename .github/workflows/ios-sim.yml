@@ -20,6 +20,7 @@ on:
       - "claude/**"
     paths:
       - "Pageturner/**"
+      - "!Pageturner/**/*.md"   # its notes (AGENTS.md, DESIGN.md): nothing to build or photograph
       - "Pageturner.xcodeproj/**"
       - "Resources/**"
       - "project.yml"

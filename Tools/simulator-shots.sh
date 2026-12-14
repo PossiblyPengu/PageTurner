@@ -41,10 +41,25 @@ await_log() {
   for ((i = 0; i < $3; i++)); do [[ -n "$(applog "$1" "$2")" ]] && return 0; sleep 1; done
   [[ -n "$(applog "$1" "$2")" ]]
 }
+# await_count <mark> <extended regex> <n> <seconds>: the same, for n such lines
+await_count() {
+  local i
+  for ((i = 0; i <= $4; i++)); do
+    [[ $(applog "$1" "$2" | wc -l | tr -d ' ') -ge $3 ]] && return 0
+    [[ $i -lt $4 ]] && sleep 1
+  done
+  return 1
+}
+# now: seconds, to a hundredth (the runner's /bin/bash is 3.2, without EPOCHREALTIME)
+now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
+took() { perl -e 'printf "%.1fs", $ARGV[1] - $ARGV[0]' "$1" "$2"; }
 # launch [args…]: start the app with its console going to the file (simctl stays behind holding it until the app ends)
-launch() { xcrun simctl launch --console-pty "$UDID" "$BUNDLE" "$@" >> "$CONSOLE" 2>&1 & }
+launch() { xcrun simctl launch --console-pty "$UDID" "$BUNDLE" "$@" >> "$CONSOLE" 2>&1 & LAUNCHED=$!; }
+LAUNCHED=
 
 alive() {
+  # simctl holding the launch's console is still there: the app is (a quick look; the simulator is asked only when not)
+  [[ -n "$LAUNCHED" ]] && kill -0 "$LAUNCHED" 2>/dev/null && return 0
   # launchctl lists the app as "<pid> <status> UIKitApplication:<bundle>[…]" while it runs
   local pid
   pid=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep "UIKitApplication:$BUNDLE" | awk '{print $1}' | head -1)
@@ -71,16 +86,30 @@ fi
 echo "ok     the app's log lines come through its console"
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
 
-# shot <name> <seconds to wait> [launch args…] — SHOT_MARK is where its lines start in the console
+# ready <seconds>: the shot's wait. With UNTIL (an extended regex) set, it ends SETTLE seconds (default 2) after the
+# app logs such a line, the seconds being only the most it waits: a step that says when it is done is photographed then,
+# not at a guess made for the slowest run (Dec 2026: the neural probe said ok after 8 s and was waited on for 120)
+ready() {
+  if [[ -z "${UNTIL:-}" ]]; then sleep "$1"
+  elif await_log "$SHOT_MARK" "$UNTIL" "$1"; then sleep "${SETTLE:-2}"
+  fi
+}
+
+# shot <name> <seconds to wait> [launch args…] — SHOT_MARK is where its lines start in the console. Its "ok" line
+# gives the time each part took (stopping the last launch, the wait, the photograph), for finding what is slow.
 shot() {
-  local name=$1 wait=$2; shift 2
+  local name=$1 wait=$2 t0 t1 t2 t3; shift 2
+  t0=$(now)
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   SHOT_MARK=$(mark)
+  t1=$(now)
   launch "$@"
-  sleep "$wait"
+  ready "$wait"
+  t2=$(now)
   if alive; then
     xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || echo "::warning::no screenshot for $name"
-    echo "ok     $name"
+    t3=$(now)
+    echo "ok     $name  (stop $(took "$t0" "$t1") · wait $(took "$t1" "$t2") · photo $(took "$t2" "$t3"))"
   else
     echo "::error::the app is not running after launching $name"
     FAILED=1
@@ -96,7 +125,7 @@ probe() {
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   SHOT_MARK=$(mark)
   launch "$@"
-  sleep "$wait"
+  ready "$wait"
   alive && echo "ok     $name (still running)" || echo "::warning::the app is not running after the $name probe"
   since "$SHOT_MARK" | tail -n 400 > "$OUT/logs/$name.txt" || true
 }
@@ -218,9 +247,9 @@ finished_check() {
   if grep -q "PTFinishedAsked" "$OUT/$name.txt"; then echo "ok     $name: $what brought up the finish sheet"
   else echo "::error::$what did not bring up the finish sheet"; FAILED=1; fi
 }
-shot 85-finished-reading 30 -PTDebugScreen reader -PTDebugReaderSheet finishbook
+UNTIL=PTFinishedAsked shot 85-finished-reading 30 -PTDebugScreen reader -PTDebugReaderSheet finishbook
 finished_check 85-finished-reading "reading to the end"
-shot 86-finished-marked 12 -PTDebugScreen finished
+UNTIL=PTFinishedAsked shot 86-finished-marked 12 -PTDebugScreen finished
 finished_check 86-finished-marked "Mark as Finished"
 # a book whose file was deleted in the Files app: tapping it shows its page with Find the File… and Remove (last too:
 # it deletes the file of a sample book)
@@ -235,7 +264,7 @@ if [[ $SET != screens ]]; then
 [[ $SET == voices ]] && shot 54-seed 26 -PTDebugSeed 1 -PTDebugScreen library
 # neural voices: download one inside the simulator, make a sentence with it on sherpa-onnx (Piper on
 # ONNX Runtime) and check there was speech — then the Neural tab, with that voice saved
-shot 55-neural-probe 120 -PTDebugNeuralProbe en_US-lessac-low
+UNTIL="PTNeuralProbe (ok|failed)" shot 55-neural-probe 120 -PTDebugNeuralProbe en_US-lessac-low
 applog "$SHOT_MARK" PTNeuralProbe > "$OUT/neural-probe.txt"
 cat "$OUT/neural-probe.txt"
 grep -q "PTNeuralProbe ok" "$OUT/neural-probe.txt" || { echo "::error::the neural voice probe did not report ok"; FAILED=1; }
@@ -245,6 +274,8 @@ shot 56-neural-list 12 -PTDebugScreen settings -PTDebugSettingsPush voices -PTDe
 # voice iOS ships with, and with the neural voice that was just downloaded (its word positions are
 # worked out from the sound). The log lists the words the voice reported.
 RA="-PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugKeepChrome 1"
+# each is photographed three seconds after the voice reports its first word: speaking, the marks on the page
+UNTIL="PTReadAloud word" SETTLE=3
 shot 60-readaloud-all 20 $RA -PTDebugHighlights sentence,line,word
 applog "$SHOT_MARK" PTReadAloud > "$OUT/readaloud-device.txt"
 shot 61-readaloud-word 20 $RA -PTDebugHighlights word
@@ -256,10 +287,11 @@ shot 65-readaloud-neural-word 30 $RA -PTDebugVoice neural -PTDebugHighlights wor
 shot 66-readaloud-autohide 20 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence,line,word
 # the scrolling layout's follow: the spoken line should sit mid-screen, not at the chapter's end
 shot 67-readaloud-scroll 20 $RA -PTDebugReaderScroll 1 -PTDebugHighlights sentence,line,word
+unset UNTIL SETTLE
 
 # read-aloud with the reader left: the voice must go on (the model logs each sentence begun while away) and the
 # now-playing strip is up over the library
-shot 68-readaloud-strip 26 -PTDebugScreen reader -PTDebugReaderSheet readaloudaway -PTDebugHighlights sentence
+UNTIL=PTNarrated shot 68-readaloud-strip 26 -PTDebugScreen reader -PTDebugReaderSheet readaloudaway -PTDebugHighlights sentence
 await_log "$SHOT_MARK" PTNarrated 30 || true
 applog "$SHOT_MARK" PTNarrated > "$OUT/readaloud-away.txt"
 grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud did not go on after the reader was left"; FAILED=1; }
@@ -268,7 +300,7 @@ grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud di
 # reader, in front again, didn't know was its own). Back in front the reader must know what the app's voice is
 # doing, and nothing may start a second voice. The voice going on while away is reported, not failed on: a
 # simulator with no sound hardware may suspend an app whose voice makes no sound.
-shot 69-readaloud-return-before 18 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence
+UNTIL="PTReadAloud word" shot 69-readaloud-return-before 18 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence
 apppid() { xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep "UIKitApplication:$BUNDLE" | awk '{print $1}' | head -1; }
 BEFORE=$(apppid)
 STARTED=$(mark)
@@ -303,7 +335,7 @@ fi
 # the other app, as on a phone linked to BookMaster.
 openin() {
   local name=$1; shift
-  shot "$name-before" 30 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
+  UNTIL="PTReadAloud word" shot "$name-before" 30 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
     -PTDebugHighlights sentence,word -PTDebugOpenInOnReturn 1 "$@"
   local started; started=$(mark)
   xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
@@ -317,7 +349,10 @@ openin() {
     sleep 3
   fi
   xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-  sleep 22
+  # back in front: until the app's three looks at the voice (five seconds apart) and its own look ten seconds on are
+  # in — at most 22 s, as before — then a second for the log lines it adds after them
+  local back=$SECONDS
+  await_count "$started" "PTVoiceCheck" 3 22 && await_log "$started" "10 s back in front" $(( 22 - (SECONDS - back) )) && sleep 1
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
   applog "$started" "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice|PTReadAloud word|PTNarrated|PTAppLog" > "$OUT/$name.txt"
   grep -E "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice" "$OUT/$name.txt" | sed 's/^.*\(PT[A-Za-z]*\)/\1/' || true
@@ -380,9 +415,9 @@ mkdir -p "$OUT/probe-crashes"
 MARK=$(mktemp)
 # what AVSpeechSynthesizer does at each speaking rate (the scale in SpeechRateMap), and playing a
 # neural voice through AVAudioEngine
-probe 58-speech-probe 100 -PTDebugSpeechProbe 1
+UNTIL="PTSpeechProbe done" probe 58-speech-probe 100 -PTDebugSpeechProbe 1
 applog "$SHOT_MARK" PTSpeechProbe > "$OUT/speech-probe.txt"
-probe 59-neural-play 60 -PTDebugNeuralProbe en_US-lessac-low -PTDebugNeuralPlay 1
+UNTIL="PTNeuralProbe (played|failed)" SETTLE=3 probe 59-neural-play 60 -PTDebugNeuralProbe en_US-lessac-low -PTDebugNeuralPlay 1
 find ~/Library/Logs/DiagnosticReports -name 'Pageturner*' -newer "$MARK" -exec cp {} "$OUT/probe-crashes/" \; 2>/dev/null || true
 if ls "$OUT/probe-crashes"/* >/dev/null 2>&1; then echo "::warning::a probe crashed the app (see probe-crashes)"; fi
 fi

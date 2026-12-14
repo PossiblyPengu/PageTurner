@@ -9,6 +9,7 @@ on:
       - "claude/**"
     paths:
       - "Pageturner/**"
+      - "!Pageturner/**/*.md"   # its notes (AGENTS.md, DESIGN.md): nothing to build or photograph
       - "Pageturner.xcodeproj/**"
       - "Resources/**"
       - "project.yml"
@@ -22,6 +23,7 @@ on:
   pull_request:
     paths:
       - "Pageturner/**"
+      - "!Pageturner/**/*.md"   # its notes (AGENTS.md, DESIGN.md): nothing to build or photograph
       - "Pageturner.xcodeproj/**"
       - "Resources/**"
       - "project.yml"
@@ -35,20 +37,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The IPA is built once per commit. An agent's branch is built first and main then gets the very same commit (a
+  # The IPA is built once. An agent's branch is built on each push, and main then gets the very same commits (a
   # fast-forward): main publishes the IPA the branch built instead of building it again — the same sources, the same
-  # Xcode, the same secrets, versioned by the branch run's number. A branch build of the commit still going is waited
-  # for (here, on a small Linux machine). Main builds for itself when none passed: a commit pushed straight to main, a
-  # merge commit, or a branch IPA past its 14 days.
+  # Xcode, the same secrets, versioned by the branch run's number. The branch build may be of an earlier commit when
+  # nothing the build reads (the paths above) changed after it: a commit of docs or scripts is not built on the branch.
+  # A branch build still going is waited for (here, on a small Linux machine). Main builds for itself when none passed:
+  # a commit pushed straight to main, a merge commit, or a branch IPA past its 14 days.
   built:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       actions: read
+      contents: read
     outputs:
       run: ${{ steps.look.outputs.run }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 200
+          filter: blob:none   # history and trees are all the comparison reads
+
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,26 +65,39 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
         run: |
+          # what the build reads: the push paths above
+          reads=(Pageturner ':(exclude,glob)Pageturner/**/*.md' Pageturner.xcodeproj Resources project.yml
+                 .github/workflows/ios.yml .github/workflows/ios-build.yml .github/actions/ios-env .github/actions/ios-keep-packages)
+          # builds_as <commit>: an ancestor of this commit, with nothing the build reads changed since
+          builds_as() {
+            git merge-base --is-ancestor "$1" "$SHA" 2>/dev/null &&
+              git diff --quiet --no-renames "$1" "$SHA" -- "${reads[@]}" 2>/dev/null
+          }
           deadline=$((SECONDS + 30 * 60))   # a build takes about ten minutes
           while :; do
-            runs=$(gh api "repos/$REPO/actions/workflows/ios.yml/runs?head_sha=$SHA&per_page=50" --jq \
-              "[.workflow_runs[] | select(.id != $RUN and .head_branch != \"main\" and (.event == \"push\" or .event == \"workflow_dispatch\"))]" \
-              2>/dev/null || echo '[]')
-            for id in $(jq -r '.[] | select(.conclusion == "success") | .id' <<<"$runs"); do
-              ipa=$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=Pageturner-ipa" \
-                --jq '[.artifacts[] | select(.expired | not)] | length' 2>/dev/null || echo 0)
-              if [ "$ipa" -gt 0 ]; then
-                echo "run=$id" >> "$GITHUB_OUTPUT"
-                echo "$SHA was built and passed in $(jq -r ".[] | select(.id == $id) | .html_url" <<<"$runs"): its IPA is published, not built again" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
+            runs=$(gh api "repos/$REPO/actions/workflows/ios.yml/runs?per_page=50" --jq \
+              "[.workflow_runs[] | select(.id != $RUN and .head_branch != \"main\" and (.event == \"push\" or .event == \"workflow_dispatch\"))
+                | {id, head_sha, status, conclusion, html_url}]" 2>/dev/null || echo '[]')
+            going=""
+            while read -r id sha status conclusion url; do
+              builds_as "$sha" || continue
+              if [ "$conclusion" = success ]; then
+                ipa=$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=Pageturner-ipa" \
+                  --jq '[.artifacts[] | select(.expired | not)] | length' 2>/dev/null || echo 0)
+                if [ "$ipa" -gt 0 ]; then
+                  echo "run=$id" >> "$GITHUB_OUTPUT"
+                  echo "Built and passed as ${sha:0:7} in $url: its IPA is published, not built again" >> "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                fi
+              elif [ "$status" != completed ] && [ "$id" -lt "$RUN" ]; then
+                going=${going:-$url}
               fi
-            done
-            going=$(jq -r "[.[] | select(.status != \"completed\" and .id < $RUN) | .html_url] | first // empty" <<<"$runs")
+            done < <(jq -r '.[] | "\(.id) \(.head_sha) \(.status) \(.conclusion) \(.html_url)"' <<<"$runs")
             if [ -z "$going" ] || [ "$SECONDS" -ge "$deadline" ]; then
-              echo "No branch build of $SHA passed${going:+ in time ($going is still going)}: main builds it" >> "$GITHUB_STEP_SUMMARY"
+              echo "No branch build of ${SHA:0:7} passed${going:+ in time ($going is still going)}: main builds it" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            echo "waiting for $going to finish building $SHA"
+            echo "waiting for $going"
             sleep 30
           done
 

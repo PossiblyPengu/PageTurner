@@ -29,10 +29,11 @@ design rules.
   the `ios-stable` release and the app's Stable/Nightly switch were retired — do not bring a second channel back). CI
   versions each build in `ios-build.yml`: `MARKETING_VERSION` is the major.minor from `project.yml` and the run's number
   (2.20.495), and `CURRENT_PROJECT_VERSION` is the run's number too, so a release's version ends in its build number and
-  only rises. **Built once per commit:** `ios.yml`'s `built` job finds the green branch build of the commit main got
-  (waiting for one still going) and main publishes that IPA, under the branch run's number, instead of building it
-  again; main builds for itself only when there is none (a commit pushed straight to main, a merge commit, an IPA past
-  its 14 days). A pull request from a `claude/**` branch is not built either — its pushes are. FlareStore compares that version to choose the newest and against the one the installed app reports;
+  only rises. **Built once:** `ios.yml`'s `built` job finds the green branch build of the commit main got, or of an
+  earlier one with nothing the build reads changed since (a docs or scripts commit is not built on the branch), waiting
+  for one still going, and main publishes that IPA, under the branch run's number, instead of building it again; main
+  builds for itself only when there is none (a commit pushed straight to main, a merge commit, an IPA past its 14
+  days). A pull request from a `claude/**` branch is not built either — its pushes are. FlareStore compares that version to choose the newest and against the one the installed app reports;
   iOS allows three numbers, which is why the build is the patch. Raise the minor for a bigger change
   (`npm run version 2.21.0`); the patch in `package.json` is not what ships. `Tools/publish-release.sh` makes the
   `v<version>` release (GitHub's "Latest"), then copies its files onto the rolling `ios-latest` release.
@@ -104,9 +105,13 @@ day early in the US), and the update feeds are read too, so a build the source m
   `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. **Only a `claude/**` branch is photographed on a push**,
   never main, which gets the same commits (Dec 2026: main's second run was 4,000 of 6,500 Mac minutes in two weeks);
   a commit pushed straight to main is photographed by Run workflow. A commit already photographed and passed is not
-  photographed again; a run that skipped its photographs does not count as one. The photographs do not hold up a push
-  to main: the IPA build and the checks do, and the photographs report after (the update feed never waited for them
-  either).
+  photographed again; a run that skipped its photographs does not count as one; a change to the notes alone
+  (`Pageturner/**/*.md`) starts neither this nor the IPA build. **A step that logs when it is done is photographed
+  then** (`UNTIL=<regex> shot …`; the shot's seconds become the most it waits): the voice probes, read-aloud's first
+  marked word, the finish sheet, the open-in checks — about six minutes off the voices half (Dec 2026: the neural probe
+  said ok at 8 s and was waited on for 120). Each shot's `ok` line gives its times (stop · wait · photo); read them
+  before cutting more. The photographs do not hold up a push to main: the IPA build and the checks do, and the
+  photographs report after (the update feed never waited for them either).
 - **A made-up BookMaster link** — `-PTDebugLinked 1`, Debug builds only: `DebugScenario.linkForPhotos` fills a fake
   account with a ten-row shelf (one book of which is in the seeded library), a partner with a suggestion waiting and
   notices from the rest of the suite, and a book's thread of three notes. `BookMasterClient`'s DEBUG `isFake` then answers
