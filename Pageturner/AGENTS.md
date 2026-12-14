@@ -29,7 +29,10 @@ design rules.
   the `ios-stable` release and the app's Stable/Nightly switch were retired — do not bring a second channel back). CI
   versions each build in `ios-build.yml`: `MARKETING_VERSION` is the major.minor from `project.yml` and the run's number
   (2.20.495), and `CURRENT_PROJECT_VERSION` is the run's number too, so a release's version ends in its build number and
-  only rises. FlareStore compares that version to choose the newest and against the one the installed app reports;
+  only rises. **Built once per commit:** `ios.yml`'s `built` job finds the green branch build of the commit main got
+  (waiting for one still going) and main publishes that IPA, under the branch run's number, instead of building it
+  again; main builds for itself only when there is none (a commit pushed straight to main, a merge commit, an IPA past
+  its 14 days). A pull request from a `claude/**` branch is not built either — its pushes are. FlareStore compares that version to choose the newest and against the one the installed app reports;
   iOS allows three numbers, which is why the build is the patch. Raise the minor for a bigger change
   (`npm run version 2.21.0`); the patch in `package.json` is not what ships. `Tools/publish-release.sh` makes the
   `v<version>` release (GitHub's "Latest"), then copies its files onto the rolling `ios-latest` release.
@@ -98,9 +101,12 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`-PTDebugScreen`, `-PTDebugSeed`, `-PTDebugReaderSheet` (incl. `readaloud` with `-PTDebugHighlights sentence,line,word` and `-PTDebugVoice neural`), `-PTDebugReaderScroll` (scroll-mode layout for `reader`), `-PTDebugSettingsPush`, `-PTDebugVoiceSource`,
   `-PTDebugNeuralProbe <voice key>`, `-PTDebugSpeechProbe`) are read by `Debug/DebugScenario.swift`,
   which is `#if DEBUG` only — none of it is in the IPA. Download with
-  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. A commit it has passed already (on its branch) is not
-  photographed again when it reaches main. It does not hold up a push to main: the IPA build and the checks do, and
-  the photographs report after (the update feed never waited for them either).
+  `gh api repos/<owner>/<repo>/actions/artifacts/<id>/zip`. **Only a `claude/**` branch is photographed on a push**,
+  never main, which gets the same commits (Dec 2026: main's second run was 4,000 of 6,500 Mac minutes in two weeks);
+  a commit pushed straight to main is photographed by Run workflow. A commit already photographed and passed is not
+  photographed again; a run that skipped its photographs does not count as one. The photographs do not hold up a push
+  to main: the IPA build and the checks do, and the photographs report after (the update feed never waited for them
+  either).
 - **A made-up BookMaster link** — `-PTDebugLinked 1`, Debug builds only: `DebugScenario.linkForPhotos` fills a fake
   account with a ten-row shelf (one book of which is in the seeded library), a partner with a suggestion waiting and
   notices from the rest of the suite, and a book's thread of three notes. `BookMasterClient`'s DEBUG `isFake` then answers

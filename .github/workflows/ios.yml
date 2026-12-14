@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - main
-      # an agent's working branch is built too, so a change can go green before it reaches main (never published)
+      # an agent's working branch is built too, so a change can go green before it reaches main (never published from
+      # there: main publishes the same IPA when the commit reaches it, below)
       - "claude/**"
     paths:
       - "Pageturner/**"
@@ -17,7 +18,7 @@ on:
       - ".github/actions/ios-keep-packages/**"
   # Run workflow, on any branch: a build to try out, never published (only a push to main publishes)
   workflow_dispatch:
-  # a pull request is built too (never published): nothing else compiles the app before main does
+  # a pull request is built too (never published), unless it comes from an agent's branch, built on each push already
   pull_request:
     paths:
       - "Pageturner/**"
@@ -34,7 +35,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The IPA is built once per commit. An agent's branch is built first and main then gets the very same commit (a
+  # fast-forward): main publishes the IPA the branch built instead of building it again — the same sources, the same
+  # Xcode, the same secrets, versioned by the branch run's number. A branch build of the commit still going is waited
+  # for (here, on a small Linux machine). Main builds for itself when none passed: a commit pushed straight to main, a
+  # merge commit, or a branch IPA past its 14 days.
+  built:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          deadline=$((SECONDS + 30 * 60))   # a build takes about ten minutes
+          while :; do
+            runs=$(gh api "repos/$REPO/actions/workflows/ios.yml/runs?head_sha=$SHA&per_page=50" --jq \
+              "[.workflow_runs[] | select(.id != $RUN and .head_branch != \"main\" and (.event == \"push\" or .event == \"workflow_dispatch\"))]" \
+              2>/dev/null || echo '[]')
+            for id in $(jq -r '.[] | select(.conclusion == "success") | .id' <<<"$runs"); do
+              ipa=$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=Pageturner-ipa" \
+                --jq '[.artifacts[] | select(.expired | not)] | length' 2>/dev/null || echo 0)
+              if [ "$ipa" -gt 0 ]; then
+                echo "run=$id" >> "$GITHUB_OUTPUT"
+                echo "$SHA was built and passed in $(jq -r ".[] | select(.id == $id) | .html_url" <<<"$runs"): its IPA is published, not built again" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
+            going=$(jq -r "[.[] | select(.status != \"completed\" and .id < $RUN) | .html_url] | first // empty" <<<"$runs")
+            if [ -z "$going" ] || [ "$SECONDS" -ge "$deadline" ]; then
+              echo "No branch build of $SHA passed${going:+ in time ($going is still going)}: main builds it" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "waiting for $going to finish building $SHA"
+            sleep 30
+          done
+
   build:
+    needs: built
+    # skipped when main publishes a branch's IPA; and a pull request from an agent's branch, whose pushes are built
+    # already. A look that failed builds, as before.
+    if: >-
+      !cancelled() && needs.built.outputs.run == '' &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'claude/'))
     uses: ./.github/workflows/ios-build.yml
     secrets: inherit
 
@@ -42,14 +94,17 @@ jobs:
   # "Latest", whose files are then copied onto the rolling `ios-latest` release the stable links point at — the IPA (for
   # FlareStore or Sideloadly), the feed Settings → Updates reads, and the store source FlareStore adds.
   publish:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [built, build]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.built.outputs.run != ''))
     concurrency:
       group: ios-release
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read   # the IPA of the branch run that built this commit
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -59,10 +114,21 @@ jobs:
           fetch-depth: 10   # a few commit subjects for the feed's "what's new"
 
       - name: Fetch the IPA
+        if: needs.built.outputs.run == ''
         uses: actions/download-artifact@v4
         with:
           name: Pageturner-ipa
           path: out
 
+      - name: Fetch the IPA the branch built
+        if: needs.built.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: Pageturner-ipa
+          path: out
+          run-id: ${{ needs.built.outputs.run }}
+          github-token: ${{ github.token }}
+
+      # the release says which run built it: the branch's, when main reused that IPA
       - name: Publish build and update rolling links
-        run: bash Tools/publish-release.sh out "$GITHUB_SHA" "$GITHUB_RUN_ID"
+        run: bash Tools/publish-release.sh out "$GITHUB_SHA" "${{ needs.built.outputs.run || github.run_id }}"

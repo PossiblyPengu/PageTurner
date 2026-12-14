@@ -12,10 +12,12 @@ on:
         description: "Pin the screens photographed as the baselines (opens a pull request)."
         type: boolean
         default: false
+  # Only an agent's working branch is photographed on a push. Main gets those very commits (a fast-forward), so a
+  # second run there checked nothing new for forty minutes on two Macs — 4,000 of the 6,500 Mac minutes in the first
+  # half of December 2026. A commit pushed straight to main is photographed by Run workflow, by hand.
   push:
     branches:
-      - main
-      - "claude/**"   # an agent's working branch, photographed before it reaches main
+      - "claude/**"
     paths:
       - "Pageturner/**"
       - "Pageturner.xcodeproj/**"
@@ -34,16 +36,12 @@ permissions:
   contents: read
 
 jobs:
-  # A commit this workflow has photographed and passed already is not photographed again. An agent's branch is
-  # photographed first and main then gets the very same commit (a fast-forward), often while the branch's run is still
-  # going: a second run checks nothing new and is one more chance to flake, on two machines for forty minutes. A run
-  # started earlier and still going is waited for (here, on a small Linux machine) and its result taken: passed, this run skips; failed or
-  # cancelled, this run photographs. Only a run whose photographs were taken counts — one that skipped them leaned on
-  # another (Dec 2026: main showed green for a commit whose branch run, still going when main looked, then failed).
-  # Run workflow, by hand, always photographs.
+  # A commit this workflow has photographed and passed already is not photographed again: a branch started afresh
+  # from main, or a second branch at the same commit. Only a run whose photographs were taken counts, not one that
+  # skipped them (Dec 2026: main showed green for six commits nothing had photographed, each leaning on a branch run
+  # that was cancelled, failed or still going). Run workflow, by hand, always photographs.
   seen:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
     permissions:
       actions: read
     outputs:
@@ -57,40 +55,20 @@ jobs:
           EVENT: ${{ github.event_name }}
           RUN: ${{ github.run_id }}
         run: |
-          if [ "$EVENT" != push ]; then echo "passed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # photographed <run id>: both halves of that run took their photographs and passed (not skipped)
-          photographed() {
-            gh api "repos/$REPO/actions/runs/$1/jobs?per_page=50" --jq \
+          [ "$EVENT" = push ] || { echo "passed=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          for id in $(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" \
+              --jq ".workflow_runs[] | select(.id != $RUN and .conclusion == \"success\") | .id" 2>/dev/null); do
+            # both halves took their photographs and passed (not skipped)
+            took=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=50" --jq \
               '[.jobs[] | select(.name | startswith("screens"))] | (length > 0) and all(.[]; .conclusion == "success")' \
-              2>/dev/null || echo false
-          }
-          deadline=$((SECONDS + 70 * 60))   # a run takes about forty minutes
-          while :; do
-            runs=$(gh api "repos/$REPO/actions/workflows/ios-sim.yml/runs?head_sha=$SHA&per_page=50" \
-              --jq "[.workflow_runs[] | select(.id != $RUN)]" 2>/dev/null || echo '[]')
-            for id in $(jq -r '.[] | select(.conclusion == "success") | .id' <<<"$runs"); do
-              if [ "$(photographed "$id")" = true ]; then
-                url=$(jq -r ".[] | select(.id == $id) | .html_url" <<<"$runs")
-                echo "passed=true" >> "$GITHUB_OUTPUT"
-                echo "$SHA was photographed and passed in another run (its branch, before main): $url" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-            done
-            # only a run started before this one is waited for: two runs never wait on each other
-            going=$(jq -r "[.[] | select(.status != \"completed\" and .id < $RUN) | .html_url] | first // empty" <<<"$runs")
-            if [ -z "$going" ]; then
-              echo "passed=false" >> "$GITHUB_OUTPUT"
-              echo "No other run photographed $SHA and passed: this one does." >> "$GITHUB_STEP_SUMMARY"
+              2>/dev/null || echo false)
+            if [ "$took" = true ]; then
+              echo "passed=true" >> "$GITHUB_OUTPUT"
+              echo "$SHA was photographed and passed already: https://github.com/$REPO/actions/runs/$id" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "passed=false" >> "$GITHUB_OUTPUT"
-              echo "$going was still going after 70 minutes: this run photographs $SHA itself." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "waiting for $going to finish photographing $SHA"
-            sleep 60
           done
+          echo "passed=false" >> "$GITHUB_OUTPUT"
 
   screens:
     needs: seen
