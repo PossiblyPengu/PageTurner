@@ -28,9 +28,12 @@ export SIMCTL_CHILD_CFLOG_FORCE_STDERR=1 SIMCTL_CHILD_OS_ACTIVITY_DT_MODE=YES
 CONSOLE="$OUT/console.log"
 : > "$CONSOLE"
 mark() { wc -c < "$CONSOLE" | tr -d ' '; }
-since() { tail -c +"$(( $1 + 1 ))" "$CONSOLE" 2>/dev/null | tr -d '\r'; }
+# Read as bytes (LC_ALL=C): two of the app's threads writing at once can cut a character in half, and macOS `tr` in a
+# UTF-8 locale stops at the first byte that isn't text ("Illegal byte sequence") — every line after it was lost, so
+# once a check missed a PTInFront the app had written 6 s after the cut.
+since() { tail -c +"$(( $1 + 1 ))" "$CONSOLE" 2>/dev/null | LC_ALL=C tr -d '\r'; }
 # applog <mark> <extended regex>: the app's lines since the mark that match
-applog() { since "$1" | grep -aE -- "$2" || true; }
+applog() { since "$1" | LC_ALL=C grep -aE -- "$2" || true; }
 # await_log <mark> <extended regex> <seconds>: wait up to that long more for such a line — a slow runner can take longer
 # than a shot's wait to get there (once on CI, with every shot slow, two checks failed that pass on a normal run)
 await_log() {
