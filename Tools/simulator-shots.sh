@@ -287,24 +287,30 @@ shot 56-neural-list 12 -PTDebugScreen settings -PTDebugSettingsPush voices -PTDe
 # voice iOS ships with, and with the neural voice that was just downloaded (its word positions are
 # worked out from the sound). The log lists the words the voice reported.
 RA="-PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugKeepChrome 1"
-# each is photographed three seconds after the voice reports its first word: speaking, the marks on the page
+# each is photographed three seconds after the voice reports its first word: speaking, the marks on the page.
+# SPEAKS is the most a launch is given for that word. On the runner the page alone takes about 20 s to show and the
+# first word comes 16-36 s after launch (Dec 2026: with 20 s, 61-63, 66, 67, 68 and 69 photographed the loading
+# spinner); the wait ends at the word, so the limit costs nothing when the app is quicker.
+SPEAKS=45
 UNTIL="PTReadAloud word" SETTLE=3
-shot 60-readaloud-all 20 $RA -PTDebugHighlights sentence,line,word
+shot 60-readaloud-all $SPEAKS $RA -PTDebugHighlights sentence,line,word
 applog "$SHOT_MARK" PTReadAloud > "$OUT/readaloud-device.txt"
-shot 61-readaloud-word 20 $RA -PTDebugHighlights word
-shot 62-readaloud-line 20 $RA -PTDebugHighlights line
-shot 63-readaloud-sentence 20 $RA -PTDebugHighlights sentence
-shot 64-readaloud-neural 30 $RA -PTDebugVoice neural -PTDebugHighlights sentence,line,word
+shot 61-readaloud-word $SPEAKS $RA -PTDebugHighlights word
+shot 62-readaloud-line $SPEAKS $RA -PTDebugHighlights line
+shot 63-readaloud-sentence $SPEAKS $RA -PTDebugHighlights sentence
+shot 64-readaloud-neural $SPEAKS $RA -PTDebugVoice neural -PTDebugHighlights sentence,line,word
 applog "$SHOT_MARK" PTReadAloud > "$OUT/readaloud-neural.txt"
-shot 65-readaloud-neural-word 30 $RA -PTDebugVoice neural -PTDebugHighlights word
-shot 66-readaloud-autohide 20 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence,line,word
+shot 65-readaloud-neural-word $SPEAKS $RA -PTDebugVoice neural -PTDebugHighlights word
+shot 66-readaloud-autohide $SPEAKS -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence,line,word
 # the scrolling layout's follow: the spoken line should sit mid-screen, not at the chapter's end
-shot 67-readaloud-scroll 20 $RA -PTDebugReaderScroll 1 -PTDebugHighlights sentence,line,word
+shot 67-readaloud-scroll $SPEAKS $RA -PTDebugReaderScroll 1 -PTDebugHighlights sentence,line,word
 unset UNTIL SETTLE
 
 # read-aloud with the reader left: the voice must go on (the model logs each sentence begun while away) and the
 # now-playing strip is up over the library
-UNTIL=PTNarrated shot 68-readaloud-strip 26 -PTDebugScreen reader -PTDebugReaderSheet readaloudaway -PTDebugHighlights sentence
+# PTNarrated comes with every spoken sentence, in the reader too: the 7 s after the first cover the 6 the launch
+# waits before leaving the reader, so the photograph is the library either way
+UNTIL=PTNarrated SETTLE=7 shot 68-readaloud-strip $SPEAKS -PTDebugScreen reader -PTDebugReaderSheet readaloudaway -PTDebugHighlights sentence
 await_log "$SHOT_MARK" PTNarrated 30 || true
 applog "$SHOT_MARK" PTNarrated > "$OUT/readaloud-away.txt"
 grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud did not go on after the reader was left"; FAILED=1; }
@@ -313,7 +319,7 @@ grep -q "PTNarrated" "$OUT/readaloud-away.txt" || { echo "::error::read-aloud di
 # reader, in front again, didn't know was its own). Back in front the reader must know what the app's voice is
 # doing, and nothing may start a second voice. The voice going on while away is reported, not failed on: a
 # simulator with no sound hardware may suspend an app whose voice makes no sound.
-UNTIL="PTReadAloud word" shot 69-readaloud-return-before 18 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence
+UNTIL="PTReadAloud word" shot 69-readaloud-return-before $SPEAKS -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugHighlights sentence
 apppid() { xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep "UIKitApplication:$BUNDLE" | awk '{print $1}' | head -1; }
 BEFORE=$(apppid)
 STARTED=$(mark)
@@ -348,7 +354,7 @@ fi
 # the other app, as on a phone linked to BookMaster.
 openin() {
   local name=$1; shift
-  UNTIL="PTReadAloud word" shot "$name-before" 30 -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
+  UNTIL="PTReadAloud word" shot "$name-before" $SPEAKS -PTDebugScreen reader -PTDebugReaderSheet readaloud -PTDebugVoice neural \
     -PTDebugHighlights sentence,word -PTDebugOpenInOnReturn 1 "$@"
   local started; started=$(mark)
   xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true

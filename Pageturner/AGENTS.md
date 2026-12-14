@@ -109,7 +109,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`Pageturner/**/*.md`) starts neither this nor the IPA build. **A step that logs when it is done is photographed
   then** (`UNTIL=<regex> shot …`; the shot's seconds become the most it waits): the voice probes, read-aloud's first
   marked word, the finish sheet, the open-in checks (Dec 2026: the neural probe said ok at 8 s and was waited on for
-  120). The waiting is one small Perl reading only what is new in the console (`await_count`); re-reading it all each
+  120). Read-aloud's steps get up to `SPEAKS` (45 s): on the runner the page takes ~20 s to show and the first word
+  comes 16-36 s after launch, so a 20 s limit photographed the loading spinner for seven of them. The waiting is one small Perl reading only what is new in the console (`await_count`); re-reading it all each
   second with `tail | grep` cost 0.7 s a look on the runner. A screenshot gets 20 s and one more try (one took 138 s).
   Each shot's `ok` line gives its times (stop · wait · alive · photo); read them before cutting more. The photographs do not hold up a push to main: the IPA build and the checks do, and the
   photographs report after (the update feed never waited for them either).
