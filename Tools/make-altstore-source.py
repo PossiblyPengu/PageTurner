@@ -6,17 +6,19 @@ every build, with no second address to add. The app's own Settings → Updates r
 (`make-update-feed.py`); this is only the source a signing store browses.
 
 usage: make-altstore-source.py <Pageturner.ipa> <owner/repo> <download-url> <out.json> <channel>
-                               [--alias-url URL] [--notes FILE] [--previous FILE] [--news-url URL]
+                               [--alias-url URL] [--notes FILE] [--previous FILE]... [--news-url URL]
                                [--source-url URL]
 
 `channel` is "stable" (a tagged release) or "nightly" (a green build on main): it is what this build's row is
 called, and its news item. `download-url` is the immutable URL of *this* build's IPA (its release tag) — it is
 what the new `versions` row keeps. `--alias-url` is the rolling alias (ios-latest / ios-stable) the app-level
-fields point at, so the store's own button always fetches the newest build. `--previous` merges the published
-source's rows forward — newest first, ten of each channel at most, so neither channel can push the other out of
-the list; a row left on a rolling alias is dropped, since under an old build's name it would install today's
-IPA. `--notes` is the "what's new" text for this build and its news item. `--news-url` is where a tap on the
-news item goes. `--source-url` is the feed's own canonical address.
+fields point at, so the store's own button always fetches the newest build. `--previous` names a published
+source to carry rows forward from — give it once per channel, so the one list has both — newest first, ten of
+each channel at most, so neither channel can push the other out of the list. A row left on a rolling alias is
+dropped, since under an old build's name it would install today's IPA; a row from before the one list said
+which it was is labelled with the channel of the feed it came from. `--notes` is the "what's new" text for
+this build and its news item. `--news-url` is where a tap on the news item goes. `--source-url` is the feed's
+own canonical address.
 
 The version, build number, minimum iOS and bundle id are read from the IPA itself, so the source can never
 disagree with the file it points at — and the `privacy` map is every NS*UsageDescription key in its Info.plist,
@@ -35,10 +37,14 @@ LABELS = {"stable": "Stable · ", "nightly": "Nightly · "}
 # how many rows each channel keeps: neither can crowd the other out of the list
 PER_CHANNEL = 10
 
-args, flags = [], {}
+args, flags, previous = [], {}, []
 i = 1
 while i < len(sys.argv):
-    if sys.argv[i].startswith("--"):
+    if sys.argv[i] == "--previous" and i + 1 < len(sys.argv):
+        # given once per channel: both feeds' rows go into the one list
+        previous.append(sys.argv[i + 1])
+        i += 2
+    elif sys.argv[i].startswith("--"):
         if i + 1 < len(sys.argv):
             flags[sys.argv[i]] = sys.argv[i + 1]
         i += 2
@@ -52,7 +58,6 @@ ipa, repo, download_url, out, channel = args[0:5]
 if channel not in LABELS:
     sys.exit(f"channel must be stable or nightly, not {channel!r}")
 alias_url = flags.get("--alias-url", download_url)
-previous = flags.get("--previous")
 news_url = flags.get("--news-url", f"https://github.com/{repo}/releases")
 source_url = flags.get("--source-url")
 notes_file = flags.get("--notes")
@@ -108,38 +113,54 @@ news = [{
 
 
 def row_channel(row):
-    """The channel a published row came from: the label this script writes, or None for a row from before it."""
+    """The channel a row says it is: the label this script writes, or None for a row from before it."""
     text = row.get("localizedDescription") or ""
     return next((c for c, label in LABELS.items() if text.startswith(label)), None)
 
 
-if previous:
+def number(row):
+    """A row's build number, as a number to sort by; a row that has none goes last."""
     try:
-        old = json.loads(Path(previous).read_text())
-        seen = {(version, build)}
-        kept = {channel: 1}
-        for v in old.get("apps", [{}])[0].get("versions", []):
+        return int(str(row.get("buildVersion", 0)))
+    except ValueError:
+        return 0
+
+
+rows, seen = {}, {(version, build)}
+for path in previous:
+    try:
+        old = json.loads(Path(path).read_text())
+        app = (old.get("apps") or [{}])[0]
+        # a feed written before the one list said nothing: which it is comes from the channel it published
+        feed = "stable" if "/ios-stable/" in (app.get("downloadURL") or "") else "nightly"
+        for v in app.get("versions", []):
             key = (v.get("version"), str(v.get("buildVersion")))
-            # rows left on the rolling alias would install today's IPA under an old build's name
+            # rows left on a rolling alias would install today's IPA under an old build's name
             rolling = "/ios-latest/" in v.get("downloadURL", "") or "/ios-stable/" in v.get("downloadURL", "")
             if key in seen or rolling:
                 continue
-            row = row_channel(v)
-            if row is not None and kept.get(row, 0) >= PER_CHANNEL:
-                continue
             seen.add(key)
-            if row is not None:
-                kept[row] = kept.get(row, 0) + 1
-            versions.append(v)
+            if row_channel(v) is None:
+                v = dict(v, localizedDescription=LABELS[feed] + (v.get("localizedDescription") or ""))
+            rows[key] = v
         old_ids = {n["identifier"] for n in news}
         for n in old.get("news", []):
             if n.get("identifier") not in old_ids:
                 old_ids.add(n["identifier"])
                 news.append(n)
-            if len(news) >= 10:
-                break
     except Exception as e:
-        print(f"warning: could not merge previous source ({e}) — starting the history fresh", file=sys.stderr)
+        print(f"warning: could not carry {path} forward ({e})", file=sys.stderr)
+
+# newest first, so the one list reads as one, and ten of each channel at most
+kept = {channel: 1}
+for row in sorted(rows.values(), key=number, reverse=True):
+    row_as = row_channel(row)
+    if row_as is not None and kept.get(row_as, 0) >= PER_CHANNEL:
+        continue
+    if row_as is not None:
+        kept[row_as] = kept.get(row_as, 0) + 1
+    versions.append(row)
+news = sorted(news, key=lambda n: n.get("date", ""), reverse=True)[:10]
 
 app = {
     "name": "Pageturner",

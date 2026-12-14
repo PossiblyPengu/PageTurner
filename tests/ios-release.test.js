@@ -73,11 +73,17 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
 
   it("one source lists both channels, newest first, and keeps a row of each", () => {
     writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash
-# stands in for the published feeds: write each where -o says
+# stands in for the published feeds: write each where -o says, by the channel the feed is
 while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
 case "$out" in
+  *altstore-stable*) cat > "$out" <<'JSON'
+{"apps":[{"downloadURL":"https://github.com/owner/repo/releases/download/ios-stable/Pageturner.ipa","versions":[
+  {"version":"2.20.0","buildVersion":"13","localizedDescription":"## Changes since v2.18.0","downloadURL":"https://github.com/owner/repo/releases/download/v2.20.0/Pageturner.ipa"}
+]}]}
+JSON
+  ;;
   *altstore*) cat > "$out" <<'JSON'
-{"apps":[{"versions":[
+{"apps":[{"downloadURL":"https://github.com/owner/repo/releases/download/ios-latest/Pageturner.ipa","versions":[
   {"version":"2.7.0","buildVersion":"109","localizedDescription":"Nightly · Build 109.","downloadURL":"https://github.com/owner/repo/releases/download/ios-build-41/Pageturner.ipa"},
   {"version":"2.7.0","buildVersion":"108","localizedDescription":"Stable · Build 108.","downloadURL":"https://github.com/owner/repo/releases/download/v2.7.0/Pageturner.ipa"},
   {"version":"2.6.0","buildVersion":"100","localizedDescription":"Nightly · Build 100.","downloadURL":"https://github.com/owner/repo/releases/download/ios-latest/Pageturner.ipa"}
@@ -90,9 +96,11 @@ esac
     const result = run();
     expect(result.status, result.stderr).toBe(0);
     const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
-    // this build first, the stable row carried along, and the row on the rolling alias dropped
-    expect(source.apps[0].versions.map((v) => v.buildVersion)).toEqual(["110", "109", "108"]);
+    // this build first, then each channel's newest, and the rows left on a rolling alias dropped
+    expect(source.apps[0].versions.map((v) => v.buildVersion)).toEqual(["110", "109", "108", "13"]);
     expect(source.apps[0].versions[0].localizedDescription).toMatch(/^Nightly · /);
+    // a row from the tagged releases' own feed says which it is, even though that feed never said
+    expect(source.apps[0].versions[3].localizedDescription).toMatch(/^Stable · ## Changes since v2\.18\.0/);
     expect(source.apps[0].versions[2].localizedDescription).toMatch(/^Stable · /);
   });
 

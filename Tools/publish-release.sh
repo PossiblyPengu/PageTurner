@@ -33,14 +33,18 @@ python3 "$(dirname "$0")/make-update-feed.py" "$OUT/Pageturner.ipa" "$URL" "$OUT
   --notes "$NOTES" $([ -f "$PREV" ] && printf '%s' "--previous $PREV")
 
 # The store source FlareStore adds (the format AltStore and SideStore read too): one source, one address,
-# carrying this build and every tagged release — the rows already published are carried forward, the stable ones
-# among them, each row saying which channel it is.
+# carrying this build and every tagged release — the rows already published are carried forward from both
+# channels' own feeds, each row saying which channel it is.
 ALT_FEED="https://github.com/$REPO/releases/download/ios-latest/altstore.json"
 ALT_PREV="$OUT/altstore-prev.json"
+ALT_STABLE="$OUT/altstore-stable.json"
 curl -sfL "$ALT_FEED" -o "$ALT_PREV" 2>/dev/null || rm -f "$ALT_PREV"
+curl -sfL "https://github.com/$REPO/releases/download/ios-stable/altstore.json" -o "$ALT_STABLE" 2>/dev/null || rm -f "$ALT_STABLE"
 python3 "$(dirname "$0")/make-altstore-source.py" "$OUT/Pageturner.ipa" "$REPO" "$URL" "$OUT/altstore.json" nightly \
   --source-url "$ALT_FEED" \
-  --notes "$NOTES" $([ -f "$ALT_PREV" ] && printf '%s' "--previous $ALT_PREV")
+  --notes "$NOTES" \
+  $([ -f "$ALT_PREV" ] && printf '%s' "--previous $ALT_PREV") \
+  $([ -f "$ALT_STABLE" ] && printf '%s' "--previous $ALT_STABLE")
 
 # Publish the complete build before touching the rolling release. The feed's rows point at build-specific IPAs, so a
 # failed replacement there cannot break them.
