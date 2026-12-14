@@ -34,25 +34,37 @@ mark() { wc -c < "$CONSOLE" | tr -d ' '; }
 since() { tail -c +"$(( $1 + 1 ))" "$CONSOLE" 2>/dev/null | LC_ALL=C tr -d '\r'; }
 # applog <mark> <extended regex>: the app's lines since the mark that match
 applog() { since "$1" | LC_ALL=C grep -aE -- "$2" || true; }
-# await_log <mark> <extended regex> <seconds>: wait up to that long more for such a line — a slow runner can take longer
-# than a shot's wait to get there (once on CI, with every shot slow, two checks failed that pass on a normal run)
-await_log() {
-  local i
-  for ((i = 0; i < $3; i++)); do [[ -n "$(applog "$1" "$2")" ]] && return 0; sleep 1; done
-  [[ -n "$(applog "$1" "$2")" ]]
-}
-# await_count <mark> <extended regex> <n> <seconds>: the same, for n such lines
+# await_count <mark> <regex> <n> <seconds>: wait up to that long for n of the app's lines since the mark to match. One
+# small Perl reads only what is new, every quarter second (Dec 2026: re-reading all since the mark with tail|tr|grep each
+# second cost 0.7 s a look on the runner, so a 20 s wait ran to 38). The patterns are plain words and (a|b).
 await_count() {
-  local i
-  for ((i = 0; i <= $4; i++)); do
-    [[ $(applog "$1" "$2" | wc -l | tr -d ' ') -ge $3 ]] && return 0
-    [[ $i -lt $4 ]] && sleep 1
-  done
-  return 1
+  perl -MTime::HiRes=time,sleep -e '
+    my ($file, $pos, $re, $want, $secs) = @ARGV;
+    my $end = time + $secs; my ($rest, $got) = ("", 0);
+    open my $fh, "<:raw", $file or exit 1;
+    while (1) {
+      seek $fh, $pos, 0; my $n = read($fh, my $chunk, 1 << 24) // 0; $pos += $n;
+      my @lines = split /\n/, $rest . $chunk, -1; $rest = pop @lines;
+      for (@lines) { $got++ if /$re/ }
+      exit 0 if $got >= $want;
+      if (time >= $end) { $got++ if $rest =~ /$re/; exit($got >= $want ? 0 : 1) }
+      sleep 0.25;
+    }' "$CONSOLE" "$1" "$2" "$3" "$4"
 }
+# await_log <mark> <regex> <seconds>: wait up to that long more for such a line — a slow runner can take longer than a
+# shot's wait to get there (once on CI, with every shot slow, two checks failed that pass on a normal run)
+await_log() { await_count "$1" "$2" 1 "$3"; }
 # now: seconds, to a hundredth (the runner's /bin/bash is 3.2, without EPOCHREALTIME)
 now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 took() { perl -e 'printf "%.1fs", $ARGV[1] - $ARGV[0]' "$1" "$2"; }
+# photo <file>: the simulator's screenshot, given 20 s and then one more try (Dec 2026: one took 138 s on CI)
+photo() {
+  local try
+  for try in 1 2; do
+    perl -e 'alarm shift; exec @ARGV or exit 127' 20 xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
 # launch [args…]: start the app with its console going to the file (simctl stays behind holding it until the app ends)
 launch() { xcrun simctl launch --console-pty "$UDID" "$BUNDLE" "$@" >> "$CONSOLE" 2>&1 & LAUNCHED=$!; }
 LAUNCHED=
@@ -98,7 +110,7 @@ ready() {
 # shot <name> <seconds to wait> [launch args…] — SHOT_MARK is where its lines start in the console. Its "ok" line
 # gives the time each part took (stopping the last launch, the wait, the photograph), for finding what is slow.
 shot() {
-  local name=$1 wait=$2 t0 t1 t2 t3; shift 2
+  local name=$1 wait=$2 t0 t1 t2 t3 t4; shift 2
   t0=$(now)
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   SHOT_MARK=$(mark)
@@ -107,13 +119,14 @@ shot() {
   ready "$wait"
   t2=$(now)
   if alive; then
-    xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || echo "::warning::no screenshot for $name"
     t3=$(now)
-    echo "ok     $name  (stop $(took "$t0" "$t1") · wait $(took "$t1" "$t2") · photo $(took "$t2" "$t3"))"
+    photo "$OUT/$name.png" || echo "::warning::no screenshot for $name"
+    t4=$(now)
+    echo "ok     $name  (stop $(took "$t0" "$t1") · wait $(took "$t1" "$t2") · alive $(took "$t2" "$t3") · photo $(took "$t3" "$t4"))"
   else
     echo "::error::the app is not running after launching $name"
     FAILED=1
-    xcrun simctl io "$UDID" screenshot "$OUT/$name-DEAD.png" >/dev/null 2>&1 || true
+    photo "$OUT/$name-DEAD.png" || true
   fi
   since "$SHOT_MARK" | tail -n 150 > "$OUT/logs/$name.txt" || true
 }
@@ -309,7 +322,7 @@ sleep 15
 xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
 sleep 8
 AFTER=$(apppid)
-xcrun simctl io "$UDID" screenshot "$OUT/69-readaloud-return.png" >/dev/null 2>&1 || true
+photo "$OUT/69-readaloud-return.png" || true
 # the app brought back by a plain launch is the same process, still writing to the console of 69-before
 applog "$STARTED" "PTNarrated|PTInFront|PTSecondVoice" > "$OUT/readaloud-return.txt"
 if [[ -z "$AFTER" ]]; then
@@ -353,7 +366,7 @@ openin() {
   # in — at most 22 s, as before — then a second for the log lines it adds after them
   local back=$SECONDS
   await_count "$started" "PTVoiceCheck" 3 22 && await_log "$started" "10 s back in front" $(( 22 - (SECONDS - back) )) && sleep 1
-  xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
+  photo "$OUT/$name.png" || true
   applog "$started" "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice|PTReadAloud word|PTNarrated|PTAppLog" > "$OUT/$name.txt"
   grep -E "PTOpenIn|PTVoiceCheck|PTInFront|PTReaderMade|PTSecondVoice" "$OUT/$name.txt" | sed 's/^.*\(PT[A-Za-z]*\)/\1/' || true
   if ! grep -q "PTOpenIn" "$OUT/$name.txt"; then

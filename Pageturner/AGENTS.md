@@ -108,9 +108,10 @@ day early in the US), and the update feeds are read too, so a build the source m
   photographed again; a run that skipped its photographs does not count as one; a change to the notes alone
   (`Pageturner/**/*.md`) starts neither this nor the IPA build. **A step that logs when it is done is photographed
   then** (`UNTIL=<regex> shot …`; the shot's seconds become the most it waits): the voice probes, read-aloud's first
-  marked word, the finish sheet, the open-in checks — about six minutes off the voices half (Dec 2026: the neural probe
-  said ok at 8 s and was waited on for 120). Each shot's `ok` line gives its times (stop · wait · photo); read them
-  before cutting more. The photographs do not hold up a push to main: the IPA build and the checks do, and the
+  marked word, the finish sheet, the open-in checks (Dec 2026: the neural probe said ok at 8 s and was waited on for
+  120). The waiting is one small Perl reading only what is new in the console (`await_count`); re-reading it all each
+  second with `tail | grep` cost 0.7 s a look on the runner. A screenshot gets 20 s and one more try (one took 138 s).
+  Each shot's `ok` line gives its times (stop · wait · alive · photo); read them before cutting more. The photographs do not hold up a push to main: the IPA build and the checks do, and the
   photographs report after (the update feed never waited for them either).
 - **A made-up BookMaster link** — `-PTDebugLinked 1`, Debug builds only: `DebugScenario.linkForPhotos` fills a fake
   account with a ten-row shelf (one book of which is in the seeded library), a partner with a suggestion waiting and
