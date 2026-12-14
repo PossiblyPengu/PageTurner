@@ -67,8 +67,10 @@ design rules.
 - **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
   address, **both channels in one `versions` list** (every tagged release and every green build, newest first, each row
   saying "Stable · " or "Nightly · ", ten of each kept so neither crowds the other out). FlareStore's version list shows
-  only each row's `version`, date and size, so `version` carries the channel and build ("2.20.0 nightly 484",
-  "2.20.0 stable"; AltStore would refuse that, and is not offered), dates are full UTC timestamps (a bare date showed a
+  only each row's `version`, date and size, so `version` carries the channel and build ("2.20.0.484 nightly",
+  "2.20.0 stable"; AltStore would refuse that, and is not offered). The build is part of the number because FlareStore
+  compares versions for the newest: it read "2.20.0 nightly 484" as a pre-release of 2.20.0 and offered the months-old
+  "2.20.0 stable" as newest. Dates are full UTC timestamps (a bare date showed a
   day early in the US), and the update feeds are read too, so a build the source missed is filled in. The app is
   listed as "Pageturner Reader": FlareStore links an app to the App Store listing of the same name, and the App Store's
   "Pageturner" is another developer's app (the home screen name is unchanged). Its

@@ -22,9 +22,12 @@ own canonical address. A `--previous` may also be an update feed (`make-update-f
 `channel` saying which): its rows fill in builds a source missed.
 
 FlareStore's version list shows each row's `version`, its date and its size — not `buildVersion` or the notes —
-so `version` carries what tells the rows apart: "2.20.0 nightly 484" for a green build, "2.20.0 stable" for a
-release (the app-level `version` is the newest row's). AltStore checks `version` against the IPA and would refuse
-that; Pageturner is not offered there any more. Dates are full UTC timestamps: a bare date is read as midnight
+so `version` carries what tells the rows apart: "2.20.0.484 nightly" for a green build, "2.20.0 stable" for a
+release (the app-level `version` is the newest row's). The build number is part of the number, not a word after it:
+FlareStore compares versions to choose the newest, and read "2.20.0 nightly 484" as a pre-release of 2.20.0 — older
+than "2.20.0 stable", so the release made months before was offered as the newest. "2.20.0.484" is above 2.20.0
+however the rest is read, and a later release (2.21.0) is above every nightly before it. AltStore checks `version`
+against the IPA and would refuse that; Pageturner is not offered there any more. Dates are full UTC timestamps: a bare date is read as midnight
 UTC and shown a day early west of Greenwich (an older row's bare date is taken as noon UTC).
 
 The version, build number, minimum iOS and bundle id are read from the IPA itself, so the source can never
@@ -92,13 +95,16 @@ date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def shown(marketing, number, row_as):
-    """What FlareStore's list says for a row: the version, the channel and (for a green build) the build number."""
-    return f"{marketing} nightly {number}" if row_as == "nightly" else f"{marketing} stable"
+    """What FlareStore's list says for a row: the version, (for a green build) its build number as the version's last
+    part, and the channel — "2.20.0.484 nightly", "2.20.0 stable"."""
+    return f"{marketing}.{number} nightly" if row_as == "nightly" else f"{marketing} stable"
 
 
 def marketing_of(row):
-    """The app's own version in a row's `version`, written either way ("2.20.0", or "2.20.0 nightly 484")."""
-    return (str(row.get("version") or "").split() or [""])[0]
+    """The app's own version in a row's `version`, written any way it has been: "2.20.0", "2.20.0 nightly 484",
+    "2.20.0.484 nightly" — the first three parts of its first word."""
+    first = (str(row.get("version") or "").split() or [""])[0]
+    return ".".join(first.split(".")[:3])
 
 
 def stamp(when):

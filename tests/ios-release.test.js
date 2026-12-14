@@ -64,11 +64,11 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
     const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
     // FlareStore's list shows only `version`, the date and the size: the version says the channel and the build
     expect(source.apps[0].versions[0]).toMatchObject({
-      version: "2.7.0 nightly 110",
+      version: "2.7.0.110 nightly",
       buildVersion: "110",
       downloadURL: "https://github.com/owner/repo/releases/download/ios-build-42/Pageturner.ipa",
     });
-    expect(source.apps[0].version).toBe("2.7.0 nightly 110");
+    expect(source.apps[0].version).toBe("2.7.0.110 nightly");
     // not "Pageturner": FlareStore links that name to another developer's App Store app
     expect(source.apps[0].name).toBe("Pageturner Reader");
     // a full UTC timestamp: a bare date reads as midnight UTC, a day early west of Greenwich
@@ -110,7 +110,7 @@ esac
     expect(source.apps[0].versions[2].localizedDescription).toMatch(/^Stable · /);
     // what FlareStore shows for each: rows that only differed by build number read apart now
     expect(source.apps[0].versions.map((v) => v.version))
-      .toEqual(["2.7.0 nightly 110", "2.7.0 nightly 109", "2.7.0 stable", "2.20.0 stable"]);
+      .toEqual(["2.7.0.110 nightly", "2.7.0.109 nightly", "2.7.0 stable", "2.20.0 stable"]);
   });
 
   it("fills a build the source missed in from the update feeds, once, its bare date taken as noon UTC", () => {
@@ -142,7 +142,7 @@ esac
     const { versions } = JSON.parse(readFileSync(join(dir, "altstore.json"))).apps[0];
     // 107 was only in the update feed; 105 was in both and is listed once; the stable feed's release is there too
     expect(versions.map((v) => v.version))
-      .toEqual(["2.7.0 nightly 110", "2.7.0 nightly 107", "2.7.0 nightly 105", "2.6.0 stable"]);
+      .toEqual(["2.7.0.110 nightly", "2.7.0.107 nightly", "2.7.0.105 nightly", "2.6.0 stable"]);
     expect(versions[1]).toMatchObject({ date: "2026-12-12T12:00:00Z", localizedDescription: "Nightly · Build 107." });
     expect(versions[3]).toMatchObject({ buildVersion: "12", localizedDescription: "Stable · Released." });
   });
