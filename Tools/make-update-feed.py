@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write the update feed (update.json) for a built Pageturner.ipa — what Settings → Updates reads to say a newer build
-is published. Pageturner is installed with Sideloadly from a computer: the feed only says which build is newest, what
+is published. Pageturner is installed with FlareStore (or Sideloadly from a computer): the feed only says which build is newest, what
 changed and where its IPA is.
 
 usage: make-update-feed.py <Pageturner.ipa> <download-url> <out.json> [channel] [--notes FILE] [--previous FILE]

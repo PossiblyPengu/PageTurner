@@ -19,7 +19,7 @@ design rules.
 - There is no Mac on this machine — builds run on GitHub Actions macOS runners.
   `.github/workflows/ios.yml` installs XcodeGen, generates the project from `project.yml`,
   builds Release unsigned (`CODE_SIGNING_ALLOWED=NO`) and uploads `Pageturner.ipa` (artifact
-  `Pageturner-ipa`). Install it with Sideloadly unless the project only needs a look:
+  `Pageturner-ipa`). Install it with FlareStore (or Sideloadly) unless the project only needs a look:
   `Pageturner.xcodeproj` **is committed** (Xcode 16 synchronized folders, so a new Swift file under
   `Pageturner/` joins the target with no project edit), because Run and the app's build tool both need
   a project in the repository. CI still regenerates it from `project.yml` before building, so a
@@ -55,8 +55,9 @@ design rules.
   `phonindex`, `intonations` and `phondata-manifest` whatever the language, and a kept language's regional files —
   the voices ask espeak for `en-us`, `en-gb-x-rp`, `pt-br`, `es-419` and `nb` by those files). Run it again when a voice
   is added.
-- **Installed with Sideloadly** (Dec 2026: the AltStore / SideStore sources and the combined "every app" source were
-  removed — do not bring them back; the one store source is FlareStore's, below). Update feeds: `Tools/make-update-feed.py`
+- **Installed with FlareStore** on the phone, from the one source below; Sideloadly on a computer is the alternative
+  (Dec 2026: the separate AltStore / SideStore sources and the combined "every app" source were removed — do not bring
+  them back; the one store source is FlareStore's). Update feeds: `Tools/make-update-feed.py`
   writes `update.json`
   (`{app, bundleIdentifier, channel, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
   fifteen at most, read off the IPA itself; each row's `ipa` is that build's own release asset, never a rolling alias).
@@ -70,11 +71,15 @@ design rules.
   `ios-latest` release — `Tools/publish-release.sh` for a green build, `ios-release.yml` for a release (which uploads it
   there as well as to its own tag and `ios-stable`). `docs/_redirects` exposes it as
   `pageturner.pages.dev/flarestore.json`, which the install page's `flarestore://viewSource=` link opens. FlareStore
-  signs with a certificate and installs on the phone; Sideloadly is the route that needs a computer.
+  signs with a certificate and installs on the phone; Sideloadly is the route that needs a computer. A copy signed one
+  way is a different app to iOS from one signed the other (an empty library): the install page, the README and the
+  Updates page's backup footer say to back up in the old copy and restore in the new.
   `Settings/Updater.swift` is the app's own check of those feeds (Settings → Updates): it compares the feed's newest
-  `build` with `CFBundleVersion` (every build number rises) and tells the reader a newer build is published, with **Send
-  the IPA to Your Computer** (a share sheet with the build's IPA link, for Sideloadly) — it never installs one, because a
-  sideloaded app can't replace itself. The reader follows one channel (`updater-channel`: stable unless chosen): a build
+  `build` with `CFBundleVersion` (every build number rises) and tells the reader a newer build is published, with
+  **Install with FlareStore** (opens `flarestore://viewSource=` + the source; where that is not taken, the source's
+  address is copied instead), **Copy the Download Link** (the build's own IPA, which FlareStore signs from a URL) and
+  **Send the IPA to Your Computer** (a share sheet, for Sideloadly) — it never installs one, because a sideloaded app
+  can't replace itself. The reader follows one channel (`updater-channel`: stable unless chosen): a build
   on it is what the row reports, and one on the other only says that a newer build is published over there
   (`Updater.elsewhere`, with the way to switch). A build the reader skipped (`updater-skip-build`, one number, not a
   watermark) is not offered again; the ones after it are. Screens are pinned from a simulator run (`screens-baseline/README.md`).

@@ -1,5 +1,5 @@
 # Pageturner is an iPhone app; this site is only its backend (functions/) and these stable addresses.
-# The IPAs (for Sideloadly) and the update feeds (read by Settings → Updates) live as rolling-release assets;
+# The IPAs (for FlareStore, or Sideloadly) and the update feeds (read by Settings → Updates) live as rolling-release assets;
 # these paths never change, because the app and the install page point at them.
 /Pageturner.ipa         https://github.com/PossiblyPengu/PageTurner/releases/download/ios-stable/Pageturner.ipa   302
 /Pageturner-beta.ipa    https://github.com/PossiblyPengu/PageTurner/releases/download/ios-latest/Pageturner.ipa   302

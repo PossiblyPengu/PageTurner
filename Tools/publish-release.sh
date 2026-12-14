@@ -24,7 +24,7 @@ NOTES="$OUT/release-notes.md"
   git log --no-merges --pretty='- %s' -3 "$SHA" 2>/dev/null || true
 } > "$NOTES"
 cat > "$NOTES.release" <<NOTES
-Pageturner from [run $RUN](https://github.com/$REPO/actions/runs/$RUN), commit [${SHA:0:7}](https://github.com/$REPO/commit/$SHA). Unsigned: install it with Sideloadly, which signs it with your Apple ID.
+Pageturner from [run $RUN](https://github.com/$REPO/actions/runs/$RUN), commit [${SHA:0:7}](https://github.com/$REPO/commit/$SHA). Unsigned: install it with FlareStore (the source https://pageturner.pages.dev/flarestore.json), or with Sideloadly from a computer.
 
 **This build's IPA:** $URL
 NOTES

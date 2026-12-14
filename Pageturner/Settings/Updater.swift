@@ -12,7 +12,7 @@ struct AppUpdate: Identifiable, Hashable {
     let date: String
     let notes: String
     let feed: URL
-    /// This build's own IPA — what goes into Sideloadly.
+    /// This build's own IPA — what FlareStore signs from a URL, or what goes into Sideloadly.
     let ipa: URL?
 
     var id: String { "\(channel)-\(build)" }
@@ -25,9 +25,9 @@ struct AppUpdate: Identifiable, Hashable {
 
 /// Checks the update feeds the project publishes (`Tools/make-update-feed.py`: `.github/workflows/ios.yml` rolls the
 /// nightly one onto every green build on `main`, `ios-release.yml` the stable one onto every `v*` tag) for a build newer
-/// than this one. A sideloaded app can't update itself — Sideloadly installs the next build from a computer, and a
-/// source added in FlareStore installs it on the phone (`Tools/make-altstore-source.py`) — but it can say a newer build
-/// is there, which, and hand over its IPA; every build number rises over the one before it.
+/// than this one. A sideloaded app can't update itself — the source added in FlareStore installs the next build on the
+/// phone (`Tools/make-altstore-source.py`), or Sideloadly from a computer — but it can say a newer build is there, which,
+/// and hand over its IPA; every build number rises over the one before it.
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
@@ -158,13 +158,22 @@ private enum UpdateError: LocalizedError {
     var errorDescription: String? { "The update feed answered with something it can’t read." }
 }
 
-/// Settings → Updates: what is installed, whether a newer build is published, and its IPA to send to the computer — or
-/// the source to add in FlareStore. Either installs the update: Sideloadly from the computer, FlareStore on the phone,
-/// since a sideloaded app can’t install itself.
+/// Settings → Updates: what is installed, whether a newer build is published, and the way to install it — Pageturner's
+/// source opened in FlareStore, which installs it on the phone, or the IPA for Sideloadly on a computer — since a
+/// sideloaded app can’t install itself.
 struct UpdatesSettingsPage: View {
+    /// The one source FlareStore adds (`docs/_redirects`: both channels in one list), and the link that opens it there —
+    /// the install page's Add to FlareStore.
+    static let flareStoreSource = "https://pageturner.pages.dev/flarestore.json"
+    static let flareStoreLink = URL(string: "flarestore://viewSource=\(flareStoreSource)")
+
     @EnvironmentObject private var library: LibraryStore
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var updater = Updater.shared
     @State private var copied = false
+    /// FlareStore did not take the link (not installed, or it opens sources another way): the source's address was
+    /// copied instead, to paste under App Repositories.
+    @State private var sourceCopied = false
     @State private var shareItem: ShareItem?
     @State private var backupBusy = false
     @State private var showRestore = false
@@ -194,7 +203,7 @@ struct UpdatesSettingsPage: View {
             } header: {
                 Text("Pageturner")
             } footer: {
-                Text("Install an update with Sideloadly on your computer, or from the source added in FlareStore: it goes over this one and keeps your library.")
+                Text("FlareStore installs an update from Pageturner’s source over this one and keeps your library. Sideloadly on a computer does too.")
             }
             // a newer build on the channel not followed: said once, so a channel is not a blind spot
             if let other = updater.elsewhere {
@@ -215,17 +224,32 @@ struct UpdatesSettingsPage: View {
                     if !update.notes.isEmpty {
                         Text(update.notes).font(.footnote).foregroundStyle(.secondary)
                     }
-                    // the IPA goes to the computer Sideloadly runs on: AirDrop, Messages or Mail it there
-                    if let ipa = update.ipa {
-                        ShareLink(item: ipa) {
-                            Label("Send the IPA to Your Computer", systemImage: "square.and.arrow.up")
+                    // Pageturner's source in FlareStore lists this build; where FlareStore won't take the link, its
+                    // address is copied to paste there
+                    if let link = Self.flareStoreLink {
+                        Button {
+                            openURL(link) { opened in
+                                guard !opened else { return }
+                                UIPasteboard.general.string = Self.flareStoreSource
+                                sourceCopied = true
+                            }
+                        } label: {
+                            Label(sourceCopied ? "Source Link Copied for FlareStore" : "Install with FlareStore",
+                                  systemImage: sourceCopied ? "checkmark" : "arrow.down.app")
                         }
+                    }
+                    if let ipa = update.ipa {
+                        // this build's own IPA: FlareStore signs from a URL
                         Button {
                             UIPasteboard.general.url = ipa
                             copied = true
                         } label: {
                             Label(copied ? "Download Link Copied" : "Copy the Download Link",
                                   systemImage: copied ? "checkmark" : "link")
+                        }
+                        // the IPA goes to the computer Sideloadly runs on: AirDrop, Messages or Mail it there
+                        ShareLink(item: ipa) {
+                            Label("Send the IPA to Your Computer", systemImage: "square.and.arrow.up")
                         }
                     }
                     // a build the reader won't take is not announced again; the ones after it still are
@@ -257,9 +281,9 @@ struct UpdatesSettingsPage: View {
                     Text("A check needs a network.")
                 }
             }
-            // An update installs over the app and keeps its library — signed with the same Apple ID. Signed with another,
-            // or after the app was deleted, only a copy taken out of the app comes back. Made here, it carries the books,
-            // the covers, the reading log and the settings.
+            // An update installs over the app and keeps its library — signed with the same certificate. Signed another way
+            // (moving from Sideloadly to FlareStore, say), or after the app was deleted, only a copy taken out of the app
+            // comes back. Made here, it carries the books, the covers, the reading log and the settings.
             Section {
                 Button { backUp() } label: {
                     if backupBusy {
@@ -284,14 +308,17 @@ struct UpdatesSettingsPage: View {
             } header: {
                 Text("Before you update")
             } footer: {
-                Text("Save it to Files or iCloud Drive before updating.")
+                Text("Save it to Files or iCloud Drive before updating, and before moving to FlareStore from Sideloadly: a copy signed another way starts with an empty library, until this is restored in it.")
             }
         }
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         // the feeds are read once, as the page opens: a check already made is not repeated
         .task { if updater.checked == nil { await updater.check() } }
-        .onDisappear { copied = false }
+        .onDisappear {
+            copied = false
+            sourceCopied = false
+        }
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
         .fileImporter(isPresented: $showRestore, allowedContentTypes: [.zip]) { result in
             switch result {

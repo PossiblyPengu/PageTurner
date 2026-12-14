@@ -10,8 +10,8 @@ name: iOS release
 #
 # Either way the shared build compiles the commit, and the result becomes the GitHub "Latest" release
 # (the tag is made here when it does not exist) — plus an `ios-stable` rolling release, which
-# pageturner.pages.dev/Pageturner.ipa (for Sideloadly) and /update.json (the app's update check on the stable
-# channel) point at. The notes are the commit subjects since the last release.
+# pageturner.pages.dev/Pageturner.ipa (for FlareStore or Sideloadly) and /update.json (the app's update check on the
+# stable channel) point at. The notes are the commit subjects since the last release.
 on:
   push:
     tags:
