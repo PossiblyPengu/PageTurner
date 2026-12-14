@@ -572,8 +572,52 @@ final class ReadAloud: NSObject, ObservableObject {
     /// Start from the first sentence on screen.
     func start() {
         begin(locate: { [weak self] in
-            await self?.navigator?.firstVisibleElementLocator() ?? self?.navigator?.currentLocation
+            guard let self else { return nil }
+            return await self.firstOnScreen() ?? self.navigator?.currentLocation
         })
+    }
+
+    /// The ask `firstOnScreen` is waiting on, woken without an answer when the page is left.
+    private var askingPage: PendingBox<Locator?>?
+    /// How long a page in front is given to say where its first sentence is.
+    private static let askLimit: Double = 12
+
+    /// The first sentence the page has on screen — asked only of a page in front, and given up on when the reader is
+    /// left (or the phone locked) while the page has not answered. Readium waits for the page to finish loading and
+    /// then for its script, and a page out of the window may answer only once it is back: Play pressed with the page
+    /// still loading, then Back, was a voice that never began — the strip offering Play, and Play asking the hidden
+    /// page again. The navigator's own place (the start of the page) stands in then.
+    private func firstOnScreen() async -> Locator? {
+        guard onScreen, navigator != nil else { return nil }
+        let box = PendingBox<Locator?>()
+        askingPage = box
+        Task { @MainActor [weak self] in
+            box.value = await self?.navigator?.firstVisibleElementLocator()
+            box.answered = true
+            box.wake()
+        }
+        if !box.answered {
+            let limit = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(Self.askLimit * 1_000_000_000))
+                box.wake()
+            }
+            // a start cancelled meanwhile (Stop, or Play again) stops waiting too
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { box.waiter = $0 }
+            } onCancel: {
+                Task { @MainActor in box.wake() }
+            }
+            limit.cancel()
+        }
+        if askingPage === box { askingPage = nil }
+        guard box.answered else {
+            if Task.isCancelled { return nil }
+            Log.event("readaloud", onScreen
+                ? "the page didn't say where its first sentence is in \(Int(Self.askLimit)) s — starting at the page's place"
+                : "the reader was left before the page said where its first sentence is — starting at the page's place")
+            return nil
+        }
+        return box.value ?? nil
     }
 
     /// Start at a locator the reader picked (a text selection) rather than the screen's first.
@@ -780,6 +824,8 @@ final class ReadAloud: NSObject, ObservableObject {
             settling = false
             markState = "none"
             logSession("page left")
+            // a start still asking the page where to begin begins without it (`firstOnScreen`)
+            askingPage?.wake()
             return
         }
         guard isActive else { return }

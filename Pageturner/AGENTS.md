@@ -246,6 +246,11 @@ design rules.
   shows when an audiobook is loaded too is `NowPlayingBar.choose` (pure, Linux-checked): whichever last took the stage, i.e.
   `AudioFocus.holder` (now `@Observable`; it mirrors `RemoteControls.activeOwner`). The simulator run (`-PTDebugReaderSheet readaloudaway`)
   starts the voice, leaves the reader and fails if no `PTNarrated` line follows; `68-readaloud-strip` is the photograph.
+  Play asks the page where its first sentence on screen is (`ReadAloud.firstOnScreen`, Readium's `firstVisibleElementLocator`, which
+  waits for the page to load and then for its script). A page out of its window may not answer until it is back, so that ask is given up
+  the moment the reader is left or the phone locked, and after 12 s in any case. The voice then starts at the navigator's own place. Without
+  that, Play followed quickly by Back was a voice that never began, and the strip's Play asked the hidden page again; this was the
+  simulator run's "read-aloud did not go on after the reader was left" in about half the runs.
 - One voice, always known to a reader (`ReadAloud.current`, `ReadAloud.stray`): a voice's play loop holds itself alive (its task retains the
   synthesizer), so a reader that is torn down mid-sentence leaves it speaking with nobody's controls showing it — and Play, offered afresh, started a second
   beside it (the double play after unlocking). `begin` now stops whatever `current` voice there is first (also cutting the shared `NeuralPlayer` and the
