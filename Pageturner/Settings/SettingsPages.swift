@@ -464,7 +464,7 @@ struct DiagnosticsSettingsPage: View {
             Text("Push Notifications")
         } footer: {
             Text(push.refused
-                ?? "A token needs an install signed by a certificate with the push entitlement — FlareStore’s distribution plans carry it. Nothing sends to a token yet, so Test hands the app the wake-up a push would and says what came of it.")
+                ?? "A token needs an install signed by a certificate with the push entitlement — FlareStore’s distribution plans carry it. Nothing sends to a token yet, so Test hands the app both halves: the notification one would put up, and the look it wakes.")
         }
     }
 }

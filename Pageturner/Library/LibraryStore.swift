@@ -421,6 +421,11 @@ extension Book {
 /// covers and the catalogue in Application Support.
 @MainActor
 final class LibraryStore: ObservableObject {
+    /// Posted when a book is marked finished: its plan is done with and the notification about it is taken back
+    /// (`Reminders` listens). Posted rather than called, so nothing of UIKit is reached from a file the pure checks
+    /// compile.
+    static let plansChanged = Notification.Name("io.github.possiblypengu.pageturner.plans-changed")
+
     @Published private(set) var books: [Book] = []
     /// Shelves (BookMaster calls them collections) in the order they were made.
     @Published private(set) var shelves: [String] = UserDefaults.standard.stringArray(forKey: "shelves") ?? []
@@ -1915,6 +1920,9 @@ final class LibraryStore: ObservableObject {
         guard let i = books.firstIndex(where: { $0.id == id }) else { return }
         books[i].progression = 1
         save()
+        // a finished book's plan is done with: its morning is taken back (`FinishPlan.isStale`). Posted, not called, so
+        // this file needs nothing of UIKit — `Reminders` listens
+        NotificationCenter.default.post(name: Self.plansChanged, object: nil)
         let book = books[i]
         let key = book.id.uuidString
         let ref = book.bookMasterRef

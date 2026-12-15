@@ -66,7 +66,8 @@ enum AppPrefs {
     }
 
     /// Whether Pageturner reminds the reader to read each evening — the app's own local notification, not
-    /// BookMaster's (`ReadReminder`). Off until it is asked for in Settings → Notifications.
+    /// BookMaster's, made ahead by `Reminders`. Off until it is asked for in Settings → Notifications; its switch is
+    /// also `noticeOn(.read)`, so the one key is read both ways.
     static var readReminder: Bool {
         get { defaults.bool(forKey: "read-remind") }
         set { defaults.set(newValue, forKey: "read-remind") }
@@ -81,6 +82,31 @@ enum AppPrefs {
             return stored
         }
         set { defaults.set(min(24 * 60 - 1, max(0, newValue)), forKey: "read-remind-at") }
+    }
+
+    /// Whether the app's own notifications are wanted, one switch each (`NoticeKind.listed`, Settings → Notifications).
+    /// The two switches that were here before they were one list keep their own keys, so an install that had asked
+    /// for the evening reminder keeps it. Everything else starts on: they only come when something really happened.
+    /// A BookMaster suggestion and the test are not the reader's to turn off, so they always answer true.
+    static func noticeOn(_ kind: NoticeKind) -> Bool {
+        switch kind {
+        case .together, .pushTest:
+            return true
+        default:
+            // the switches in the page are kept under exactly these keys, so the two cannot disagree about one
+            return defaults.object(forKey: noticeKey(kind)) as? Bool ?? true
+        }
+    }
+
+    /// The key its switch keeps it under — a listed kind's only.
+    static func noticeKey(_ kind: NoticeKind) -> String {
+        switch kind {
+        case .read: return "read-remind"
+        case .plan: return "notify-plan"
+        case .download: return "notify-download"
+        case .downloadFailed: return "notify-download-failed"
+        case .together, .pushTest: return ""
+        }
     }
 
     /// When the library was last backed up (seconds since 1970), 0 for never.

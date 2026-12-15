@@ -129,10 +129,14 @@ struct NotificationsSettingsPage: View {
     @AppStorage("bm-banners") private var banners = true
     @AppStorage("bm-badge") private var showBadge = true
     @AppStorage("bm-stay-connected") private var stayConnected = false
-    /// The app's own reminder (`ReadReminder`): the switch, and the hour in minutes after midnight — 8:00 pm to
+    /// The app's own reminder (`Reminders`): the switch, and the hour in minutes after midnight — 8:00 pm to
     /// start, read the same way by `AppPrefs.readReminderMinutes`.
     @AppStorage("read-remind") private var readReminder = false
     @AppStorage("read-remind-at") private var reminderMinutes = ReadingReminder.defaultMinutes
+    /// The rest of the app's own notifications, one switch each (`NoticeKind.listed`, `AppPrefs.noticeOn`).
+    @AppStorage("notify-plan") private var planNotices = true
+    @AppStorage("notify-download") private var downloadNotices = true
+    @AppStorage("notify-download-failed") private var failedNotices = true
     private let notifier = Notifier.shared
     private let inbox = BMInboxStore.shared
 
@@ -145,7 +149,9 @@ struct NotificationsSettingsPage: View {
             } footer: {
                 Text("The number of notifications you haven’t looked at.")
             }
-            reminderSection
+            // the app's own are the reader's whether or not BookMaster is linked — the night the library does not go
+            // with the account — and the outside switch above is about BookMaster's
+            ownSection
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
@@ -154,16 +160,34 @@ struct NotificationsSettingsPage: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task {
                 await notifier.refreshAuthorization()
-                // a permission turned off there, or a book finished meanwhile: the nights are made again
-                await ReadReminder.shared.refresh()
+                // a permission turned off there, or a book finished meanwhile: the nights and the mornings are made again
+                await Reminders.shared.refresh()
             }
         }
         .onChange(of: stayConnected) { _, _ in BackgroundKeepAlive.shared.update(background: false) }
-        .onChange(of: readReminder) { _, on in Task { await ReadReminder.shared.setEnabled(on) } }
-        .onChange(of: reminderMinutes) { _, _ in
-            guard readReminder else { return }
-            Task { await ReadReminder.shared.refresh() }
+        // the reader asked for one of the app's own: iOS is asked once, and then they are made (`Reminders`). The hour
+        // alone is not a reason to ask — it is only touched once the night switch is on
+        .onChange(of: readReminder) { _, on in Task { await asked(readReminder: on) } }
+        .onChange(of: planNotices) { _, on in Task { await asked(planNotices: on) } }
+        .onChange(of: reminderMinutes) { _, _ in Task { await Reminders.shared.refresh() } }
+        // a download's switches have nothing lined up ahead of time — they are read as each one is posted (`AppPrefs.noticeOn`)
+        .onChange(of: downloadNotices) { _, _ in Task { _ = await NoticePost.ask() } }
+    }
+
+    /// A switch was turned on: iOS is asked for permission the first time, and then everything is made again — the
+    /// nights and the mornings alike, since a permission granted here is a permission for all of them. Refused, the
+    /// switch springs back: `@AppStorage` would keep it on with nothing behind it.
+    private func asked(readReminder night: Bool = false, planNotices plan: Bool = false) async {
+        guard night || plan else {
+            await Reminders.shared.refresh()
+            return
         }
+        guard await NoticePost.ask() else {
+            if night { readReminder = false }
+            if plan { planNotices = false }
+            return
+        }
+        await Reminders.shared.refresh()
     }
 
     /// While Pageturner is open.
@@ -214,12 +238,13 @@ struct NotificationsSettingsPage: View {
         }
     }
 
-    /// The app's own reminder, not BookMaster's: a local notification at the hour the reader picks, about the book
-    /// they are in (`ReadReminder`). The nights are made again whenever the app is opened and a sitting ends, so a day
-    /// already read has none.
-    private var reminderSection: some View {
+    /// The app's own notifications, not BookMaster's: a local notification at the hour the reader picks, about the book
+    /// they are in (`Reminders`, `ReadingReminder`), and the other things Pageturner says on its own — a plan running
+    /// out, a book that has come down, one that stopped. Everything Pageturner makes is one of these; a suggestion
+    /// or a chat message is BookMaster's and is only ever shown with the app behind another.
+    private var ownSection: some View {
         Section {
-            Toggle("Remind Me to Read", isOn: $readReminder)
+            Toggle(NoticeKind.read.switchLabel, isOn: $readReminder)
             if readReminder {
                 DatePicker("Remind me at", selection: reminderHour, displayedComponents: .hourAndMinute)
                 if notifier.authorization == .denied {
@@ -229,10 +254,15 @@ struct NotificationsSettingsPage: View {
                     Button("Open iOS Settings") { openIOSSettings() }
                 }
             }
+            Toggle(NoticeKind.plan.switchLabel, isOn: $planNotices)
+            Toggle(NoticeKind.download.switchLabel, isOn: $downloadNotices)
+            Toggle(NoticeKind.downloadFailed.switchLabel, isOn: $failedNotices)
         } header: {
-            Text("Reading Reminder")
+            Text("Pageturner’s own")
         } footer: {
-            Text("“Dune” is waiting — the book you are in, or your shelf when nothing is. Never on a day you have already read, or while a book is open.")
+            Text("“Dune” is waiting — the book you are in, or your shelf when nothing is. Never on a day you have "
+                + "already read, or while a book is open. A plan is said two mornings before its date, with what a day "
+                + "holds; a book that has come down and one that stopped each say so, and open where they are about.")
         }
     }
 

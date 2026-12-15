@@ -145,6 +145,9 @@ struct PageturnerApp: App {
                         BackgroundKeepAlive.shared.update(background: true)
                         QuickActions.update(library)
                         AutoBackup.shared.scheduleBackground()
+                        // the app's own notifications are taken back while it may never be woken to make them: a plan's
+                        // morning left on the lock screen would say what the book has long since moved past
+                        Task { await Reminders.shared.appLeft() }
                     default: break
                     }
                 }
@@ -189,10 +192,10 @@ struct PageturnerApp: App {
                         await BookMaster.shared.pullShelf(into: library)
                     }
                     await Notifier.shared.refresh(notify: false)
-                    // the reminder to read: the nights ahead, from the sittings and the hour the reader picked. The
+                    // the app's own notifications ahead of time: the reminder's nights and each plan's morning. The
                     // library is attached here, so a sitting can make them again on its own (`ReadingLog.record`)
-                    ReadReminder.shared.attach(library)
-                    await ReadReminder.shared.refresh()
+                    Reminders.shared.attach(library)
+                    await Reminders.shared.refresh()
                     // the push token: asked once per launch, on an install whose certificate carries the entitlement
                     Push.shared.refresh()
                     SpotlightIndexer.shared.libraryChanged(library)

@@ -16,4 +16,8 @@ enum PushToken {
     static func wanted(notifications: Bool, linked: Bool) -> Bool {
         notifications && linked
     }
+
+    /// What the test's notification is called (`Push.test` posts it): the delegate presents it as it is, since the
+    /// reader asked to see one — a book open does not quiet it, and a day read neither.
+    static let testPrefix = "push-test-"
 }

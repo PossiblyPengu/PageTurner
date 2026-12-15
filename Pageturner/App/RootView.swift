@@ -69,7 +69,7 @@ struct RootView: View {
                 // the account's token and notifications went, but the reminder to read is the app's own: its nights are
                 // made again, and the push token is forgotten with the account it belonged to
                 Push.shared.refresh()
-                Task { await ReadReminder.shared.refresh() }
+                Task { await Reminders.shared.refresh() }
                 // the web apps' sign-ins, Quest Log's unlocked room among them, belong to the reader who went away
                 Task { await BMWebPages.shared.clearSignIns() }
             }
@@ -82,8 +82,8 @@ struct RootView: View {
             .onAppear { BMWebPages.shared.onLeaveTab = { [router = self.router] app, url in router.browser = BMWebLaunch(app: app, url: url) } }
             .onChange(of: router.tab, initial: true) { _, _ in sayWhere() }
             .onChange(of: router.bmPage) { _, _ in sayWhere() }
-            // the reminder to read never comes over a book that is open: the reader, or the audiobook's player
-            .onChange(of: bookInFront, initial: true) { _, open in ReadReminder.shared.noteBookOpen(open) }
+            // a reminder or a plan never comes over a book that is open: the reader, or the audiobook's player
+            .onChange(of: bookInFront, initial: true) { _, open in Reminders.shared.noteBookOpen(open) }
             #if DEBUG
             // CI simulator run: launch arguments choose a screen (Debug/DebugScenario.swift)
             .task { await DebugScenario.run(library: library, router: router) { router.tab = $0 } }

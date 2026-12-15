@@ -1,7 +1,7 @@
 import Foundation
 
 /// The reminder to read: which nights come next, and whether a day has been read already. Pure, so the checks can
-/// work them out — a `Calendar` and "now" come in — and `ReadReminder` (`Notifications/ReadReminder.swift`) puts what
+/// work them out — a `Calendar` and "now" come in — and `Reminders` (`Notifications/Reminders.swift`) puts what
 /// it says into iOS's hands. A day read is the minute a streak counts (`ReadingStats.streakMinutes`), so a reminder
 /// never comes about a day that kept the streak going.
 enum ReadingReminder {

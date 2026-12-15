@@ -127,7 +127,10 @@ final class Notifier {
         } else if notify, enabled {
             // only what the system actually took is marked as told: a post it dropped (permission taken away in
             // iOS Settings, a failed add) leaves the id unseen, so the next look tells it again
-            let undelivered = await post(announce)
+            let moment = NoticePost.Moment(bookOpen: Reminders.shared.bookIsOpen,
+                                           dayRead: ReadingReminder.isRead(Date(), sessions: ReadingLog.shared.sessions),
+                                           planLive: AppPrefs.noticeOn(.plan))
+            let undelivered = await post(announce, moment: moment)
             commitSeen(dropping: undelivered)
             return announce.count - undelivered.count
         }
@@ -197,29 +200,18 @@ final class Notifier {
         defaults.set(pendingSeen.filter { !dropping.contains($0) }, forKey: key)
     }
 
-    /// Post each item now. Answers the ids the system would not take, so they are not recorded as told.
-    private func post(_ items: [NotificationPlan.Item]) async -> Set<String> {
-        let center = UNUserNotificationCenter.current()
-        let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional else {
+    /// Post each item now, through the one door (`NoticePost`). Answers the ids the system would not take, so they are
+    /// not recorded as told.
+    private func post(_ items: [NotificationPlan.Item], moment: NoticePost.Moment) async -> Set<String> {
+        guard await NoticePost.allowed() else {
             // the reader took the permission away in iOS Settings: nothing is told, nothing is marked as told
             return Set(items.map(\.id))
         }
         var failed = Set<String>()
         for item in items {
-            let content = UNMutableNotificationContent()
-            content.title = item.title
-            content.body = item.body
-            content.sound = .default
-            content.threadIdentifier = "together"
-            content.userInfo = ["id": item.id]
-            do {
-                // no trigger: deliver now
-                try await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: nil))
-            } catch {
-                failed.insert(item.id)
-                Log.error("notifications", "could not post \(item.id): \(error.localizedDescription)")
-            }
+            // no trigger: deliver now, and the id is the inbox item's, so a tap opens it
+            let took = await NoticePost.now(.together, body: item.body, item: item.id, id: item.id, moment: moment)
+            if !took { failed.insert(item.id) }
         }
         return failed
     }
@@ -259,47 +251,58 @@ final class Notifier {
         BMInboxStore.shared.reset()
         wasRefused = false
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskID)
-        // banners already on the lock screen belong to the account that just went away
+        // banners already on the lock screen belong to the account that just went away — but the app's own are not
+        // BookMaster's, and the library does not go with the account: its nights and its plans are made again after
+        // the sweep, so unlinking does not quietly end the evening reminder (`Reminders`)
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-        Task { await setBadge(0) }
+        Task {
+            await setBadge(0)
+            await Reminders.shared.refresh()
+        }
     }
 }
 
-/// Receives notification taps. A notification that arrives while the app is in
-/// front stays quiet — the Together tab already shows what it would say. The reminder to read (`ReadReminder`) is
-/// the app's own, and comes unless a book is open.
+/// Receives notification taps and decides what to do with one that arrives with the app in front. Every kind this
+/// app makes is in `NoticeKind`; the moment decides the rest — a suggestion waits for the app to be behind another,
+/// a reminder for a day not yet read and a book not open (`NoticeKind.showsInFront`), and a download says so either
+/// way, since the shelf only says it quietly.
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationDelegate()
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        guard notification.request.identifier.hasPrefix(ReadingReminder.prefix) else { return [] }
-        // the app is in front, so it can ask what the moment shouldn't say: a book that is open is being read, and a
-        // sitting has since made the day count as read (a night made before it)
-        let quiet = await MainActor.run {
-            ReadReminder.shared.bookIsOpen || ReadingReminder.isRead(Date(), sessions: ReadingLog.shared.sessions)
+        guard let kind = NoticeKind.of(identifier: notification.request.identifier) else { return [] }
+        // a BookMaster item has a banner of its own while the app is open; everything else asks the rules
+        if kind == .together { return [] }
+        let show = await MainActor.run {
+            let moment = NoticePost.Moment.now
+            return NoticeKind.showsInFront(kind, bookOpen: moment.bookOpen, dayRead: moment.dayRead,
+                                           planLive: moment.planLive)
         }
-        return quiet ? [] : [.banner, .sound]
+        return show ? [.banner, .sound] : []
     }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        let info = response.notification.request.content.userInfo
-        let id = info["id"] as? String
-        let reminder = info["reminder"] as? String != nil
-        let book = (info["book"] as? String).flatMap(UUID.init(uuidString:))
+        let request = response.notification.request
+        let kind = NoticeKind.of(identifier: request.identifier)
+        let info = request.content.userInfo
+        // the keys are read the way `NoticePost` wrote them: one door for both halves
+        var strings: [String: String] = [:]
+        for (key, value) in info { if let key = key as? String, let value = value as? String { strings[key] = value } }
         await MainActor.run {
-            // the reminder opens the book it named, the way a tapped Spotlight result does — and with no book it
-            // just brings the app to the front, on the library it was left at
-            if reminder {
-                if let book { IntentRouter.shared.request = .open(book) }
-                return
+            switch NoticeKind.destination(kind ?? .together, info: strings) {
+            case let .book(id):
+                // a book opens the way a tapped Spotlight result does
+                IntentRouter.shared.request = .open(id)
+            case let .item(id):
+                Notifier.shared.tappedItemID = id
+            case .together:
+                Notifier.shared.openTogether = true
             }
-            // the one it was about, when that is known; otherwise the Together tab
-            if let id { Notifier.shared.tappedItemID = id } else { Notifier.shared.openTogether = true }
         }
     }
 }

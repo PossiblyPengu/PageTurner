@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 import UIKit
-import UserNotifications
 
 /// Bringing the files of a Drive book down, when the reader asks for that book — never all of a Drive at once.
 ///
@@ -352,6 +351,14 @@ final class DriveDownloads {
         Task {
             for task in await session.allTasks where task.taskDescription?.hasPrefix(prefix) == true { task.cancel() }
         }
+        // a queue of fifty books is exactly where nobody is watching: the one that stopped says so, with why, and a
+        // tap opens its page, where Try Again is
+        if let title = library?.books.first(where: { $0.id == id })?.title {
+            Task {
+                await NoticePost.now(.downloadFailed, body: "“\(title)” · \(message)", book: id,
+                                     id: NoticeKind.downloadFailed.prefix + id.uuidString)
+            }
+        }
         // a book that stopped does not hold up the queue
         advance()
     }
@@ -370,13 +377,9 @@ final class DriveDownloads {
         if wanted, UIApplication.shared.applicationState == .active {
             IntentRouter.shared.request = .openDownloaded(id)
         }
-        if UIApplication.shared.applicationState != .active, let title {
-            let content = UNMutableNotificationContent()
-            content.title = "Downloaded"
-            content.body = title
-            content.sound = .default
-            let request = UNNotificationRequest(identifier: "drive-\(id.uuidString)", content: content, trigger: nil)
-            try? await UNUserNotificationCenter.current().add(request)
+        if let title {
+            // a book is said either way: with the app in front the shelf only shows it quietly, and a tap opens it
+            await NoticePost.now(.download, body: title, book: id, id: NoticeKind.download.prefix + id.uuidString)
         }
     }
 

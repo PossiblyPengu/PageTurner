@@ -642,10 +642,12 @@ struct BookDetailSheet: View {
                 })
         }
         .task {
-            // a date that has gone, and a finished book, clear the plan the book kept (`FinishPlan.isStale`)
+            // a date that has gone, and a finished book, clear the plan the book kept (`FinishPlan.isStale`) — and the
+            // morning it had lined up goes with it
             if let due = book.planDue.map({ Date(timeIntervalSince1970: $0) }),
                FinishPlan.isStale(due: due, progress: book.progression ?? 0) {
                 library.mutate(book.id) { $0.planDue = nil }
+                NotificationCenter.default.post(name: LibraryStore.plansChanged, object: nil)
             }
         }
         .modifier(FindMissingFile(book: book, isPresented: $findingFile))
@@ -850,11 +852,14 @@ struct FinishBySheet: View {
 
     private func set() {
         library.mutate(book.id) { $0.planDue = due.timeIntervalSince1970 }
+        // the morning two days out is made now, or taken back if the date is already in hand (`Reminders`)
+        NotificationCenter.default.post(name: LibraryStore.plansChanged, object: nil)
         dismiss()
     }
 
     private func clear() {
         library.mutate(book.id) { $0.planDue = nil }
+        NotificationCenter.default.post(name: LibraryStore.plansChanged, object: nil)
         dismiss()
     }
 }

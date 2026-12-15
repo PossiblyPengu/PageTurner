@@ -19,6 +19,11 @@ final class ReadingLog: ObservableObject {
     /// The sitting whose Undo is offered (`RemovalUndoHost`), for the few seconds it is.
     @Published private(set) var undoable: SittingRemoval?
 
+    /// Posted when a sitting is recorded, taken back or put back. The app's own notifications are made again from the
+    /// log (`Reminders` listens), and it is posted rather than called so this file needs nothing of UIKit — the pure
+    /// checks compile it.
+    static let changed = Notification.Name("io.github.possiblypengu.pageturner.reading-log-changed")
+
     /// Sittings older than this are dropped when the log is saved.
     private static let keepDays = 800
     /// A sitting is wall-clock time with the book open; a book left open on the
@@ -69,8 +74,9 @@ final class ReadingLog: ObservableObject {
             progressStart: start, progressEnd: end, audio: audio,
             voiceMinutes: part?.minutes, voiceMinutesAt1x: part?.minutesAt1x, voiceSpan: part?.span))
         save()
-        // the day this was on now counts as read: the reminder's nights are made again from it (`ReadReminder`)
-        ReadReminder.shared.readingsChanged()
+        // the day this was on now counts as read: the reminder's nights are made again from it, and a book's plan is
+        // said from where it has got to (`Reminders`, in the app's own target)
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 
     /// Take one sitting out of the log, with Undo for a few seconds (`RemovalUndoHost`, the note a book's removal
@@ -83,7 +89,7 @@ final class ReadingLog: ObservableObject {
         sessions = left
         undoable = SittingRemoval(session: taken)
         save()
-        ReadReminder.shared.readingsChanged()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
         Log.event("reading-log", "removed a \(ReadingStats.duration(minutes: taken.minutes)) sitting of “\(taken.title)”")
     }
 
@@ -93,7 +99,7 @@ final class ReadingLog: ObservableObject {
         undoable = nil
         sessions = SittingEdit.restore(removal.session, into: sessions)
         save()
-        ReadReminder.shared.readingsChanged()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
         Log.event("reading-log", "the sitting of “\(removal.session.title)” is back")
     }
 
@@ -123,11 +129,13 @@ final class ReadingLog: ObservableObject {
         sessions.append(contentsOf: new)
         sessions.sort { $0.end < $1.end }
         save()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 
     func clear() {
         sessions = []
         save()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 
     private func save() {

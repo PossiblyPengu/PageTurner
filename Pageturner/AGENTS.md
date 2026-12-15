@@ -610,28 +610,54 @@ day early in the US), and the update feeds are read too, so a build the source m
   Settings → Diagnostics. **Nothing sends to it yet** — APNs delivers only for the certificate's team — so what tells the
   reader is still iOS's background refresh (best effort, its schedule), asking BookMaster for new suggestions and posting
   them; a push that does arrive behind the app is answered through the same path (`Push.received` → `Notifier.refresh`), and
-  Settings → Diagnostics' **Test a Push** hands the app what a push hands it — nothing but a wake-up — and says what came of
-  the look (`Push.test`, which is `Notifier.refresh`'s answer counted).
+  Settings → Diagnostics' **Test a Push** hands the app both halves — the notification one would put up, and the look it wakes
+  (`Push.test`: the app's own notification, `push-test-`, which the delegate shows even over a book since the reader asked for
+  it, and then `Notifier.refresh`'s answer counted, with a token or why there is none).
 - Notifications are Pageturner's own — no push service, no third-party app (a free-Apple-ID sideload has no push entitlement, and relaying
   through ntfy.sh or Bark was tried and dropped: ntfy.sh limits Cloudflare's shared address, and a notification made by another app wears
-  *its* icon, which iOS will not let a payload replace). What there is: `Notifier` asks BookMaster what is waiting (`together`) every 30 s
-  while the app is open (`PageturnerApp`), and tells what is new — a **banner** (`BMBannerHost` over the shell, not over the reader, not
-  for a message arriving while the chat is open) when the app is active, a **local notification** when it is not (and the reader allowed
-  it). Everything told is kept in the **inbox** (`BMInbox` pure and Linux-checked, `BMInboxStore` saves it per account, `BMInboxView` is
-  the list: the BookMaster tab's bell and Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together
-  page, or a page of a web app, `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The BookMaster tab's badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back (`dismissed`, saved with the history), or the next look would bring it back unread.
+  *its* icon, which iOS will not let a payload replace). **Everything the app makes is one register** (`Notifications/NoticeKind.swift`,
+  pure and Linux-checked): the reminder to read, a plan running out, a book that has come down, a download that stopped, a BookMaster
+  item and Diagnostics' test push. A kind names its identifiers (`prefixes` — `namesAreDistinct` is checked, so no kind's name can shadow
+  another's from the first letter), its thread, the words on it, **whether it may be shown with the app in front**
+  (`showsInFront`: a suggestion never — the banner already said it; a reminder unless a day is read or a book is open; a plan's morning
+  unless the book is open or the plan has gone; a download either way), and **where a tap leads** (`destination`: a book, an inbox item,
+  or Together). `NoticePost.swift` is the one place one is made — `now` (delivered at once) and `schedule` (a day and hour) — and it
+  decides that last question from the moment it is posted, so the delegate and the poster cannot disagree. A new notification is a case
+  there, never a prefix somewhere else.
+  What tells the reader: `Notifier` asks BookMaster what is waiting (`together`) every 30 s while the app is open (`PageturnerApp`), and
+  tells what is new — a **banner** (`BMBannerHost` over the shell, not over the reader, not for a message arriving while the chat is open)
+  when the app is active, a **local notification** when it is not (and the reader allowed it). Everything told is kept in the **inbox**
+  (`BMInbox` pure and Linux-checked, `BMInboxStore` saves it per account, `BMInboxView` is the list: the BookMaster tab's bell and
+  Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together page, or a page of a web app,
+  `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The
+  BookMaster tab's badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back
+  (`dismissed`, saved with the history), or the next look would bring it back unread.
   Behind the app, iOS wakes Pageturner for a background refresh when it likes; **Stay connected** (`BackgroundKeepAlive`, off by default,
   `BMKeepAlive` holds the rules) loops a silent sound so the app is kept running and looks every 30 s (90 s in Low Power Mode). It mixes
   with other sound, leaves a book's audio session alone (the category is only set when it is not already `.playback`), and stops when the
   app is in front. Unverified on a device: how long iOS keeps it alive. `pageturner://open` (`BMDeepLink`) still opens the chat or a web
   page. BookMaster no longer has an ntfy or Bark channel (its tables are left, unused).
-- The reminder to read (`Notifications/ReadReminder.swift`; the rules in `Library/ReadingReminder.swift`, Linux-checked):
-  Settings → Notifications' "Remind Me to Read" and its hour (`read-remind` / `read-remind-at` in `AppPrefs`, 8:00 pm to start)
-  post the app's **own local notification** — "“Dune” is waiting", the book you are in (`LibraryStore.continueBook`), or "Your
-  shelf is waiting" — on a night no sitting has been logged (the minute a streak counts), and never while a book is open in
-  front (one arriving then is dropped, as is one whose day has been read since its night was made). The next seven nights are
-  one-shot triggers, made again at launch and on coming to the front, when the switch or the hour changes, and when a sitting
-  ends (`ReadingLog.record`); a tapped reminder opens the book it named, through `IntentRouter` as a Spotlight result does.
+- The app's own notifications ahead of time (`Notifications/Reminders.swift`; the rules in `Library/ReadingReminder.swift` and
+  `PlanNotice` in `Library/ReadingStats.swift`, both Linux-checked): one `Reminders.refresh()` makes everything iOS holds in its list,
+  so the nights and the plan mornings cannot be made from different ideas of the library. It is called at launch and on coming to the
+  front, when a switch or the hour changes, and when a plan is set or cleared (`FinishBySheet`). The log speaks through
+  `NotificationCenter` — `ReadingLog.changed` and `LibraryStore.plansChanged` — rather than calling it, because those files are
+  compiled by the Linux checks and `Reminders` is not; both are listened for and come through `refresh`, so a sitting and a plan
+  setting a moment apart cannot miss each other. Behind another app, `Reminders.appLeft` takes the nights and the mornings back, since
+  iOS may never wake this app to make them. **The reminder to read** — Settings →
+  Notifications gives it a switch and an hour (`read-remind` / `read-remind-at` in `AppPrefs`, 8:00 pm to start) and it posts "“Dune” is
+  waiting", the book you are in (`LibraryStore.continueBook`), or "Your shelf is waiting", on a night no sitting has been logged (the
+  minute a streak counts), never while a book is open in front, and never for one arriving on a day read since its night was made. The
+  next seven nights are one-shot triggers, made again at launch and on coming to the front, when the switch or the hour changes, and
+  when a sitting ends (`ReadingLog.record`); a tapped reminder opens the book it named, through `IntentRouter` as a Spotlight result
+  does. **A plan running out** — two mornings before a date on a book, at 9:00 am (`PlanNotice.moment`: `lead` 2, `hour` 9:00), “Dune” by
+  20 March · about 28 pages a day, the same words the Reading tab uses. A plan set inside those two mornings says nothing (it is already
+  in hand); clearing it, finishing the book or letting the date pass takes the morning back (`Reminders.refreshPlans`, which leaves one
+  already lined up where it is rather than making it again on every look). **A download** — a Drive book says so when its last file is
+  in, and a download that **stopped** says so with why: a folder added with Download Too is forty books nobody is watching. **Settings →
+  Notifications** lists them all, one switch each (`NoticeKind.listed`, `AppPrefs.noticeOn`): the reminder, a plan running out, a book
+  that has come down, a download that stopped. A BookMaster suggestion or chat message has no switch of its own — it is only ever shown
+  with the app behind another — and the test push lives on Settings → Diagnostics.
 - Siri/Shortcuts (`Intents/`) and Spotlight (`Library/SpotlightIndexer.swift`) hand requests to the shell
   through `IntentRouter`, which holds them until the first screen exists. What the index is keyed on is
   `SpotlightSignature` (Linux-checked): a book's details **and its cover file**, so a jacket picked here reaches
@@ -871,7 +897,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   names and `restore` puts it back by the end it had, in order. The file is written at once, so it is gone either way, and the day,
   the week, the streak, the calendar and the year are worked out again from what is left (`ReadingStats`, `ReadingCalendar.day`,
   `ReadingYear`) — a day whose only sitting went is blank and loses its shading — as is Book Info's history for the book, and the
-  reminder to read (`ReadReminder.readingsChanged`, a day read no longer has one tonight).
+  reminder to read (`Reminders.readingsChanged`, a day read no longer has one tonight).
 - The year in books (`ReadingYear` in `Library/ReadingStats.swift`, Linux-checked; `Library/YearInBooksView.swift`): a year's
   sittings add up to its minutes and the listen part of them, the books a sitting reached the end of (`progressEnd` ≥ 0.995),
   the longest run of days that count for a streak, the month read most, the books and the authors (by book, through the authors

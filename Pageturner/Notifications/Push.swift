@@ -76,23 +76,41 @@ final class Push {
         Log.event("push", "no token on this install: \(error.localizedDescription)")
     }
 
-    /// Settings → Diagnostics' **Test a Push**: hands the app exactly what a push hands it — nothing but a wake-up — so
-    /// the receiving half is taken the way a push takes it: the app looks at BookMaster once and tells what is new
-    /// through the banner, the notification and the inbox (`Notifier.refresh`). The answer says what came of it. APNs is
-    /// not in this at all: nothing sends to the install yet.
+    /// Settings → Diagnostics' **Test a Push**: both halves of a push, by hand. The notification one sets off is put
+    /// up first — the app's own, so it needs no token, and the delegate shows it as the reader asked for it — and a
+    /// tap on it opens Together, as a notice that named no item does. Then the look a push wakes: the app asks
+    /// BookMaster what is new and tells it (`Notifier.refresh`), and the line says what came of it, and whether this
+    /// install has a token at all — which is the half that decides whether a real push could ever arrive.
     func test() async {
         tested = nil
-        guard token != nil else {
-            tested = refused.map { "No push token on this install: \($0)" }
-                ?? "No push token yet: notifications are off, or BookMaster is not linked."
+        guard await NoticePost.allowed() else {
+            tested = "Notifications are turned off for Pageturner in iOS Settings."
+            Log.event("push", "test: no notification would be shown")
             return
         }
         Log.event("push", "test: a push's wake-up, by hand")
+        // the notification goes up first, through the one door: the reader asked to see one, so a book open does not
+        // quiet it (`NoticeKind.showsInFront`), and a tap on it opens Together, as a notice that named no item does
+        let posted = await NoticePost.now(
+            .pushTest,
+            body: "A push only wakes Pageturner to look at BookMaster — this is the notification it would put up.",
+            id: PushToken.testPrefix + UUID().uuidString)
+        if !posted { Log.error("push", "test: the notification could not be posted") }
+        // what a push sets off, once the notification is up: the look, whose answer the line says
         let told = await Notifier.shared.refresh(notify: true)
-        tested = told == 0
-            ? "The app looked: BookMaster has nothing new to tell."
-            : "A push would have told \(told) new \(told == 1 ? "thing" : "things")."
+        let look = told == 0
+            ? "BookMaster has nothing new to tell."
+            : "The look told \(told) new \(told == 1 ? "thing" : "things")."
+        tested = tokenState + " " + look
         Log.event("push", "test: " + (tested ?? "no answer"))
+    }
+
+    /// What this install's push can do: a token, or why there is none — a real push can only arrive with one, and
+    /// the test's notification arrives either way.
+    private var tokenState: String {
+        if token != nil { return "This install has a push token." }
+        return refused.map { "No push token on this install: \($0)" }
+            ?? "No push token: BookMaster is not linked, or notifications are off."
     }
 
     /// A push arrived behind the app: it says only that BookMaster has something new, so the app looks and tells it

@@ -398,6 +398,86 @@ extension Book {
 }
 
 
+/// A date kept with a book, told about before it comes: two mornings out, the app posts its own notification —
+/// “Dune” by 20 March · about 28 pages a day. Pure, so the checks can work the dates out — a `Calendar` and "now"
+/// come in — and `Reminders` (`Notifications/Reminders.swift`) lines them up in iOS's hands.
+///
+/// A plan is told once, when it is first set and when it is set again for another date, and never while it is
+/// already in hand: a date inside the two mornings says nothing at all, since the reader picked it knowing when it
+/// is. Clearing the date, finishing the book and letting the date pass all take the notification back.
+enum PlanNotice {
+    /// The hour it comes at, in minutes after midnight: 9:00 am, before the day's reading rather than at the end of it.
+    static let hour = 9 * 60
+
+    /// How many mornings before the date it is told: two, so a weekend's worth of reading can still be moved about.
+    static let lead = 2
+
+    /// What a plan's notification is called in iOS's list — the book and the date, so one book's plan made again
+    /// for another date is one notification, and every book's are told apart.
+    static let prefix = "plan-due-"
+
+    static func identifier(for book: UUID, due: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: due)
+        return prefix + book.uuidString + "-" + String(format: "%04d-%02d-%02d",
+                                                       parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Which book an identifier names — nil for one that is not a plan's. The book is the first 36 letters after the
+    /// prefix, the date written after it.
+    static func bookID(in identifier: String) -> UUID? {
+        guard identifier.hasPrefix(prefix) else { return nil }
+        let rest = identifier.dropFirst(prefix.count)
+        return UUID(uuidString: String(rest.prefix(36)))
+    }
+
+    /// Whether a plan is worth telling about: its date is still ahead, the book is not finished, and there are at
+    /// least two mornings left to be told on. A date inside that says nothing — it is already in hand, and a
+    /// notification about it would be the app saying what the reader decided a moment ago.
+    static func shouldTell(due: Date, progress: Double, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard !FinishPlan.isStale(due: due, progress: progress, now: now, calendar: calendar) else { return false }
+        guard let when = moment(due: due, now: now, calendar: calendar) else { return false }
+        return when > now
+    }
+
+    /// When it is told: the morning `lead` days before the date, at `hour` — nil for a date whose morning has
+    /// already gone by, or whose date has.
+    static func moment(due: Date, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let dueDay = calendar.startOfDay(for: due)
+        guard dueDay >= calendar.startOfDay(for: now),
+              let morning = calendar.date(byAdding: .day, value: -lead, to: dueDay),
+              let at = calendar.date(bySettingHour: hour / 60, minute: hour % 60, second: 0, of: morning)
+        else { return nil }
+        return at
+    }
+
+    /// What it says: the book, its date and what a day holds — “Dune” by 20 March · about 28 pages a day. The date
+    /// is said the way the Reading tab says it, so the two read as one thing.
+    static func body(title: String, plan: FinishPlan.Plan) -> String {
+        "“\(title)” by \(plan.due.formatted(.dateTime.month(.wide).day())) · \(FinishPlan.label(plan))"
+    }
+
+    /// The dates of every plan to tell about, from the books and where they have got to — the ones this app should
+    /// have in iOS's list by the end of a look. A book with no date, a finished one and a date inside the lead are
+    /// not here.
+    static func wanted(
+        _ books: [Book], sessions: [ReadingSession], rate: (Book) -> Double = { _ in 1 },
+        now: Date = Date(), calendar: Calendar = .current
+    ) -> [(id: String, book: UUID, at: Date, body: String)] {
+        // the element's own type is written out: a closure that can return nil in more than one place has nothing
+        // for the compiler to work back from
+        books.compactMap { book -> (id: String, book: UUID, at: Date, body: String)? in
+            guard let due = book.planDue.map({ Date(timeIntervalSince1970: $0) }),
+                  let plan = book.finishPlan(sessions, rate: rate(book), now: now, calendar: calendar),
+                  shouldTell(due: due, progress: book.progression ?? 0, now: now, calendar: calendar),
+                  let at = moment(due: due, now: now, calendar: calendar)
+            else { return nil }
+            return (identifier(for: book.id, due: due, calendar: calendar), book.id, at,
+                    PlanNotice.body(title: book.title, plan: plan))
+        }
+    }
+}
+
+
 /// A year of reading, worked out from its sittings: what was read and listened to, the books it reached the end of, the
 /// longest streak, the month it went into most, the books and authors it went into, and how it compares with the year
 /// before. Pure, like `ReadingStats`: a `Calendar` and the authors by book come in, so it can be checked off-device.
