@@ -241,6 +241,37 @@ func runLogic() {
     check("file name", HighlightExport.fileName(for: "Dune") == "Dune – Highlights.md")
     check("file name drops what a file system dislikes", HighlightExport.fileName(for: "A/B: C?") == "A B C – Highlights.md", HighlightExport.fileName(for: "A/B: C?"))
     check("file name for an empty title", HighlightExport.fileName(for: "  ") == "Book – Highlights.md")
+
+    // the Highlights screen's export: exactly what is shown, across books, newest first
+    let shownParts: [HighlightExport.Part] = [
+        .init(title: "Dune", author: "Frank Herbert", highlights: [
+            hl("Older in Dune", 0.2, note: "note one", at: 10),
+            hl("Newest overall", 0.8, at: 40),
+        ]),
+        .init(title: "Piranesi", author: "Susanna Clarke", highlights: [hl("The house is not a house", 0.3, at: 30)]),
+        .init(title: "Quiet", author: "Nobody", highlights: []),
+    ]
+    let shownMD = HighlightExport.shown(shownParts)
+    check("a heading for each book, its title and its author",
+          shownMD.contains("# Dune\n\n*Frank Herbert*\n") && shownMD.contains("# Piranesi\n\n*Susanna Clarke*\n"),
+          shownMD)
+    check("the book whose newest highlight is newest comes first, and a book with nothing shown has no heading",
+          (shownMD.range(of: "# Dune")?.lowerBound ?? shownMD.endIndex) < (shownMD.range(of: "# Piranesi")?.lowerBound ?? shownMD.startIndex)
+              && !shownMD.contains("Quiet") && !shownMD.contains("Nobody"))
+    check("within a book, newest first",
+          (shownMD.range(of: "Newest overall")?.lowerBound ?? shownMD.endIndex) < (shownMD.range(of: "Older in Dune")?.lowerBound ?? shownMD.startIndex))
+    check("a highlight's note and place come with it",
+          shownMD.contains("> Older in Dune") && shownMD.contains("**Note:** note one") && shownMD.contains("*20%*"))
+    check("no author, no author line", !HighlightExport.shown([.init(title: "T", author: "", highlights: [hl("x", 0.1)])]).contains("**"))
+    check("nothing shown writes nothing",
+          HighlightExport.shown([]).isEmpty
+              && HighlightExport.shown([.init(title: "T", author: "", highlights: [hl("   ", nil)])]).isEmpty)
+    check("the file is named for the one book when every highlight shown is its own",
+          HighlightExport.fileName(showing: [.init(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)])]) == "Dune — highlights.md")
+    check("…and for the app when they come from more than one", HighlightExport.fileName(showing: shownParts) == "Pageturner — highlights.md")
+    check("the file name drops what a file system dislikes",
+          HighlightExport.fileName(showing: [.init(title: "A/B: C?", author: "", highlights: [hl("x", 0.2)])]) == "A B C — highlights.md")
+    check("the single-book export is as it was", HighlightExport.markdown(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)]).hasPrefix("# Dune\n\n*Frank Herbert*\n\n---\n\n> x\n\n*20%*\n"))
     check("colours: unknown falls back to yellow", HighlightColor(saved: "mauve") == .yellow && HighlightColor(saved: nil) == .yellow)
     check("colours: saved ones come back", HighlightColor(saved: "pink") == .pink && HighlightColor.allCases.count == 5)
 

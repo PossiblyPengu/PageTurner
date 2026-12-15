@@ -35,6 +35,10 @@ struct HighlightsHubView: View {
     @State private var query = ""
     @State private var color: HighlightColor?
     @State private var revisitID: UUID?
+    /// The Markdown file handed to the share sheet (`share`).
+    @State private var exportFile: ShareItem?
+    /// A highlight's quote card, drawn for the share sheet (`shareImage`).
+    @State private var sharing: SharedImage?
 
     struct Item: Identifiable {
         let book: Book
@@ -89,7 +93,18 @@ struct HighlightsHubView: View {
                     }
                 }
                 Section(shown.count == 1 ? "1 highlight" : "\(shown.count) highlights") {
-                    ForEach(shown) { row($0, large: false) }
+                    ForEach(shown) { item in
+                        row(item, large: false)
+                            // a highlight with words to draw can be swiped for its picture, as it is held for one
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                if hasText(item) {
+                                    Button { shareImage(item) } label: {
+                                        Label("Share as Image", systemImage: "square.and.arrow.up")
+                                    }
+                                    .tint(.ptAccent)
+                                }
+                            }
+                    }
                 }
             }
             .overlay {
@@ -120,14 +135,88 @@ struct HighlightsHubView: View {
                     }
                     .accessibilityLabel("Filter by colour")
                 }
+                // what is shown, as Markdown — not offered when nothing is
+                if !shareText.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { share() } label: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share highlights")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(item: $exportFile) { item in
+                ShareSheet(items: [item.url])
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $sharing) { shared in
+                ShareSheet(items: [shared.image])
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
             .onAppear { revisitID = all.randomElement()?.id }
         }
     }
 
+    /// The books behind the highlights shown, each with the highlights of its that are shown — in the order the screen
+    /// lists them, newest first.
+    private var shownParts: [HighlightExport.Part] {
+        var order: [UUID] = []
+        var groups: [UUID: (title: String, author: String, highlights: [Highlight])] = [:]
+        for item in shown {
+            if groups[item.book.id] == nil {
+                order.append(item.book.id)
+                groups[item.book.id] = (item.book.title, item.book.author, [])
+            }
+            groups[item.book.id]?.highlights.append(item.highlight)
+        }
+        return order.compactMap { id in
+            guard let group = groups[id] else { return nil }
+            return HighlightExport.Part(title: group.title, author: group.author, highlights: group.highlights)
+        }
+    }
+
+    /// What the share sheet is handed: exactly the highlights shown — the search words and the colour filter
+    /// respected — as Markdown (`HighlightExport`).
+    private var shareText: String {
+        HighlightExport.shown(shownParts)
+    }
+
+    /// Write the highlights shown to a file named for the book (or the app) and hand it to the share sheet. Nothing
+    /// leaves the phone until the reader shares it.
+    private func share() {
+        let parts = shownParts
+        let text = HighlightExport.shown(parts)
+        guard !text.isEmpty else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(HighlightExport.fileName(showing: parts))
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            exportFile = ShareItem(url: url)
+        } catch {
+            Log.error("highlights", "could not write the highlights export: \(error.localizedDescription)")
+        }
+    }
+
+    /// Whether the highlight has words to draw: a quote card needs a passage (`QuoteCard.image`).
+    private func hasText(_ item: Item) -> Bool {
+        !item.highlight.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Draw the highlight with the reader's quote card — its words, the book's title and author, in the page colours
+    /// the book is read in — and hand the picture to the share sheet. Nothing leaves the phone until the reader shares
+    /// it.
+    private func shareImage(_ item: Item) {
+        let theme = (BookLooks.look(for: item.book.id) ?? ReaderSettings.load()).theme
+        guard let image = QuoteCard.image(text: item.highlight.text, title: item.book.title,
+                                          author: item.book.author, theme: theme) else { return }
+        sharing = SharedImage(image: image)
+    }
+
+    @ViewBuilder
     private func row(_ item: Item, large: Bool) -> some View {
-        Button { open(item) } label: {
+        let content = Button { open(item) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.highlight.text.isEmpty ? "Highlight" : item.highlight.text)
                     .font(large ? .body : .callout)
@@ -149,6 +238,16 @@ struct HighlightsHubView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens the book at this highlight")
+        // a picture of just this passage, when it has words to draw
+        if hasText(item) {
+            content.contextMenu {
+                Button { shareImage(item) } label: {
+                    Label("Share as Image", systemImage: "square.and.arrow.up")
+                }
+            }
+        } else {
+            content
+        }
     }
 
     private func open(_ item: Item) {

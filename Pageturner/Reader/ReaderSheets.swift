@@ -39,7 +39,7 @@ struct FootnoteSheet: View {
     }
 }
 
-/// The two light controls touched most — dim and warmth — without the whole
+/// Night Light's switch and its two sliders — the light controls touched most — without the whole
 /// settings sheet. Press and hold the footer's settings button for it.
 struct QuickLightSheet: View {
     @Binding var settings: ReaderSettings
@@ -49,21 +49,10 @@ struct QuickLightSheet: View {
         NavigationStack {
             PTForm {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Dim").font(.subheadline)
-                        Slider(value: $settings.dim, in: 0 ... 0.6)
-                            .accessibilityLabel("Dim the page")
-                            .accessibilityValue("\(Int(settings.dim / 0.6 * 100)) percent")
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Warmth").font(.subheadline)
-                        Slider(value: $settings.warmth, in: 0 ... 1)
-                            .accessibilityLabel("Warm the page")
-                            .accessibilityValue("\(Int(settings.warmth * 100)) percent")
-                    }
+                    NightLightControls(settings: $settings)
                     Toggle("Reading ruler", isOn: $settings.ruler)
                 } footer: {
-                    Text("Dimming and warmth are for this app only.")
+                    Text("Night Light’s tint and dimming are for this app’s page only.")
                 }
             }
             .navigationTitle("Light")
@@ -74,7 +63,9 @@ struct QuickLightSheet: View {
                 }
             }
         }
-        .presentationDetents([.height(320)])
+        // the sheet is as tall as the rows it shows: two switches with Night Light off, and room for the warmth and
+        // dim sliders when it is on
+        .presentationDetents([.height(settings.nightLight ? 440 : 300)])
         .presentationDragIndicator(.visible)
     }
 }

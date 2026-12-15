@@ -811,11 +811,13 @@ final class AudioPlayer: ObservableObject {
         checkpoint.saved(position: position, progression: progression)
         // the record as it is now: an edit made while this was loaded (a title, a shelf) must survive
         library.mutate(book.id) { stored in
+            let stood = stored.progression
             stored.audioPosition = position
             stored.progression = progression
             stored.lastOpenedAt = Date()
-            // heard to its end, it is finished, not set aside (`SetAside`)
+            // heard to its end it is finished, not set aside; listened on from where it stood, it is being read again
             SetAside.cleared(at: progression, &stored)
+            SetAside.readOn(from: stood, to: progression, &stored)
         }
         if let latest = library.books.first(where: { $0.id == book.id }) { book = latest }
         // asked about once (`FinishedAsk`) — here, or when the last file plays out (`advance`)

@@ -145,9 +145,8 @@ struct PageturnerApp: App {
                         BackgroundKeepAlive.shared.update(background: true)
                         QuickActions.update(library)
                         AutoBackup.shared.scheduleBackground()
-                        // the app's own notifications are taken back while it may never be woken to make them: a plan's
-                        // morning left on the lock screen would say what the book has long since moved past
-                        Task { await Reminders.shared.appLeft() }
+                        // the app's own notifications stay in iOS's hands — the nights and plan mornings it lined up
+                        // are what tells the reader while the app is closed
                     default: break
                     }
                 }

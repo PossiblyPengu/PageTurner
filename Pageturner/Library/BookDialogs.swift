@@ -118,8 +118,9 @@ struct RemovalUndoHost: View {
     }
 }
 
-/// The note itself: a symbol, a line and Undo, on a glass capsule at the top of the shell.
-private struct UndoNote: View {
+/// The note itself: a symbol, a line and Undo, on a glass capsule at the top of the shell — and at the top of the
+/// reader and its Contents sheet, for a highlight or bookmark just taken away (`ReaderModel.undoable`).
+struct UndoNote: View {
     let symbol: String
     let line: String
     let undo: () -> Void

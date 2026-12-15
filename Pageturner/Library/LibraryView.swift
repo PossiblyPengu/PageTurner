@@ -76,7 +76,7 @@ struct LibraryView: View {
     /// kind used to be a segmented bar and a picker in the sort menu besides the chips: three places to look for one
     /// thing.)
     private static let smartShelves: [(key: String, label: String, includes: (Book) -> Bool)] = [
-        ("~reading", "Reading", { ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }),
+        ("~reading", "Reading", { SetAside.isReading($0) }),
         ("~unread", "Unread", { ($0.progression ?? 0) <= 0.001 }),
         ("~finished", "Finished", { ($0.progression ?? 0) >= 0.995 }),
         (setAsideKey, "Set Aside", { $0.setAside }),
@@ -145,6 +145,10 @@ struct LibraryView: View {
     /// A live query searches the whole library, like the folded-in tab did —
     /// the shelf and status filters belong to browsing.
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Whether the query is one looked through the books — two letters or more (`LibrarySearch.looksThrough`): a
+    /// letter or none draws no passages under the books and no waiting line for them.
+    private var searchingText: Bool { LibrarySearch.looksThrough(query) }
 
     private var visible: [Book] {
         var list = library.sortedBooks(order: order, query: query)
@@ -306,7 +310,7 @@ struct LibraryView: View {
             }
             // the words in the books, looked for a moment after the typing settles — a newer query stops the older
             .task(id: query) {
-                guard searching else {
+                guard searchingText else {
                     LibraryTextSearch.shared.reset()
                     return
                 }
@@ -344,7 +348,7 @@ struct LibraryView: View {
                 }
                 booksColumn(books)
                 // the words in the books themselves, under the shelf's own matches
-                if searching { passages.padding(.horizontal, 18) }
+                if searchingText { passages.padding(.horizontal, 18) }
             }
             .padding(.bottom, 24)
             // a download starting, a book that is in, or one that stopped eases rather than snapping the wall

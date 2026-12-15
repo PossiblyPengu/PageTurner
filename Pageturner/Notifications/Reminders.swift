@@ -8,7 +8,9 @@ import UserNotifications
 ///
 /// Made again at launch and on coming to the front, when a switch or the hour changes, when a sitting ends, and when
 /// a plan is set or cleared. Each kind is taken back before it is made, so a day read since its night was made has
-/// none and a plan cleared has no morning.
+/// none and a plan cleared has no morning — and only what is still pending is taken back, so a notification already
+/// delivered to Notification Center stays there. Nothing is taken back when the app goes behind another or the phone
+/// locks: that is when the reminder is for, and iOS holds the triggers on its own.
 @Observable
 @MainActor
 final class Reminders {
@@ -47,18 +49,11 @@ final class Reminders {
 
     // MARK: Making them
 
-    /// Make them all again from the library and the log. Safe to call often: what each kind had is taken back first.
+    /// Make them all again from the library and the log. Safe to call often: what each kind had taken back first
+    /// is only what is still pending — one already delivered stays in Notification Center.
     func refresh() async {
         await refreshNights()
         await refreshPlans()
-    }
-
-    /// The app went behind another: none of them can be posted by it while iOS may never wake it, so what is lined up
-    /// is taken back rather than left on the lock screen to say something no longer true — a plan's morning while the
-    /// book is a dozen pages further on. `refresh` makes them again the moment it is in front.
-    func appLeft() async {
-        await NoticePost.cancel(.read)
-        await NoticePost.cancel(.plan)
     }
 
     // MARK: The reminder to read
@@ -106,13 +101,13 @@ final class Reminders {
         let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
         let held = Set(pending.map(\.identifier).filter { $0.hasPrefix(PlanNotice.prefix) })
         guard AppPrefs.noticeOn(.plan) else {
-            NoticePost.cancel(identifiers: Array(held))
+            NoticePost.cancelPending(identifiers: Array(held))
             return
         }
         let wanted = PlanNotice.wanted(library.books, sessions: ReadingLog.shared.sessions,
                                        rate: { AudioPlayer.startingRate(for: $0) })
         let names = Set(wanted.map(\.id))
-        NoticePost.cancel(identifiers: held.subtracting(names).sorted())
+        NoticePost.cancelPending(identifiers: held.subtracting(names).sorted())
         guard await NoticePost.allowed() else { return }
         var made = 0
         for plan in wanted where !held.contains(plan.id) {

@@ -59,6 +59,7 @@ func runData() async {
     readingHistoryChecks()
     readReminderChecks()
     readingTimerChecks()
+    nightLightChecks()
     noticeChecks()
     pushTokenChecks()
     linkRuleChecks()

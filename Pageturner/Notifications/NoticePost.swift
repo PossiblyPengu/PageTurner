@@ -121,13 +121,21 @@ enum NoticePost {
         center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
-    /// Take back every one of a kind this app made — all of the reminder's nights, every plan's morning. Answers what
-    /// it took, so a caller can say what is left.
+    /// Take these back only while they have not come yet: a notification iOS has already delivered stays in
+    /// Notification Center.
+    static func cancelPending(identifiers: [String]) {
+        guard !identifiers.isEmpty else { return }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    /// Take back what is still pending of a kind — the reminder's nights and each plan's morning still to come — to
+    /// line them up again. What iOS has already delivered stays in Notification Center: a reminder that has come is
+    /// not swept away because a sitting was recorded after it. Answers what it took, so a caller can say what is left.
     @discardableResult
     static func cancel(_ kind: NoticeKind) async -> [String] {
         let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
         let mine = pending.map(\.identifier).filter { id in kind.prefixes.contains { id.hasPrefix($0) } }
-        cancel(identifiers: mine)
+        cancelPending(identifiers: mine)
         return mine
     }
 }

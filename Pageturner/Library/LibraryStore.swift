@@ -559,10 +559,11 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// The book most recently opened that isn't finished.
+    /// The book most recently opened that is being read — begun, not finished, and not set aside (`SetAside.isReading`):
+    /// the Reading tab's hero, the book the reminder names, and what Continue opens.
     var continueBook: Book? {
         books
-            .filter { ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
+            .filter { SetAside.isReading($0) }
             .max { ($0.lastOpenedAt ?? .distantPast) < ($1.lastOpenedAt ?? .distantPast) }
     }
 
@@ -1603,14 +1604,16 @@ final class LibraryStore: ObservableObject {
     /// Finished, Start Over, a saved word deleted from the list. Bookmarks, highlights and words merge item by item.
     func saveReading(_ book: Book, since base: Book) {
         mutate(book.id) {
+            let stood = $0.progression
             if book.lastOpenedAt != base.lastOpenedAt { $0.lastOpenedAt = book.lastOpenedAt }
             if book.locatorJSON != base.locatorJSON { $0.locatorJSON = book.locatorJSON }
             // a non-finite progression (a half-reloaded webview reports 0/0) thrown into the
             // catalogue makes the whole encode fail — the place, the highlights, all of it;
             // the stored place stands instead
             if book.progression != base.progression, book.progression?.isFinite != false { $0.progression = book.progression }
-            // read to its end, it is finished, not set aside (`SetAside`)
+            // read to its end it is finished, not set aside; read on from where it stood, it is being read again
             SetAside.cleared(at: $0.progression ?? 0, &$0)
+            SetAside.readOn(from: stood, to: $0.progression, &$0)
             $0.bookmarks = Self.merge(book.bookmarks, since: base.bookmarks, onto: $0.bookmarks)
             $0.highlights = Self.merge(book.highlights, since: base.highlights, onto: $0.highlights)
             $0.words = Self.merge(book.words, since: base.words, onto: $0.words)

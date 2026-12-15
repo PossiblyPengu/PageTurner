@@ -39,23 +39,12 @@ struct ReaderSettingsView: View {
                 CustomFontsSection(font: $settings.font)
             }
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: "sun.max").foregroundStyle(.secondary)
-                    Slider(value: $settings.dim, in: 0 ... 0.6)
-                        .accessibilityLabel("Dim the page")
-                        .accessibilityValue("\(Int(settings.dim / 0.6 * 100)) percent")
-                    Image(systemName: "sun.min").foregroundStyle(.secondary)
-                }
-                HStack(spacing: 12) {
-                    Image(systemName: "thermometer.snowflake").foregroundStyle(.secondary)
-                    Slider(value: $settings.warmth, in: 0 ... 1)
-                        .accessibilityLabel("Warm the page")
-                        .accessibilityValue("\(Int(settings.warmth * 100)) percent")
-                    Image(systemName: "thermometer.sun").foregroundStyle(.secondary)
-                }
-                Toggle("Scroll instead of pages", isOn: $settings.scroll)
+                NightLightControls(settings: $settings)
+            } footer: {
+                Text("Night Light warms and lowers the page for reading in the dark, under the controls and sheets.")
             }
             Section {
+                Toggle("Scroll instead of pages", isOn: $settings.scroll)
                 NavigationLink("More Options") {
                     ReaderMoreOptions(settings: $settings, adjustsType: adjustsType)
                 }
@@ -78,6 +67,50 @@ struct ReaderSettingsView: View {
     /// The switch: on keeps this book's look to itself, off puts the book back on the shared one.
     private var usingOwnLook: Binding<Bool> {
         Binding(get: { usesOwnLook }, set: { on in on ? onKeepLook() : onResetLook() })
+    }
+}
+
+extension Binding where Value == ReaderSettings {
+    /// Night Light's switch on the settings it changes: turning it on starts its warmth and dimmer when nothing has
+    /// been set yet (`ReaderSettings.setNightLight`).
+    var nightLightOn: Binding<Bool> {
+        Binding<Bool>(get: { wrappedValue.nightLight }, set: { wrappedValue.setNightLight($0) })
+    }
+}
+
+/// Night Light's switch, warmth slider and dimmer — the Reading sheet and the quick Light sheet both show them. The
+/// slider says how warm it is as it moves (`NightLight.warmthLabel`).
+struct NightLightControls: View {
+    @Binding var settings: ReaderSettings
+
+    var body: some View {
+        Toggle("Night Light", isOn: $settings.nightLightOn)
+        if settings.nightLight {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Warmth").font(.subheadline)
+                    Spacer()
+                    Text(NightLight.warmthLabel(settings.warmth))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Slider(value: $settings.warmth, in: 0 ... 1)
+                    .accessibilityLabel("Warmth")
+                    .accessibilityValue(NightLight.warmthLabel(settings.warmth))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Dim").font(.subheadline)
+                    Spacer()
+                    Text(NightLight.dimLabel(settings.dim))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Slider(value: $settings.dim, in: 0 ... NightLight.maxDim)
+                    .accessibilityLabel("Dim the page")
+                    .accessibilityValue(NightLight.dimLabel(settings.dim))
+            }
+        }
     }
 }
 

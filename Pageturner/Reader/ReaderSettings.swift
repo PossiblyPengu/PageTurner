@@ -201,9 +201,13 @@ struct ReaderSettings: Codable, Equatable {
     var letterSpacing: Double = 0
     var wordSpacing: Double = 0
     var paragraphSpacing: Double = 0
-    /// A black veil over the page, 0…0.6, and an amber one for evening reading, 0…1.
+    /// Night Light's dimmer and warmth: a black veil over the page, 0…`NightLight.maxDim`, and a warm tint of the
+    /// theme's terracotta, 0…1, for evening reading. They show only while Night Light is on.
     var dim: Double = 0
     var warmth: Double = 0
+    /// Night Light: the warm tint and the lowering over the page, on only when the reader turned the switch on
+    /// (`NightLight`, the Reading sheet). Never turned on by itself; remembered with the rest (`save`).
+    var nightLight = false
     /// Switch to the Night theme after dark (about 7 pm to 6 am), whatever theme is chosen by day.
     var autoNight = false
     /// A reading ruler: the page dimmed except for a band the finger can move.
@@ -255,6 +259,8 @@ struct ReaderSettings: Codable, Equatable {
         paragraphSpacing = try c.decodeIfPresent(Double.self, forKey: .paragraphSpacing) ?? paragraphSpacing
         dim = try c.decodeIfPresent(Double.self, forKey: .dim) ?? dim
         warmth = try c.decodeIfPresent(Double.self, forKey: .warmth) ?? warmth
+        // a look saved before the switch existed with a warmth or dimmer already set was lit: it keeps its light
+        nightLight = try c.decodeIfPresent(Bool.self, forKey: .nightLight) ?? (warmth > 0 || dim > 0)
         autoNight = try c.decodeIfPresent(Bool.self, forKey: .autoNight) ?? autoNight
         ruler = try c.decodeIfPresent(Bool.self, forKey: .ruler) ?? ruler
         rulerY = try c.decodeIfPresent(Double.self, forKey: .rulerY) ?? rulerY
@@ -294,6 +300,15 @@ struct ReaderSettings: Codable, Equatable {
         var s = self
         s.theme = .night
         return s
+    }
+
+    /// Night Light's switch: turning it on starts the warmth and the dimmer at `NightLight`'s own when neither has been
+    /// set yet, so the page warms and lowers at once; off leaves them as they are for next time.
+    mutating func setNightLight(_ on: Bool) {
+        nightLight = on
+        guard on else { return }
+        warmth = NightLight.startingWarmth(warmth)
+        dim = NightLight.startingDim(dim)
     }
 
     /// Whether `date` is after dark for this purpose: 7 pm to 6 am.

@@ -1,19 +1,24 @@
 import SwiftUI
 
-/// The page's evening light: an amber veil (warmth) and a dark one (dim), over the book and under the chrome.
+/// Night Light's layer: a soft tint of the theme's terracotta (warmth) and a lowering (dim) over the page view alone —
+/// under every control and sheet. Nothing shows unless the reader turned Night Light on (`NightLight`).
 struct ReaderVeil: View {
-    let dim: Double
+    let nightLight: Bool
     let warmth: Double
+    let dim: Double
 
     var body: some View {
         ZStack {
-            if warmth > 0 {
-                Color(red: 1, green: 0.6, blue: 0.2)
-                    .opacity(min(max(warmth, 0), 1) * 0.3)
-                    .blendMode(.multiply)
-            }
-            if dim > 0 {
-                Color.black.opacity(min(max(dim, 0), 0.6))
+            if nightLight {
+                let warm = NightLight.tint(warmth: warmth)
+                if warm > 0 {
+                    // the theme's terracotta, multiplied over the page — never a colour of its own
+                    Color.ptAccent.opacity(warm).blendMode(.multiply)
+                }
+                let shade = NightLight.shade(dim: dim)
+                if shade > 0 {
+                    Color.black.opacity(shade)
+                }
             }
         }
         .ignoresSafeArea()

@@ -53,6 +53,12 @@ enum LibrarySearch {
         return String(window[..<space]) + "…"
     }
 
+    /// Whether a query is one looked through the books at all: two letters or more, spaces either side aside — one
+    /// letter is every book, and a query that is not looked through draws no passages and no waiting line for them.
+    static func looksThrough(_ query: String) -> Bool {
+        query.trimmingCharacters(in: .whitespaces).count >= 2
+    }
+
     /// The results to show, in the order they came: at most `perBook` for one book and `total` in all.
     static func keeping(_ hits: [Hit], perBook: Int = perBook, total: Int = total) -> [Hit] {
         var counts: [UUID: Int] = [:]

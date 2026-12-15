@@ -1253,11 +1253,13 @@ final class ReaderModel: ObservableObject {
         guard let locator = currentLocator,
               let json = try? locator.jsonString()
         else { return }
-        if bookmark(matching: locator) != nil {
+        if let here = bookmark(matching: locator) {
             book.bookmarks.removeAll { bm in
                 guard let bl = try? Locator(jsonString: bm.locatorJSON) else { return false }
                 return sameSpot(bl, locator)
             }
+            // offered back for a few seconds, as it was (`undoable`)
+            offerUndo(.bookmark(here))
         } else {
             let title = locator.title
                 ?? chapterTitle(for: locator)
@@ -1267,6 +1269,8 @@ final class ReaderModel: ObservableObject {
                 locatorJSON: json,
                 progression: locator.locations.totalProgression
             ))
+            // a page bookmarked again has nothing to put back: an earlier note would only be in the way
+            undoable = nil
         }
         isCurrentLocationBookmarked = bookmark(matching: locator) != nil
         flushSave()
@@ -1276,6 +1280,7 @@ final class ReaderModel: ObservableObject {
         book.bookmarks.removeAll { $0.id == bookmark.id }
         // the header's icon follows the page's bookmark — which may just have been this one
         isCurrentLocationBookmarked = currentLocator.map { self.bookmark(matching: $0) != nil } ?? false
+        offerUndo(.bookmark(bookmark))
         flushSave()
     }
 
@@ -1706,9 +1711,72 @@ final class ReaderModel: ObservableObject {
     func removeHighlight(_ highlight: Highlight) {
         book.highlights.removeAll { $0.id == highlight.id }
         if editingHighlight?.id == highlight.id { editingHighlight = nil }
+        offerUndo(.highlight(highlight))
         applyHighlights()
         flushSave()
     }
+
+    // MARK: - Undo
+
+    /// A highlight or a bookmark just taken away, and the way back: the reader's undo note (`ReaderView`) offers
+    /// Undo for a few seconds, then the deletion stands.
+    struct Removal: Identifiable {
+        enum Item {
+            case highlight(Highlight)
+            case bookmark(Bookmark)
+        }
+
+        let id = UUID()
+        let item: Item
+
+        /// What the note says, the way a removed sitting's does.
+        var line: String {
+            switch item {
+            case .highlight: return "Highlight removed"
+            case .bookmark: return "Bookmark removed"
+            }
+        }
+
+        /// The symbol beside it.
+        var symbol: String {
+            switch item {
+            case .highlight: return "highlighter"
+            case .bookmark: return "bookmark"
+            }
+        }
+    }
+
+    /// The highlight or bookmark whose Undo is offered, for the few seconds it is; nil when there is none.
+    @Published private(set) var undoable: Removal?
+
+    /// Remember what was just taken away, and say so to VoiceOver — once, wherever the note is drawn.
+    private func offerUndo(_ item: Removal.Item) {
+        let removal = Removal(item: item)
+        undoable = removal
+        AccessibilityNotification.Announcement("\(removal.line). Undo is available.").post()
+    }
+
+    /// Undo: the highlight or bookmark goes back into the book exactly as it was — a highlight with its colour, note,
+    /// chapter and place, a bookmark with its title, place and date — and is written at once; a highlight is painted
+    /// on the page again.
+    func undoRemoval() {
+        guard let removal = undoable else { return }
+        undoable = nil
+        switch removal.item {
+        case let .highlight(highlight):
+            if !book.highlights.contains(where: { $0.id == highlight.id }) { book.highlights.append(highlight) }
+            applyHighlights()
+            Log.event("reader", "the highlight is back")
+        case let .bookmark(bookmark):
+            if !book.bookmarks.contains(where: { $0.id == bookmark.id }) { book.bookmarks.append(bookmark) }
+            isCurrentLocationBookmarked = currentLocator.map { self.bookmark(matching: $0) != nil } ?? false
+            Log.event("reader", "the bookmark is back")
+        }
+        flushSave()
+    }
+
+    /// The Undo has gone: the deletion stands.
+    func finishRemoval() { undoable = nil }
 
     func goToHighlight(_ highlight: Highlight) {
         guard let locator = try? Locator(jsonString: highlight.locatorJSON) else { return }

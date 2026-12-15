@@ -60,8 +60,8 @@ struct ReaderView: View {
         ZStack {
             content
                 .ptAnimation(.smooth(duration: 0.4), value: model.phase)
-            // the evening light and the ruler sit over the page, under the controls
-            ReaderVeil(dim: model.settings.dim, warmth: model.settings.warmth)
+            // Night Light's veil and the ruler sit over the page, under the controls
+            ReaderVeil(nightLight: model.settings.nightLight, warmth: model.settings.warmth, dim: model.settings.dim)
             if model.settings.ruler, model.phase == .ready {
                 ReadingRuler(y: Binding(get: { model.settings.rulerY }, set: { model.settings.rulerY = $0 }))
             }
@@ -70,6 +70,8 @@ struct ReaderView: View {
                     if model.showChrome {
                         header.transition(.move(edge: .top).combined(with: .opacity))
                     }
+                    // a highlight or bookmark just taken away: the shell's glass Undo note, at the top of the page
+                    ReaderUndoNote(model: model)
                     // the reading timer counts down over the page beside the top bar, whether or not the chrome is:
                     // a tap on the chip takes it back (`ReadingTimer`)
                     if let timer = model.timer {
@@ -144,9 +146,11 @@ struct ReaderView: View {
             && !model.showChrome && !sheetUp && model.notice == nil
     }
 
-    /// Something is over the page: a sheet, a footnote, a highlight or a word being edited.
+    /// Something is over the page: a sheet, a footnote, a highlight or a word being edited — every sheet the reader
+    /// puts up, the quick Light sheet and the two "Go to" sheets among them, so the page waits behind each.
     private var sheetUp: Bool {
         if showContents || showSettings || showVoices || showStory { return true }
+        if showLight || showGoTo || showPage { return true }
         if exportFile != nil || model.footnote != nil || model.editingHighlight != nil { return true }
         return model.pronouncing != nil || model.askingWho != nil || model.picked != nil
     }
@@ -214,6 +218,7 @@ struct ReaderView: View {
                 model.volumeButtons(false)
                 model.stopHandsFree()
                 model.cancelTimer()   // leaving the reader takes the reading timer back, with its notification
+                model.finishRemoval()  // an undo note does not outlive the reader it was offered in
                 model.sleepCover(false)   // a cover put up as the app went inactive must not outlive the reader
                 keepAwake(false)
                 applyDim(false)
@@ -550,13 +555,13 @@ struct ReaderView: View {
         PTGlassGroup(spacing: 10) {
             HStack(spacing: 10) {
                 PTIconButton(systemImage: "textformat.size", label: "Reading settings") { model.holdChrome(); showSettings = true }
-                    // press and hold skips to the two sliders tuned most
+                    // press and hold skips to the light controls
                     .contextMenu {
                         Button { showLight = true } label: {
-                            Label("Dim and Warmth…", systemImage: "sun.max")
+                            Label("Night Light…", systemImage: "sun.max")
                         }
                     }
-                    .accessibilityAction(named: "Dim and warmth") { showLight = true }
+                    .accessibilityAction(named: "Night Light") { showLight = true }
 
                 HStack(spacing: 10) {
                     progressLabel
@@ -927,6 +932,8 @@ struct ReaderView: View {
                 ScrollViewReader { proxy in
                     VStack(spacing: 0) {
                     contentsPicker
+                    // a row swiped away in here stays undoable while the sheet is up
+                    ReaderUndoNote(model: model)
                     if tab == .search {
                         SearchResultsView(model: model) { showContents = false }
                     } else {
@@ -1139,6 +1146,29 @@ extension View {
         } else {
             toolbar(visible ? .visible : .hidden, for: .tabBar)
         }
+    }
+}
+
+/// The reader's Undo note: a highlight or a bookmark just taken away, offering Undo for a few seconds — the same glass
+/// note a removed sitting gets at the top of the shell (`UndoNote`). It is drawn at the top of the page and inside the
+/// Contents sheet, since a row can be swiped away there while the sheet is up; the removal is announced once by
+/// `ReaderModel`, and the first note's timer to run out lets the deletion stand.
+private struct ReaderUndoNote: View {
+    @ObservedObject var model: ReaderModel
+
+    var body: some View {
+        Group {
+            if let removal = model.undoable {
+                UndoNote(symbol: removal.symbol, line: removal.line) { model.undoRemoval() }
+                    .id(removal.id)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: removal.id) {
+                        guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+                        if model.undoable?.id == removal.id { model.finishRemoval() }
+                    }
+            }
+        }
+        .ptAnimation(.smooth(duration: 0.3), value: model.undoable?.id)
     }
 }
 

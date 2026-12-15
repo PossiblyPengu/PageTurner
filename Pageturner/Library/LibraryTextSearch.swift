@@ -37,7 +37,7 @@ final class LibraryTextSearch {
     /// running: one letter is every book.
     func search(_ query: String, in library: LibraryStore) {
         let terms = query.trimmingCharacters(in: .whitespaces)
-        guard terms.count >= 2 else { return reset() }
+        guard LibrarySearch.looksThrough(terms) else { return reset() }
         // one search at a time owns the list: an older one finishing late must not write over this one
         task?.cancel()
         answered = terms

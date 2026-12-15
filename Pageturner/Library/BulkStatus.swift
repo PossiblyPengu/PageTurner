@@ -43,14 +43,28 @@ enum BulkStatus {
 /// A book set aside: one the reader has stopped reading, without finishing it. The mark is kept with the book in the
 /// library catalogue and is never sent to BookMaster, so it is this phone's own beside the shelves BookMaster keeps.
 ///
-/// It changes nothing else the app says: the place is kept (so picking it up again goes back to where the reader
-/// stopped), a book set aside is not finished, and the Reading tab, the streak, the plans and the reminders go on saying
-/// what they said. Finishing the book or starting it over clears the mark. Pure, so `Checks` runs it.
+/// A book set aside is not one the reader is reading (`isReading`): it is left out of the book you are in on the
+/// Reading tab, the ones under Also reading, the library's Reading shelf and the book the reminder names. Its place is
+/// kept (so picking it up again goes back to where the reader stopped), it is not finished, and the streak, the plans
+/// and the reminders go on counting it either way. Picking it up again, reading on or finishing it clears the mark;
+/// starting it over clears it too. Pure, so `Checks` runs it.
 enum SetAside {
+    /// How far the place must have moved on to count as reading on: a hair — any page is far more — so a place
+    /// reported a shade differently than it stood is not reading.
+    static let readOnMargin = 0.0005
+
     /// A book can be set aside while it is not finished — a finished book is not set aside, and finishing one clears
     /// the mark — and only while it is not one already.
     static func canSet(_ book: Book) -> Bool {
         !book.setAside && (book.progression ?? 0) < BulkStatus.finishedMargin
+    }
+
+    /// Whether the book is one the reader is reading: begun, not finished, and not set aside — the book you are in on
+    /// the Reading tab (`LibraryStore.continueBook`), the others under Also reading, the library's Reading shelf and
+    /// the book the reminder names.
+    static func isReading(_ book: Book) -> Bool {
+        let p = book.progression ?? 0
+        return !book.setAside && p > BulkStatus.startedMargin && p < BulkStatus.finishedMargin
     }
 
     /// Set the book aside. Nothing else about it moves: the place stays where the reader stopped.
@@ -70,10 +84,19 @@ enum SetAside {
         book.setAside = false
     }
 
-    /// A place written to the book: read to its end it is finished, not set aside, so the mark goes — a book read a
-    /// little further inside it is still set aside.
+    /// A place written to the book: read to its end it is finished, not set aside, so the mark goes.
     static func cleared(at progress: Double, _ book: inout Book) {
         guard progress >= BulkStatus.finishedMargin else { return }
+        book.setAside = false
+    }
+
+    /// The place moved on — the reader read (or listened) on from where the book stood when it was set aside, by more
+    /// than a hair: it is being read again, so the mark goes. A place that has not moved, moved back a page, or is
+    /// no number the app can read, leaves the mark alone.
+    static func readOn(from stood: Double?, to now: Double?, _ book: inout Book) {
+        guard book.setAside else { return }
+        let before = stood ?? 0, after = now ?? 0
+        guard before.isFinite, after.isFinite, after - before >= readOnMargin else { return }
         book.setAside = false
     }
 }

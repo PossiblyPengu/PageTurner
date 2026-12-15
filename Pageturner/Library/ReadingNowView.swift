@@ -21,12 +21,12 @@ struct ReadingNowView: View {
 
     private var current: Book? { library.continueBook }
 
-    /// The other books that have been started and not finished, the most recently opened first — not the ones with a
-    /// card of their own above.
+    /// The other books that are being read, the most recently opened first — not the ones with a card of their own
+    /// above, and never one set aside (`SetAside.isReading`).
     private var alsoReading: [Book] {
         let shown = Set([current?.id, otherKind?.id].compactMap { $0 })
         return library.books
-            .filter { !shown.contains($0.id) && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
+            .filter { !shown.contains($0.id) && SetAside.isReading($0) }
             // a PDF and its text version are one book: the one opened last stands for both
             .filter { !library.isOlderVersion($0) }
             .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
@@ -35,12 +35,11 @@ struct ReadingNowView: View {
 
     /// The latest book of the other kind on the go — the audiobook when the book in front is one you read, the book you
     /// read when it is an audiobook — so neither is lost among the also-reading covers whichever was opened last. It
-    /// gets a hero of its own, the same as the first.
+    /// gets a hero of its own, the same as the first. A book set aside is not one on the go (`SetAside.isReading`).
     private var otherKind: Book? {
         guard let current else { return nil }
         return library.books
-            .filter { $0.isAudio != current.isAudio && $0.id != current.id
-                && ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }
+            .filter { $0.isAudio != current.isAudio && $0.id != current.id && SetAside.isReading($0) }
             // a PDF and its text version are one book: the one opened last stands for both
             .filter { !library.isOlderVersion($0) }
             .max { ($0.lastOpenedAt ?? .distantPast) < ($1.lastOpenedAt ?? .distantPast) }

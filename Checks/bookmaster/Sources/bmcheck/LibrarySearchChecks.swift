@@ -41,4 +41,11 @@ func librarySearchChecks() {
           LibrarySearch.keeping([hit(a, 1), hit(b, 2), hit(a, 3)], total: 2).map(\.locatorJSON) == ["1", "2"]
               && LibrarySearch.keeping([hit(a, 1)], total: 0).isEmpty)
     check("nothing found, nothing kept", LibrarySearch.keeping([]).isEmpty)
+
+    section("Library search: what is looked through")
+    check("two letters or more is a search through the books",
+          LibrarySearch.looksThrough("ab") && LibrarySearch.looksThrough("dune"))
+    check("spaces either side do not count", LibrarySearch.looksThrough("  in  ") && !LibrarySearch.looksThrough("  a  "))
+    check("one letter, or none, is no passage search",
+          !LibrarySearch.looksThrough("a") && !LibrarySearch.looksThrough("") && !LibrarySearch.looksThrough("   "))
 }

@@ -267,6 +267,16 @@ day early in the US), and the update feeds are read too, so a build the source m
   name in `reader-themes` and a built-in's own is worked out in code. `background`, `text`, `isDark` (read from the page's
   lightness) and `readium` all come from the palette, so a book with its own look takes a palette of the reader's exactly like
   a built-in one; a tile swiped away is forgotten and a book set in it goes back to Paper.
+- **Night Light** (`NightLight` in `Reader/NightLight.swift`, Linux-checked; `ReaderSettings.nightLight` with its `warmth`
+  and `dim`, kept with the rest and never on unless the reader turned the switch on — a look saved before the switch with
+  a warmth or dimmer already set decodes as on): the Reading sheet's light section (`NightLightControls`, also in the quick
+  Light sheet — the footer's Night Light… hold menu, a long press of the settings button; its height follows its rows, short
+  with Night Light off and tall with the sliders out) holds the switch, a warmth slider and a dimmer. Turning it
+  on starts the warmth and dimmer at `NightLight.startWarmth`/`startDim` when nothing has been set yet. On, `ReaderVeil` —
+  the page view's own layer, under every control and sheet — lays a soft tint of the theme's terracotta (`Color.ptAccent`,
+  multiplied, at most `NightLight.stain` of the warmth) and a black lowering (up to 0.6), and nothing shows while it is off.
+  The warmth slider says how warm it is as it moves (`NightLight.warmthLabel`). The narration's `ScreenDimmer` is untouched
+  by it and goes on working with it.
 
 - `Design/Glass.swift` is the only place that touches `glassEffect` / `GlassEffectContainer` and the
   `.glass` button styles — call its `ptGlass`, `PTGlassGroup`, `ptButtonStyle` helpers, never
@@ -449,7 +459,18 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`closeIdleSitting`). The sleep cover goes up only on active → inactive, the reader is hidden from the voice at `.inactive`
   (a locked screen may never reach `.background`), and the cover always comes off at `.active`.
   highlights live on the `Book` (colour, note, chapter, progression) and are painted as decorations;
-  `HighlightExport` writes them as Markdown. PDFs are searched by Readium itself (its PDF parser
+  `HighlightExport` writes them as Markdown — a book's own, from the reader's Contents, and the Highlights screen's
+  Share button (`HighlightsHubView.share`): exactly the highlights shown there (its search words and colour filter
+  respected), a heading for each book with its title and author, then each highlight and its note newest first, shared
+  as a file named for the one book (“Dune — highlights.md”) or for the app (“Pageturner — highlights.md”), offered only
+  while something is shown. A highlight on the Highlights screen with words to draw is shared as a picture too — held
+  for its menu or swiped for **Share as Image** (`HighlightsHubView.shareImage`): the reader's quote card (`QuoteCard`)
+  in the book's own look theme, or the shared one, handed to the share sheet; one with no text is not offered it. A highlight or bookmark taken away in the reader — the swipe on Contents ▸ Highlights or
+  Bookmarks, Delete in a highlight's sheet, or the bookmark button switching the page's off — is undoable for eight
+  seconds (`ReaderModel.undoable`, a `Removal` holding what was removed; `offerUndo` announces it once to VoiceOver):
+  the shell's glass `UndoNote` is drawn at the top of the page and inside the Contents sheet (`ReaderUndoNote` in
+  `ReaderView`) and Undo puts it back exactly as it was and writes the book at once (`undoRemoval`), painting a
+  highlight again; leaving the reader lets the deletion stand (`finishRemoval`). PDFs are searched by Readium itself (its PDF parser
   registers a content search service).
 
 ### BookMaster link (`Pageturner/BookMaster/`)
@@ -644,8 +665,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   front, when a switch or the hour changes, and when a plan is set or cleared (`FinishBySheet`). The log speaks through
   `NotificationCenter` — `ReadingLog.changed` and `LibraryStore.plansChanged` — rather than calling it, because those files are
   compiled by the Linux checks and `Reminders` is not; both are listened for and come through `refresh`, so a sitting and a plan
-  setting a moment apart cannot miss each other. Behind another app, `Reminders.appLeft` takes the nights and the mornings back, since
-  iOS may never wake this app to make them. **The reminder to read** — Settings →
+  setting a moment apart cannot miss each other. Behind another app, or with the phone locked, the nights and the mornings stay
+  in iOS's hands — that is when the reminder is for — and what is taken back to line a kind up again is only what is still pending
+  (`NoticePost.cancel(_:)`), so a notification already delivered stays in Notification Center. **The reminder to read** — Settings →
   Notifications gives it a switch and an hour (`read-remind` / `read-remind-at` in `AppPrefs`, 8:00 pm to start) and it posts "“Dune” is
   waiting", the book you are in (`LibraryStore.continueBook`), or "Your shelf is waiting", on a night no sitting has been logged (the
   minute a streak counts), never while a book is open in front, and never for one arriving on a day read since its night was made. The
@@ -934,11 +956,14 @@ day early in the US), and the update feeds are read too, so a build the source m
 - A book set aside (`SetAside` in `Library/BulkStatus.swift`, Linux-checked; `Book.setAside`, kept in the catalogue and never
   sent to BookMaster): one the reader has stopped reading, without finishing it. Book Info's Status ▸, a cover's hold menu and
   the select bar's Status ▸ offer Set Aside, and Pick It Up Again clears it; finishing the book, starting it over or reaching its
-  end (`saveReading`, `markFinished`, `restart`, the player's save) clears it too (`SetAside.cleared(at:)`). Nothing else changes:
-  the place is kept — picking it up again goes back to where the reader stopped — a book set aside is not finished, and the
-  Reading tab, the streak, the plans and the reminders go on saying what they said. A set-aside book wears a quiet closed-book
-  badge on its cover (and a mark in a list row), says Set Aside under its title in Book Info (and as its Status), and the
-  library's strip gains a Set Aside shelf (`~setaside`), shown while any book is on it rather than only some of the library.
+  end (`saveReading`, `markFinished`, `restart`, the player's save) clears it too (`SetAside.cleared(at:)`), and reading on — the
+  place written further on than it stood by more than `SetAside.readOnMargin` (`SetAside.readOn`, in `saveReading` and the
+  player's save) — brings it back as one you are reading. A set-aside book is not one you are reading (`SetAside.isReading`): it
+  is left out of `LibraryStore.continueBook` (the Reading tab's hero, the book the reminder names, Continue), Also reading and
+  the library's Reading shelf (`~reading`); its place is kept — picking it up again goes back to where the reader stopped — it is
+  not finished, and the streak, the goal, the plans and the reminders go on counting it either way. A set-aside book wears a quiet
+  closed-book badge on its cover (and a mark in a list row), says Set Aside under its title in Book Info (and as its Status), and
+  the library's strip gains a Set Aside shelf (`~setaside`), shown while any book is on it rather than only some of the library.
 - Removing (`Library/BookDialogs.swift`, `LibraryStore.remove`/`removeFiles`): every Remove dialog (a cover's hold menu, Book Info, the
   select bar) and the finish sheet offer the file alone — "Remove File, Keep the Book" (a Drive book: "Remove Download") — beside Remove
   from Library. A book kept without its file has `Book.fileRemoved` (a quiet archive-box badge, not the missing-file warning); tapping it,
