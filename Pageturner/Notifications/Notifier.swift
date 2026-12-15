@@ -289,12 +289,10 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     ) async {
         let request = response.notification.request
         let kind = NoticeKind.of(identifier: request.identifier)
-        let info = request.content.userInfo
         // the keys are read the way `NoticePost` wrote them: one door for both halves
-        var strings: [String: String] = [:]
-        for (key, value) in info { if let key = key as? String, let value = value as? String { strings[key] = value } }
+        let info = NoticeKind.info(request.content.userInfo)
         await MainActor.run {
-            switch NoticeKind.destination(kind ?? .together, info: strings) {
+            switch NoticeKind.destination(kind ?? .together, info: info) {
             case let .book(id):
                 // a book opens the way a tapped Spotlight result does
                 IntentRouter.shared.request = .open(id)

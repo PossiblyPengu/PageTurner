@@ -70,7 +70,7 @@ enum NoticePost {
     ) async -> Bool {
         // read here rather than as a default argument: a default argument is evaluated outside the actor, where the
         // moment it would ask for cannot be read at all
-        let moment = await moment ?? Moment.now
+        let moment = moment ?? Moment.now
         guard AppPrefs.noticeOn(kind), await allowed() else { return false }
         let inFront = UIApplication.shared.applicationState != .background
         // only an app behind another (or locked) needs a notification; with the app in front, iOS would hold this

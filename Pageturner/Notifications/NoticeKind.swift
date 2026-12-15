@@ -104,6 +104,14 @@ enum NoticeKind: String, CaseIterable {
     static let bookKey = "book"
     static let itemKey = "id"
 
+    /// What a tap on one carries, read back as this app's keys — the other half of `NoticePost.notification`, written
+    /// beside the keys so the two cannot drift apart.
+    static func info(_ userInfo: [AnyHashable: Any]) -> [String: String] {
+        var strings: [String: String] = [:]
+        for (key, value) in userInfo { if let key = key as? String, let value = value as? String { strings[key] = value } }
+        return strings
+    }
+
     /// Where a tap on one leads.
     enum Destination: Equatable {
         /// A book: the one it named, opened the way a Spotlight result is.
