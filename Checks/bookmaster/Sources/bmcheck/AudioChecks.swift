@@ -63,6 +63,17 @@ func runAudioChecks() async {
     check("both loaded: the one that took the stage last", NowPlayingBar.choose(audiobook: true, narration: true, holder: "readaloud") == .narration
           && NowPlayingBar.choose(audiobook: true, narration: true, holder: "audiobook") == .audiobook)
     check("both loaded and nobody claimed: the audiobook", NowPlayingBar.choose(audiobook: true, narration: true, holder: nil) == .audiobook)
+    check("the narration's own reader is its bar: no narration strip over it",
+          NowPlayingBar.choose(audiobook: false, narration: true, holder: "readaloud", narrationOnScreen: true) == nil)
+    check("…and no audiobook strip either while the voice holds the stage",
+          NowPlayingBar.choose(audiobook: true, narration: true, holder: "readaloud", narrationOnScreen: true) == nil)
+    check("read aloud in front, the audiobook playing: the audiobook's strip is the way back",
+          NowPlayingBar.choose(audiobook: true, narration: true, holder: "audiobook", narrationOnScreen: true) == .audiobook)
+    check("the audiobook's full player is its controls: no strip over it",
+          NowPlayingBar.choose(audiobook: true, narration: false, holder: "audiobook", playerOnScreen: true) == nil)
+    check("…and a held narration does not dock its strip over the player when the audiobook holds the stage",
+          NowPlayingBar.choose(audiobook: true, narration: true, holder: "audiobook", playerOnScreen: true) == nil)
+    check("…but it does when the voice holds it", NowPlayingBar.choose(audiobook: true, narration: true, holder: "readaloud", playerOnScreen: true) == .narration)
     check("a chapter title leads the line", NowPlayingBar.subtitle(chapter: "  Chapter 3 ", author: "Herbert") == "Chapter 3")
     check("no chapter: the author", NowPlayingBar.subtitle(chapter: nil, author: "Herbert") == "Herbert"
           && NowPlayingBar.subtitle(chapter: "  ", author: "Herbert") == "Herbert")

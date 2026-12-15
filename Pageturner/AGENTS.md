@@ -306,7 +306,13 @@ day early in the US), and the update feeds are read too, so a build the source m
   jump the reader asked for (`navigate`, Back) gives the page the lead back, and when the voice ends the page is taken to where it stopped.
   When the reader is back (`show`) the page catches up to the sentence being said. One voice: showing a reader for another book stops what is held; deleting a book stops its narration. Which strip
   shows when an audiobook is loaded too is `NowPlayingBar.choose` (pure, Linux-checked): whichever last took the stage, i.e.
-  `AudioFocus.holder` (now `@Observable`; it mirrors `RemoteControls.activeOwner`). The simulator run (`-PTDebugReaderSheet readaloudaway`)
+  `AudioFocus.holder` (now `@Observable`; it mirrors `RemoteControls.activeOwner`) — read aloud in the reader on screen
+  counted as contending too (`ReadAloudHost.shown` is observed), and neither the audiobook's full player nor the narration's
+  reader docking a strip for itself while its own controls are on screen. **The lock screen's Now Playing card is the
+  holder's alone**: `ReadAloud.publishNowPlaying` and `AudioPlayer.updateNowPlaying` (and their playback-state writes) write
+  only when `RemoteControls.activeOwner` is theirs, so a narration paused by an audiobook — or a paused audiobook — cannot
+  write its book over the stage holder's card. `RemoteControls`' `refresh` puts the holder's own card back when the stage
+  changes hands or an owner unregisters. The simulator run (`-PTDebugReaderSheet readaloudaway`)
   starts the voice, leaves the reader and fails if no `PTNarrated` line follows; `68-readaloud-strip` is the photograph.
   Play asks the page where its first sentence on screen is (`ReadAloud.firstOnScreen`, Readium's `firstVisibleElementLocator`, which
   waits for the page to load and then for its script). A page out of its window may not answer until it is back, so that ask is given up

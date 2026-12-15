@@ -417,14 +417,20 @@ struct RootView: View {
         BMChatButtonLayer(bottomReserve: showMiniPlayer ? 128 : 64)
     }
 
-    /// The strip that is docked: the audiobook in the player, or a book being read aloud whose reader was left
-    /// (`ReadAloudHost`) — whichever took the stage last when both are there. The audiobook's steps aside while its
-    /// full player fills the Reading tab; reading an ebook with audio going keeps it, as the way back.
+    /// The strip that is docked: the audiobook in the player, or a book being read aloud — in the reader in front, or
+    /// held after its reader was left (`ReadAloudHost`) — whichever took the stage last when both are there. The
+    /// audiobook's steps aside while its full player fills the Reading tab, and the narration's while its reader is in
+    /// front with its own bar; reading an ebook with audio going keeps the audiobook's, as the way back.
     private var nowPlaying: NowPlayingBar? {
-        NowPlayingBar.choose(
-            audiobook: playback.player != nil && !(router.tab == .reading && router.reading == nil),
-            narration: speech.held?.readAloud != nil,
-            holder: focus.holder)
+        let readerInFront = router.tab == .reading && router.reading != nil
+        // the reader in front reading aloud: its own bar has it, and it still contends for the stage
+        let narrationInFront = readerInFront && speech.inFront?.readAloud != nil
+        return NowPlayingBar.choose(
+            audiobook: playback.player != nil,
+            narration: speech.held?.readAloud != nil || narrationInFront,
+            holder: focus.holder,
+            narrationOnScreen: narrationInFront,
+            playerOnScreen: router.tab == .reading && router.reading == nil)
     }
 
     private var showMiniPlayer: Bool { nowPlaying != nil }

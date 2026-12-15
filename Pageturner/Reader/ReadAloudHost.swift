@@ -18,8 +18,9 @@ final class ReadAloudHost {
 
     /// The reader whose book is being read aloud with nobody looking at it.
     private(set) var held: ReaderModel?
-    /// The reader in front, if any (not retained: its view owns it).
-    @ObservationIgnored private weak var shown: ReaderModel?
+    /// The reader in front, if any (not retained: its view owns it — observed, so the shell's now-playing strip
+    /// follows whether a narration is in the reader or held).
+    private weak var shown: ReaderModel?
     /// The reader in front, for the voice's look after the app comes back (`ReadAloud.checkUpSoon`).
     var inFront: ReaderModel? { shown }
 

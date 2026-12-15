@@ -564,7 +564,9 @@ final class AudioPlayer: ObservableObject {
         guard wasPlaying else { armSessionRelease(); return }
         savePosition(force: true)
         endBookMasterSession()
-        MPNowPlayingInfoCenter.default().playbackState = .paused
+        if RemoteControls.shared.activeOwner == "audiobook" {
+            MPNowPlayingInfoCenter.default().playbackState = .paused
+        }
         updateNowPlaying()   // the clock stops, and the lock screen should say so
         armSessionRelease()
     }
@@ -909,6 +911,9 @@ final class AudioPlayer: ObservableObject {
     }
 
     private func updateNowPlaying() {
+        // only the stage's holder writes the lock screen (`AudioFocus`, `RemoteControls`): a paused audiobook must not
+        // write its card over the narration that paused it — and the narration must not write over it
+        guard RemoteControls.shared.activeOwner == "audiobook" else { return }
         if artworkItem == nil, let image = library.cover(for: book) {
             artworkItem = MPMediaItemArtwork(boundsSize: image.size) { size in
                 // the system asks for any shape — banner square, screen rectangle.

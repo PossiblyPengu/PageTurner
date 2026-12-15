@@ -1390,6 +1390,9 @@ final class ReadAloud: NSObject, ObservableObject {
     /// narration has carried it, elapsed = where it is now. The buttons are
     /// `RemoteControls`'.
     private func publishNowPlaying() {
+        // the lock screen is the stage holder's (`AudioFocus`, `RemoteControls`): a narration paused by the audiobook
+        // must not write its book over the audiobook's card — and the audiobook must not write over the voice's
+        guard RemoteControls.shared.activeOwner == "readaloud" else { return }
         // whatever else has written the lock screen's state since (an audiobook, the remote controls), the next
         // state change tells it again
         toldPlayback = nil
@@ -1525,9 +1528,10 @@ extension ReadAloud: SpeechSynthesizerDelegate {
                 Task { @MainActor in _ = await bounded(3, { await epub.evaluateJavaScript(SpokenMarkScript.hold) }) }
             }
         }
-        // told when it changes, not with every word (a message to the system's media service each time)
+        // told when it changes, not with every word (a message to the system's media service each time) — and only
+        // while read-aloud holds the lock screen: paused by the audiobook, it says nothing of its own
         let playback: MPNowPlayingPlaybackState = isPlaying ? .playing : .paused
-        if playback != toldPlayback {
+        if playback != toldPlayback, RemoteControls.shared.activeOwner == "readaloud" {
             toldPlayback = playback
             MPNowPlayingInfoCenter.default().playbackState = playback
         }
