@@ -70,6 +70,12 @@ struct ReaderView: View {
                     if model.showChrome {
                         header.transition(.move(edge: .top).combined(with: .opacity))
                     }
+                    // the reading timer counts down over the page beside the top bar, whether or not the chrome is:
+                    // a tap on the chip takes it back (`ReadingTimer`)
+                    if let timer = model.timer {
+                        timerChip(timer)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                     Spacer(minLength: 0)
                     // shown whether or not the chrome is: it appears because the reader scrolled away
                     if let readAloud = model.readAloud {
@@ -122,6 +128,7 @@ struct ReaderView: View {
         .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.showChrome)
         .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.readAloud?.isActive)
         .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.backLabel)
+        .ptAnimation(.spring(duration: 0.45, bounce: 0.08), value: model.timer)
     }
 
     /// The screen stays on while a book is open and on screen (unless the reader switched that off).
@@ -206,6 +213,7 @@ struct ReaderView: View {
                 visible = false
                 model.volumeButtons(false)
                 model.stopHandsFree()
+                model.cancelTimer()   // leaving the reader takes the reading timer back, with its notification
                 model.sleepCover(false)   // a cover put up as the app went inactive must not outlive the reader
                 keepAwake(false)
                 applyDim(false)
@@ -245,6 +253,7 @@ struct ReaderView: View {
                     guard visible else { break }
                     // in front again: the marks and the page catch up to the voice, now that they will paint
                     model.readerShown()
+                    model.timerShown()   // one that ran out while the app was away goes, not lined up again
                     model.beginSession(); keepAwake(true); applyDim(wantsDim)
                 default: break
                 }
@@ -682,6 +691,31 @@ struct ReaderView: View {
         min(max(scrubbing ?? model.book.progression ?? 0, 0), 1)
     }
 
+    /// The reading timer, counting down over the page (`ReadingTimer`): the time left, and a tap takes the timer
+    /// back, with its notification (`ReaderModel.cancelTimer`).
+    private func timerChip(_ timer: ReadingTimer.State) -> some View {
+        Button { model.cancelTimer() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "timer")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(timerInterval: timer.startedAt ... timer.endsAt, countsDown: true)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .frame(minWidth: 44)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 40)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .ptGlassCapsule(interactive: true)
+        .accessibilityLabel("Reading timer")
+        .accessibilityHint("Cancels the timer")
+    }
+
     /// "Back to 45%" — after a jump, one tap returns to where the reader was.
     private func backChip(_ label: String) -> some View {
         HStack(spacing: 0) {
@@ -808,6 +842,17 @@ struct ReaderView: View {
                 Button { model.stopHandsFree(); model.revealChrome() } label: {
                     Label("Stop Turning Pages", systemImage: "hand.raised")
                 }
+            }
+            Divider()
+            // the reading timer: a countdown over the page that says when the time is up (`ReadingTimer`)
+            Menu {
+                ForEach(ReadingTimer.choices, id: \.self) { minutes in
+                    Button { model.startTimer(minutes: minutes); model.revealChrome() } label: {
+                        Text(ReadingTimer.label(minutes: minutes))
+                    }
+                }
+            } label: {
+                Label("Reading Timer", systemImage: "timer")
             }
         } label: {
             Image(systemName: "ellipsis")

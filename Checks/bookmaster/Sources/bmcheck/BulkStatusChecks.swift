@@ -14,16 +14,23 @@ func bulkStatusChecks() {
         b.bmStatus = status
         return b
     }
+    func aside(_ progress: Double) -> Book {
+        var b = at(progress)
+        SetAside.set(&b)
+        return b
+    }
 
     let none = BulkStatus.offer(for: [], linked: true)
     check("a selection with nothing in it offers nothing", none.isEmpty)
 
     let unlinked = BulkStatus.offer(for: [at(0.4)], linked: false)
-    check("unlinked, finished is the only thing here to say",
-          unlinked == BulkStatus.Offer(wantToRead: false, reading: false, finished: true), "\(unlinked)")
+    check("unlinked, finished is the only shelf thing here to say",
+          unlinked == BulkStatus.Offer(wantToRead: false, reading: false, finished: true, setAside: true),
+          "\(unlinked)")
 
     let linked = BulkStatus.offer(for: [at(0.4), at(0)], linked: true)
-    check("linked, all three are offered", linked == BulkStatus.Offer(wantToRead: true, reading: true, finished: true),
+    check("linked, all three are offered",
+          linked == BulkStatus.Offer(wantToRead: true, reading: true, finished: true, setAside: true),
           "\(linked)")
 
     let reading = BulkStatus.offer(for: [at(0.4, status: "reading"), at(0.2, status: "reading")], linked: true)
@@ -45,4 +52,55 @@ func bulkStatusChecks() {
           !BulkStatus.asksBeforeWantToRead([at(0), at(0)]))
     check("a place in one is worth asking about", BulkStatus.asksBeforeWantToRead([at(0), at(0.3)]))
     check("a book only just started counts too", BulkStatus.asksBeforeWantToRead([at(0.002)]))
+
+    section("Set aside")
+
+    var a = at(0.4)
+    SetAside.set(&a)
+    check("a book part way through is set aside", a.setAside)
+    check("its place is kept, so picking it up goes back to where it stopped", a.progression == 0.4)
+
+    var started = at(0)
+    SetAside.set(&started)
+    check("a book not started can be set aside too", started.setAside)
+
+    var done = at(1)
+    SetAside.set(&done)
+    check("a finished book is not set aside", !done.setAside)
+
+    var nearly = at(0.999)
+    SetAside.set(&nearly)
+    check("a book at 99.9% is finished, not set aside", !nearly.setAside)
+
+    check("a book at the finished margin is finished too", !SetAside.canSet(at(BulkStatus.finishedMargin)))
+
+    var up = aside(0.4)
+    SetAside.pickUp(&up)
+    check("picking it up again clears the mark", !up.setAside)
+    check("…and the place is kept", up.progression == 0.4)
+
+    var fin = aside(0.4)
+    SetAside.clear(&fin)
+    check("finishing it clears the mark", !fin.setAside)
+
+    var again = aside(0.4)
+    SetAside.clear(&again)
+    check("starting it over clears the mark too", !again.setAside)
+
+    var readOn = aside(0.4)
+    SetAside.cleared(at: 0.5, &readOn)
+    check("reading on inside it leaves the mark", readOn.setAside)
+    SetAside.cleared(at: 1, &readOn)
+    check("read to its end, the mark is cleared", !readOn.setAside && readOn.progression == 0.4)
+
+    let only = BulkStatus.offer(for: [aside(0.4)], linked: false)
+    check("a selection of a set-aside book offers Pick It Up Again, not Set Aside again",
+          only.pickUp && !only.setAside, "\(only)")
+
+    let both = BulkStatus.offer(for: [aside(0.4), at(0.2)], linked: false)
+    check("a selection with one to set aside and one set aside offers both",
+          both.setAside && both.pickUp, "\(both)")
+
+    let allDone = BulkStatus.offer(for: [at(1), at(0.999)], linked: false)
+    check("finished books offer neither", !allDone.setAside && !allDone.pickUp && allDone.isEmpty, "\(allDone)")
 }

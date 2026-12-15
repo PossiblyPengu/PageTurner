@@ -284,6 +284,12 @@ struct BookDetailSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows this author’s books in the library")
                     }
+                    // set aside: said under its name, the reader's own mark (`SetAside`)
+                    if book.setAside {
+                        Label("Set Aside", systemImage: "book.closed")
+                            .font(.ptFolio(.caption))
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 if let p = book.progression, p > 0.001, !isFinished {
@@ -424,8 +430,8 @@ struct BookDetailSheet: View {
         }
     }
 
-    /// Where the book stands, in one row — finished, back to the start and, with BookMaster, want to read or abandoned
-    /// behind it.
+    /// Where the book stands, in one row — finished, back to the start, set aside (or picked up again) and, with
+    /// BookMaster, want to read or abandoned behind it.
     private var statusMenu: some View {
         Menu {
             if !isFinished {
@@ -433,6 +439,12 @@ struct BookDetailSheet: View {
             }
             if (book.progression ?? 0) > 0 {
                 Button(book.isAudio ? "Listen from the Beginning" : "Start from the Beginning") { confirmRestart = true }
+            }
+            if SetAside.canSet(book) {
+                Button("Set Aside") { library.setAside(book.id) }
+            }
+            if book.setAside {
+                Button("Pick It Up Again") { library.pickUp(book.id) }
             }
             if let onShelfMove, BookMaster.shared.isLinked {
                 if book.bmStatus != BMShelfStatus.wantToRead.rawValue {
@@ -468,6 +480,7 @@ struct BookDetailSheet: View {
     }
 
     private var statusText: String {
+        if book.setAside { return "Set Aside" }
         if let status = book.bmStatus,
            status == BMShelfStatus.wantToRead.rawValue || status == BMShelfStatus.abandoned.rawValue {
             return BMShelf.label(forStatus: status)

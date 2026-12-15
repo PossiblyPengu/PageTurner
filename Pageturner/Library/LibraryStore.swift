@@ -154,6 +154,10 @@ struct Book: Identifiable, Codable, Hashable {
     /// highlights, notes, rating — and is read again when its file is given back (`LibraryStore.relink`). Without
     /// it, a book with no file looks like one whose file went missing.
     var fileRemoved: Bool = false
+    /// Set aside: the reader has stopped reading it, without finishing it (`SetAside`). Kept with the book in this
+    /// catalogue and never sent to BookMaster; the place is kept, so picking it up again goes back to where they
+    /// stopped. Finishing the book or starting it over clears it.
+    var setAside: Bool = false
     /// The date the reader means to finish the book by, in seconds since 1970 — the plan Book Info's Finish By… makes,
     /// which the Reading tab says under its ribbon. Nil when no date is set; a date that has gone and a book that is
     /// finished both clear it (`FinishPlan.isStale`).
@@ -346,6 +350,7 @@ extension Book {
         textVersionOf = try c.decodeIfPresent(UUID.self, forKey: .textVersionOf)
         pageSpots = try? c.decodeIfPresent([PDFText.PageSpot].self, forKey: .pageSpots)
         fileRemoved = (try? c.decodeIfPresent(Bool.self, forKey: .fileRemoved)) ?? false
+        setAside = (try? c.decodeIfPresent(Bool.self, forKey: .setAside)) ?? false
         planDue = StoredDate.read(try? c.decodeIfPresent(Double.self, forKey: .planDue))?.timeIntervalSince1970
         coverSource = (try? c.decodeIfPresent(String.self, forKey: .coverSource)).flatMap { $0 }
             .flatMap { CoverSource(rawValue: $0)?.rawValue }
@@ -1604,6 +1609,8 @@ final class LibraryStore: ObservableObject {
             // catalogue makes the whole encode fail — the place, the highlights, all of it;
             // the stored place stands instead
             if book.progression != base.progression, book.progression?.isFinite != false { $0.progression = book.progression }
+            // read to its end, it is finished, not set aside (`SetAside`)
+            SetAside.cleared(at: $0.progression ?? 0, &$0)
             $0.bookmarks = Self.merge(book.bookmarks, since: base.bookmarks, onto: $0.bookmarks)
             $0.highlights = Self.merge(book.highlights, since: base.highlights, onto: $0.highlights)
             $0.words = Self.merge(book.words, since: base.words, onto: $0.words)
@@ -1919,6 +1926,7 @@ final class LibraryStore: ObservableObject {
     func markFinished(_ id: UUID) {
         guard let i = books.firstIndex(where: { $0.id == id }) else { return }
         books[i].progression = 1
+        SetAside.clear(&books[i])
         save()
         // a finished book's plan is done with: its morning is taken back (`FinishPlan.isStale`). Posted, not called, so
         // this file needs nothing of UIKit — `Reminders` listens
@@ -1962,9 +1970,21 @@ final class LibraryStore: ObservableObject {
         books[i].locatorJSON = nil
         books[i].audioPosition = nil
         books[i].lastOpenedAt = nil
+        SetAside.clear(&books[i])        // started over, it is not one set aside (`SetAside`)
         ResumeOffer.decline(&books[i])   // starting over on purpose is not a question to ask again on the next open
-        FinishedAsk.forget(id)            // finished again, it may be asked about again
+        FinishedAsk.forget(id)           // finished again, it may be asked about again
         save()
+    }
+
+    /// Set a book aside: the reader has stopped reading it, without finishing it (`SetAside`). Its place is kept, so
+    /// picking it up again goes back to where they stopped, and nothing is sent to BookMaster.
+    func setAside(_ id: UUID) {
+        mutate(id) { SetAside.set(&$0) }
+    }
+
+    /// Pick a book set aside up again: the mark goes and its place stays where the reader stopped (`SetAside`).
+    func pickUp(_ id: UUID) {
+        mutate(id) { SetAside.pickUp(&$0) }
     }
 
     /// Forget every BookMaster tie — after unlinking, or on a restored library.

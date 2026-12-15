@@ -814,6 +814,8 @@ final class AudioPlayer: ObservableObject {
             stored.audioPosition = position
             stored.progression = progression
             stored.lastOpenedAt = Date()
+            // heard to its end, it is finished, not set aside (`SetAside`)
+            SetAside.cleared(at: progression, &stored)
         }
         if let latest = library.books.first(where: { $0.id == book.id }) { book = latest }
         // asked about once (`FinishedAsk`) — here, or when the last file plays out (`advance`)

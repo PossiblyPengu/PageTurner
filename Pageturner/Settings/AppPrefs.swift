@@ -87,10 +87,11 @@ enum AppPrefs {
     /// Whether the app's own notifications are wanted, one switch each (`NoticeKind.listed`, Settings → Notifications).
     /// The two switches that were here before they were one list keep their own keys, so an install that had asked
     /// for the evening reminder keeps it. Everything else starts on: they only come when something really happened.
-    /// A BookMaster suggestion and the test are not the reader's to turn off, so they always answer true.
+    /// A BookMaster suggestion, the test and a reading timer are not the reader's to turn off, so they always answer
+    /// true.
     static func noticeOn(_ kind: NoticeKind) -> Bool {
         switch kind {
-        case .together, .pushTest:
+        case .together, .pushTest, .timer:
             return true
         default:
             // the switches in the page are kept under exactly these keys, so the two cannot disagree about one
@@ -105,7 +106,7 @@ enum AppPrefs {
         case .plan: return "notify-plan"
         case .download: return "notify-download"
         case .downloadFailed: return "notify-download-failed"
-        case .together, .pushTest: return ""
+        case .together, .pushTest, .timer: return ""
         }
     }
 

@@ -237,7 +237,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   lifted off the wall and dropped on a chip is filed on that shelf (`BookGrid.dragsToShelves`; `BookDrag` carries the
   book's id, `LibraryView.file(_:on:)` puts it on) — only a shelf of the reader's own takes one, and a book already there is
   left as it is, so a drop never takes a book off a shelf. Ticking books puts those actions in the select bar for the whole selection — Shelves,
-  Status ▸ (Want to Read and Reading with BookMaster linked, Finished here; the rules are `BulkStatus`, Linux-checked),
+  Status ▸ (Want to Read and Reading with BookMaster linked, Finished here, Set Aside and Pick It Up Again; the rules are `BulkStatus` and
+  `SetAside`, Linux-checked),
   Find Details, Download for the books still in Google Drive, and Remove… (one dialog). Every entry is 84 pt wide; the bar is
   centred while they fit and scrolls sideways when they do not, with the row faded into the glass at its trailing edge and a
   chevron at the end while there is more that way — both go the moment the last entry is in view (`SelectBarEdge.more`,
@@ -616,12 +617,12 @@ day early in the US), and the update feeds are read too, so a build the source m
 - Notifications are Pageturner's own — no push service, no third-party app (a free-Apple-ID sideload has no push entitlement, and relaying
   through ntfy.sh or Bark was tried and dropped: ntfy.sh limits Cloudflare's shared address, and a notification made by another app wears
   *its* icon, which iOS will not let a payload replace). **Everything the app makes is one register** (`Notifications/NoticeKind.swift`,
-  pure and Linux-checked): the reminder to read, a plan running out, a book that has come down, a download that stopped, a BookMaster
-  item and Diagnostics' test push. A kind names its identifiers (`prefixes` — `namesAreDistinct` is checked, so no kind's name can shadow
+  pure and Linux-checked): the reminder to read, a plan running out, a book that has come down, a download that stopped, a reading
+  timer, a BookMaster item and Diagnostics' test push. A kind names its identifiers (`prefixes` — `namesAreDistinct` is checked, so no kind's name can shadow
   another's from the first letter), its thread, the words on it, **whether it may be shown with the app in front**
   (`showsInFront`: a suggestion never — the banner already said it; a reminder unless a day is read or a book is open; a plan's morning
-  unless the book is open or the plan has gone; a download either way), and **where a tap leads** (`destination`: a book, an inbox item,
-  or Together). `NoticePost.swift` is the one place one is made — `now` (delivered at once) and `schedule` (a day and hour) — and it
+  unless the book is open or the plan has gone; a download either way, and the reading timer the reader set), and **where a tap leads** (`destination`: a book, an inbox item,
+  or Together). `NoticePost.swift` is the one place one is made — `now` (delivered at once) and `schedule` (a day, an hour and a second) — and it
   decides that last question from the moment it is posted, so the delegate and the poster cannot disagree. A new notification is a case
   there, never a prefix somewhere else.
   What tells the reader: `Notifier` asks BookMaster what is waiting (`together`) every 30 s while the app is open (`PageturnerApp`), and
@@ -654,10 +655,16 @@ day early in the US), and the update feeds are read too, so a build the source m
   20 March · about 28 pages a day, the same words the Reading tab uses. A plan set inside those two mornings says nothing (it is already
   in hand); clearing it, finishing the book or letting the date pass takes the morning back (`Reminders.refreshPlans`, which leaves one
   already lined up where it is rather than making it again on every look). **A download** — a Drive book says so when its last file is
-  in, and a download that **stopped** says so with why: a folder added with Download Too is forty books nobody is watching. **Settings →
+  in, and a download that **stopped** says so with why: a folder added with Download Too is forty books nobody is watching. **A reading
+  timer** — the reader's ⋯ menu sets one for 15, 30, 45 minutes or an hour (`ReadingTimer` in `Library/ReadingTimer.swift`,
+  Linux-checked): a small countdown chip sits over the page beside the top bar (`ReaderView.timerChip`, shown whether or not the chrome
+  is) and a tap on it takes the timer back; its notification (`NoticeKind.timer`, `read-timer-<book>`) is lined up at the deadline through
+  `NoticePost.schedule` and shows even over a book, since the reader asked for it (Time’s Up — “Dune” · 30 minutes read). Leaving the
+  reader clears it with its notification; coming back to one that ran out while the app was away clears it without lining anything up
+  again (`ReaderModel.timerShown`, `ReadingTimer.moment(until:from:)`), and the sitting goes into the log as any other. **Settings →
   Notifications** lists them all, one switch each (`NoticeKind.listed`, `AppPrefs.noticeOn`): the reminder, a plan running out, a book
   that has come down, a download that stopped. A BookMaster suggestion or chat message has no switch of its own — it is only ever shown
-  with the app behind another — and the test push lives on Settings → Diagnostics.
+  with the app behind another — nor has the reading timer, and the test push lives on Settings → Diagnostics.
 - Siri/Shortcuts (`Intents/`) and Spotlight (`Library/SpotlightIndexer.swift`) hand requests to the shell
   through `IntentRouter`, which holds them until the first screen exists. What the index is keyed on is
   `SpotlightSignature` (Linux-checked): a book's details **and its cover file**, so a jacket picked here reaches
@@ -924,6 +931,14 @@ day early in the US), and the update feeds are read too, so a build the source m
   `86-finished-marked`: `-PTDebugScreen finished`) by the Debug-only `PTFinishedAsked` line. The sheet leads with the rating (always —
   kept with the book, sent to BookMaster when linked) and the file, then what to read next. Settings' "Clear files without asking" (`auto-clear-finished`) clears on leaving instead — reading the library's
   record, not the reader's opening copy, which never looked finished.
+- A book set aside (`SetAside` in `Library/BulkStatus.swift`, Linux-checked; `Book.setAside`, kept in the catalogue and never
+  sent to BookMaster): one the reader has stopped reading, without finishing it. Book Info's Status ▸, a cover's hold menu and
+  the select bar's Status ▸ offer Set Aside, and Pick It Up Again clears it; finishing the book, starting it over or reaching its
+  end (`saveReading`, `markFinished`, `restart`, the player's save) clears it too (`SetAside.cleared(at:)`). Nothing else changes:
+  the place is kept — picking it up again goes back to where the reader stopped — a book set aside is not finished, and the
+  Reading tab, the streak, the plans and the reminders go on saying what they said. A set-aside book wears a quiet closed-book
+  badge on its cover (and a mark in a list row), says Set Aside under its title in Book Info (and as its Status), and the
+  library's strip gains a Set Aside shelf (`~setaside`), shown while any book is on it rather than only some of the library.
 - Removing (`Library/BookDialogs.swift`, `LibraryStore.remove`/`removeFiles`): every Remove dialog (a cover's hold menu, Book Info, the
   select bar) and the finish sheet offer the file alone — "Remove File, Keep the Book" (a Drive book: "Remove Download") — beside Remove
   from Library. A book kept without its file has `Book.fileRemoved` (a quiet archive-box badge, not the missing-file warning); tapping it,

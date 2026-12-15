@@ -653,6 +653,80 @@ final class ReaderModel: ObservableObject {
         container.beginTurn(towardLeft: !tapOnLeft, style: style, frozenAt: frozenAt)
     }
 
+    // MARK: Reading timer
+
+    /// The reading timer: when the reader set it and when it runs out (`ReadingTimer`). Nil while none is; its chip
+    /// counts down over the page, and its notification is the app's own (`NoticePost`, `NoticeKind.timer`).
+    @Published private(set) var timer: ReadingTimer.State?
+    private var timerTask: Task<Void, Never>?
+    /// The notification being lined up for the timer, or taken back: one after another, so a tap on the chip a moment
+    /// after setting one takes back what was lined up rather than racing it.
+    private var timerPost: Task<Void, Never>?
+
+    /// Set a reading timer for `minutes` from now (`ReadingTimer.choices`): its notification is lined up — Time’s Up,
+    /// the book's name and the minutes read — and its chip counts down over the page. One already set is taken back
+    /// first.
+    func startTimer(minutes: Int) {
+        cancelTimer()
+        let now = Date()
+        guard let state = ReadingTimer.state(minutes: minutes, from: now) else { return }
+        timer = state
+        let id = ReadingTimer.identifier(for: book.id)
+        let body = ReadingTimer.body(title: book.title, minutes: minutes)
+        let bookID = book.id
+        let ends = state.endsAt
+        let before = timerPost
+        timerPost = Task {
+            // whatever was lined up before is taken back first: a timer set right after another does not come out
+            // with no notification
+            await before?.value
+            let took = await NoticePost.schedule(.timer, identifier: id, body: body, at: ends, book: bookID)
+            if !took { Log.error("timer", "could not line up the notification for the reading timer") }
+        }
+        timerTask = Task { [weak self] in
+            let seconds = max(state.endsAt.timeIntervalSince(now), 0)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.timerElapsed()
+        }
+        Log.event("timer", "\(minutes) minutes from now")
+    }
+
+    /// A tap on the chip, or leaving the reader: the timer goes and its notification is taken back.
+    func cancelTimer() {
+        guard timer != nil else { return }
+        clearTimer()
+        let id = ReadingTimer.identifier(for: book.id)
+        let lined = timerPost
+        timerPost = Task {
+            // the notification lined up a moment ago may not have landed yet: wait for it, then take it back
+            await lined?.value
+            NoticePost.cancel(identifiers: [id])
+        }
+        Log.event("timer", "cancelled")
+    }
+
+    /// In front again: a timer that ran out while the app was away goes, and is not lined up again on the way back
+    /// (`ReadingTimer.isLive`). What iOS put up stays where it is.
+    func timerShown() {
+        guard let timer, !ReadingTimer.isLive(timer, now: Date()) else { return }
+        timerElapsed()
+    }
+
+    /// It ran out: the chip goes, and nothing is lined up again — iOS has put the notification up, the app's own. The
+    /// sitting goes into the log as any other.
+    private func timerElapsed() {
+        guard timer != nil else { return }
+        clearTimer()
+        Log.event("timer", "ran out")
+    }
+
+    private func clearTimer() {
+        timerTask?.cancel()
+        timerTask = nil
+        if timer != nil { timer = nil }
+    }
+
     // MARK: - Page curl
 
     /// While a finger-tracked curl holds the navigator: the page underneath

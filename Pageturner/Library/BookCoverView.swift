@@ -88,6 +88,15 @@ struct BookCoverView: View {
                     .padding(6)
                     .ptGlass(in: Circle())
             }
+            if book.setAside {
+                // set aside is the reader's own mark, not a fault: a quiet closed book (`SetAside`)
+                Image(systemName: "book.closed")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .padding(6)
+                    .ptGlass(in: Circle())
+                    .accessibilityLabel("Set aside")
+            }
             Spacer(minLength: 0)
             if let p = book.progression, p > 0 {
                 Text("\(Int((p * 100).rounded()))%")
@@ -385,6 +394,9 @@ struct BookGrid: View {
                     if book.isAudio {
                         Image(systemName: "headphones").foregroundStyle(.secondary)
                     }
+                    if book.setAside {
+                        Image(systemName: "book.closed").foregroundStyle(.secondary)
+                    }
                     if library.hasNoFile(book) {
                         Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
                             .foregroundStyle(book.fileRemoved ? Color.secondary : Color.orange)
@@ -465,7 +477,8 @@ struct BookGrid: View {
         }
     }
 
-    /// Where the book stands: finished, back to the start, and — with BookMaster — want to read or abandoned.
+    /// Where the book stands: finished, back to the start, set aside — or picked up again — and, with BookMaster, want
+    /// to read or abandoned.
     @ViewBuilder
     private func statusChoices(_ book: Book) -> some View {
         if (book.progression ?? 0) < 0.995 {
@@ -476,6 +489,16 @@ struct BookGrid: View {
         if (book.progression ?? 0) > 0 {
             Button { restarting = book } label: {
                 Label(book.isAudio ? "Listen from the Beginning" : "Start from the Beginning", systemImage: "arrow.counterclockwise")
+            }
+        }
+        if SetAside.canSet(book) {
+            Button { library.setAside(book.id) } label: {
+                Label("Set Aside", systemImage: "book.closed")
+            }
+        }
+        if book.setAside {
+            Button { library.pickUp(book.id) } label: {
+                Label("Pick It Up Again", systemImage: "book")
             }
         }
         if BookMaster.shared.isLinked {
@@ -499,6 +522,7 @@ struct BookGrid: View {
         var parts = [book.title]
         if !book.author.isEmpty { parts.append("by \(book.author)") }
         if book.isAudio { parts.append("audiobook") }
+        if book.setAside { parts.append("set aside") }
         if let p = book.progression, p > 0 { parts.append("\(Int((p * 100).rounded())) percent") }
         if library.hasNoFile(book) { parts.append(book.fileRemoved ? "file removed" : "file missing") }
         if library.inCloud.contains(book.id) { parts.append("in Google Drive, not downloaded") }

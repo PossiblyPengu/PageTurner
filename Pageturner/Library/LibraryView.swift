@@ -68,14 +68,18 @@ struct LibraryView: View {
     private static let upNextKey = "~upnext"
     /// Every series, each under its name with how far through it the reader is and the book that comes next.
     private static let seriesKey = "~series"
+    /// The books set aside (`SetAside`), shown while any book is on it.
+    private static let setAsideKey = "~setaside"
 
     /// The one row of filters: how far along, what kind, then shelves that fill themselves. Each shows only when it
-    /// holds some of the library but not all of it. (Status and kind used to be a segmented bar and a picker in the
-    /// sort menu besides the chips: three places to look for one thing.)
+    /// holds some of the library but not all of it — except Set Aside, which shows while any book is on it. (Status and
+    /// kind used to be a segmented bar and a picker in the sort menu besides the chips: three places to look for one
+    /// thing.)
     private static let smartShelves: [(key: String, label: String, includes: (Book) -> Bool)] = [
         ("~reading", "Reading", { ($0.progression ?? 0) > 0.001 && ($0.progression ?? 0) < 0.995 }),
         ("~unread", "Unread", { ($0.progression ?? 0) <= 0.001 }),
         ("~finished", "Finished", { ($0.progression ?? 0) >= 0.995 }),
+        (setAsideKey, "Set Aside", { $0.setAside }),
         ("~books", "Books", { !$0.isAudio }),
         ("~audio", "Audiobooks", { $0.isAudio }),
     ]
@@ -99,6 +103,8 @@ struct LibraryView: View {
         func useful(_ shelves: [(key: String, label: String, includes: (Book) -> Bool)]) -> [String] {
             shelves.filter { shelf in
                 let n = library.books.filter(shelf.includes).count
+                // a book set aside is its own mark: the shelf shows while any book is on it, even all of them
+                if shelf.key == Self.setAsideKey { return n > 0 }
                 return n > 0 && n < library.books.count
             }.map(\.key)
         }
@@ -963,8 +969,9 @@ struct LibraryView: View {
         .contentShape(Rectangle())
     }
 
-    /// Where the ticked books stand, as one book's hold menu puts it: BookMaster's shelf (Want to Read, Reading) and
-    /// finished here. What every ticked book already is would change nothing, so it is not offered (`BulkStatus`).
+    /// Where the ticked books stand, as one book's hold menu puts it: BookMaster's shelf (Want to Read, Reading),
+    /// finished here, and set aside — or picked up again. What every ticked book already is would change nothing, so it is
+    /// not offered (`BulkStatus`).
     @ViewBuilder private var statusMenu: some View {
         let books = selectedBooks
         let offer = BulkStatus.offer(for: books, linked: BookMaster.shared.isLinked)
@@ -978,6 +985,12 @@ struct LibraryView: View {
                 }
                 if offer.finished {
                     Button { finishedSelected() } label: { Label("Finished", systemImage: "checkmark.circle") }
+                }
+                if offer.setAside {
+                    Button { setAsideSelected() } label: { Label("Set Aside", systemImage: "book.closed") }
+                }
+                if offer.pickUp {
+                    Button { pickUpSelected() } label: { Label("Pick It Up Again", systemImage: "book") }
                 }
             } label: {
                 barLabel("Status", "checkmark.circle")
@@ -1017,6 +1030,23 @@ struct LibraryView: View {
     private func moveSelected(to status: BMShelfStatus) {
         for book in selectedBooks {
             BookMaster.shared.moveToShelf(status, bookID: book.id, library: library)
+        }
+        endSelecting()
+    }
+
+    /// Set the ticked books aside, the way one book's Status menu does: a finished book is left alone, and no place
+    /// moves (`SetAside`).
+    private func setAsideSelected() {
+        for book in selectedBooks where SetAside.canSet(book) {
+            library.setAside(book.id)
+        }
+        endSelecting()
+    }
+
+    /// Pick the ticked books set aside up again: the mark goes and the places stay where the reader stopped.
+    private func pickUpSelected() {
+        for book in selectedBooks where book.setAside {
+            library.pickUp(book.id)
         }
         endSelecting()
     }

@@ -91,15 +91,17 @@ enum NoticePost {
     }
 
     /// Line one up for a moment that has not come: a day and an hour, told once (`Reminders` schedules the app's
-    /// own). Answers whether iOS took it.
+    /// own, `ReaderModel` its reading timer). Answers whether iOS took it.
     @discardableResult
     static func schedule(
         _ kind: NoticeKind, identifier: String, body: String, at moment: Date,
         book: UUID? = nil, sound: UNNotificationSound = .default
     ) async -> Bool {
         let what = notification(kind, body: body, book: book, sound: sound)
+        // the second too: a reading timer set part way through a minute runs out part way through another, and a
+        // trigger without it was up to a minute early (a plan's 9:00 and a reminder's 8:00 have none to keep)
         let trigger = UNCalendarNotificationTrigger(
-            dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment),
+            dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: moment),
             repeats: false)
         do {
             try await UNUserNotificationCenter.current().add(UNNotificationRequest(
