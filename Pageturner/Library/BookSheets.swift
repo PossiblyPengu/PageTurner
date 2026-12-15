@@ -44,6 +44,10 @@ struct BookDetailSheet: View {
     @State private var choosingShelves = false
     /// Every sitting this book has had on this phone, newest first.
     @State private var showingHistory = false
+    /// The field for a page number (`GoToPageSheet`) — a book that gives its print pages, never another.
+    @State private var showPage = false
+    /// The date the reader means to finish the book by (`FinishBySheet`).
+    @State private var showPlan = false
     /// The file is gone (deleted in the Files app): finding it again, or removing the book, from right here.
     @State private var findingFile = false
     @State private var confirmRemoveMissing = false
@@ -52,6 +56,27 @@ struct BookDetailSheet: View {
     @State private var detent: PresentationDetent = .large
 
     private var isFinished: Bool { (book.progression ?? 0) >= 0.995 }
+
+    /// Where each print page begins, kept with the chapter ticks when the book was last opened
+    /// (`ChapterCache.pageTicks`) — empty for a book never opened here, and for one that gives no pages.
+    private var pageSpots: [Double] { book.chapterCache?.pageTicks ?? [] }
+
+    /// The page the book is on, in its own print pages — nil when it gives none.
+    private var pageNow: Int? { PageNumbers.page(at: book.progression ?? 0, in: pageSpots) }
+
+    /// "page 214 of 452" — under the percent, and a tap takes a number.
+    private var pageLine: String? {
+        guard let page = pageNow else { return nil }
+        return PageNumbers.label(page, of: pageSpots.count)
+    }
+
+    /// "Finish by 20 March · about 32 pages a day" — the plan kept with the book, or nil without one. An audiobook's
+    /// plan is in listening time at the speed it plays (`FinishPlan.listeningPlan`).
+    private var planLine: String? {
+        guard let plan = book.finishPlan(ReadingLog.shared.sessions, rate: AudioPlayer.startingRate(for: book))
+        else { return nil }
+        return "Finish by \(plan.due.formatted(.dateTime.month(.wide).day())) · \(FinishPlan.label(plan))"
+    }
 
     /// "Dune by Frank Herbert" — what the share sheet carries.
     private var shareLine: String {
@@ -262,12 +287,36 @@ struct BookDetailSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 if let p = book.progression, p > 0.001, !isFinished {
-                    HStack(spacing: 10) {
-                        PTRibbon(fraction: p)
-                        Text("\(Int((p * 100).rounded()))%")
-                            .font(.ptFolio(.caption))
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 10) {
+                            PTRibbon(fraction: p)
+                            Text("\(Int((p * 100).rounded()))%")
+                                .font(.ptFolio(.caption))
+                                .foregroundStyle(.secondary)
+                        }
+                        // the book's own print pages, under the percent — a tap takes a number and goes there
+                        if let line = pageLine {
+                            Button { showPage = true } label: {
+                                Text(line)
+                                    .font(.ptFolio(.caption))
+                                    .foregroundStyle(Color.ptMuted)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Takes a page number and goes there")
+                        }
                     }
+                }
+                // the date the reader means to finish by, and what a day of it holds (`FinishPlan`)
+                if !isFinished {
+                    Button { showPlan = true } label: {
+                        Text(planLine ?? "Finish By…")
+                            .font(.ptFolio(.caption))
+                            .foregroundStyle(planLine == nil ? Color.ptMuted : Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(planLine == nil
+                        ? "Sets a date to finish this book by"
+                        : "Changes the date, or clears it")
                 }
                 ratingRow
                 if cloud != nil {
@@ -581,6 +630,24 @@ struct BookDetailSheet: View {
         // sheets, the share button and the alerts: a chain of their own, so the
         // type checker never faces the whole page at once
         .sheet(isPresented: $showingHistory) { ReadingHistorySheet(book: book) }
+        .sheet(isPresented: $showPlan) { FinishBySheet(book: book) }
+        .sheet(isPresented: $showPage) {
+            GoToPageSheet(
+                page: pageNow ?? 1, count: pageSpots.count,
+                spot: { PageNumbers.spot(of: $0, in: pageSpots) },
+                onGo: { number in
+                    // the reader is opened at that page: the place is found in the book once it is open (`OpenAt`)
+                    OpenAt.request(.page(number), for: book.id)
+                    onOpen()
+                })
+        }
+        .task {
+            // a date that has gone, and a finished book, clear the plan the book kept (`FinishPlan.isStale`)
+            if let due = book.planDue.map({ Date(timeIntervalSince1970: $0) }),
+               FinishPlan.isStale(due: due, progress: book.progression ?? 0) {
+                library.mutate(book.id) { $0.planDue = nil }
+            }
+        }
         .modifier(FindMissingFile(book: book, isPresented: $findingFile))
         .modifier(DetailPresented(book: book, changeCover: $changeCover, showNotes: $showNotes,
             editing: $editing, choosingShelves: $choosingShelves, detent: $detent, coverFailed: $coverFailed,
@@ -693,6 +760,107 @@ private struct DetailPresented: ViewModifier {
     }
 }
 
+/// "Finish by…" on Book Info: a date, and the plan it makes — about 32 pages a day, or 45 minutes at the reader's own
+/// pace (`FinishPlan`) — with a date that would take more than they ever read in a day said plainly rather than as a
+/// figure they cannot keep, and the way to clear a date that is set.
+struct FinishBySheet: View {
+    let book: Book
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    /// A date that is set starts where it is; one that is not, a week out from today.
+    @State private var due: Date
+
+    init(book: Book) {
+        self.book = book
+        let today = Calendar.current.startOfDay(for: Date())
+        _due = State(initialValue: book.planDue.map { Date(timeIntervalSince1970: $0) }
+            ?? today.addingTimeInterval(7 * 86_400))
+    }
+
+    /// The speed the audiobook plays at — its own, the last one used, or 1× before anything has been heard; a read
+    /// book has no speed.
+    private var rate: Double { book.isAudio ? AudioPlayer.startingRate(for: book) : 1 }
+
+    private var plan: FinishPlan.Plan? {
+        if book.isAudio {
+            return FinishPlan.listeningPlan(
+                due: due, position: book.audioPosition, progress: book.progression ?? 0, rate: rate,
+                mostMinutesInDay: FinishPlan.mostListenedInDay(ReadingLog.shared.sessions))
+        }
+        return FinishPlan.plan(
+            due: due, progress: book.progression ?? 0, pages: book.pages,
+            minutesPerBook: ReadingPace.minutesPerBook(ReadingLog.shared.sessions, bookID: book.id),
+            mostMinutesInDay: FinishPlan.mostMinutesInDay(ReadingLog.shared.sessions))
+    }
+
+    var body: some View {
+        NavigationStack {
+            PTForm {
+                Section {
+                    DatePicker("Finish by", selection: $due, displayedComponents: .date)
+                } header: {
+                    Text("Date")
+                } footer: {
+                    Text(planFooter)
+                }
+                if book.planDue != nil {
+                    Section {
+                        Button("Clear the Date", role: .destructive) { clear() }
+                    }
+                }
+            }
+            .navigationTitle("Finish By")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Set") { set() }
+                        .disabled(plan == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var planFooter: String {
+        guard let plan else {
+            if book.isAudio {
+                return book.audioPosition == nil
+                    ? "Listen to a little of this book first: a plan is made from the place you are at."
+                    : "Pick a date from today on."
+            }
+            let noPace = ReadingPace.minutesPerBook(ReadingLog.shared.sessions, bookID: book.id) == nil
+            return book.pages == nil && noPace
+                ? "Read a little of this book first: a plan is made at your own pace."
+                : "Pick a date from today on."
+        }
+        if plan.beyondThem {
+            return book.isAudio
+                ? "That is more than you listen to in a day — pick a later date."
+                : "That is more than you read in a day — pick a later date."
+        }
+        return book.isAudio
+            ? "About \(FinishPlan.amount(plan)) a day at \(Self.rateText(rate))."
+            : "About \(FinishPlan.amount(plan)) a day, at your pace."
+    }
+
+    /// "1x", "1.25x", "1.5x" — the speed as the player says it (`NowPlayingView.speedLabel`'s own format).
+    private static func rateText(_ rate: Double) -> String { String(format: "%.3gx", rate) }
+
+    private func set() {
+        library.mutate(book.id) { $0.planDue = due.timeIntervalSince1970 }
+        dismiss()
+    }
+
+    private func clear() {
+        library.mutate(book.id) { $0.planDue = nil }
+        dismiss()
+    }
+}
+
+/// Book Info's Edit Details: the fields a book's own record can be tidied in — saved here, and sent to BookMaster
+/// (`BMCatalogueEdit`) when the account is linked.
 struct BookEditSheet: View {
     @State private var title: String
     @State private var author: String

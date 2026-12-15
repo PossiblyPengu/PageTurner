@@ -215,6 +215,186 @@ struct ReadingCalendar: Equatable {
         }
         return months
     }
+
+    /// One day as the log holds it now: its sittings, oldest first, and the minutes they add up to — a sitting
+    /// deleted while its day is open goes from it here, and a sitting with no minutes is not reading.
+    static func day(_ date: Date, in sessions: [ReadingSession], calendar: Calendar = .current) -> Day {
+        let taken = sessions
+            .filter { $0.minutes > 0 && $0.minutes.isFinite && calendar.isDate($0.end, inSameDayAs: date) }
+            .sorted { $0.end < $1.end }
+        return Day(date: calendar.startOfDay(for: date), minutes: taken.reduce(0) { $0 + $1.minutes }, sessions: taken)
+    }
+}
+
+/// A sitting taken out of the log, or put back: which one a delete takes out — by its id, so the one beside it is
+/// left as it is — and where Undo puts it back, by the end it had, in order, since the log is kept oldest first.
+/// Pure, like `ReadingStats`: what the day, the week, the streak, the calendar and the year say afterwards is worked
+/// out from what is left, and the checks can work it out too.
+enum SittingEdit {
+    /// The log without that sitting, and the one it took out — nil, and the log as it was, when it was not there.
+    static func remove(_ id: UUID, from sessions: [ReadingSession]) -> (sessions: [ReadingSession], taken: ReadingSession?) {
+        guard let taken = sessions.first(where: { $0.id == id }) else { return (sessions, nil) }
+        return (sessions.filter { $0.id != id }, taken)
+    }
+
+    /// The log with it back where it was: by its end, in order, and never the same id twice.
+    static func restore(_ session: ReadingSession, into sessions: [ReadingSession]) -> [ReadingSession] {
+        var all = sessions.filter { $0.id != session.id }
+        all.insert(session, at: all.firstIndex { $0.end > session.end } ?? all.count)
+        return all
+    }
+}
+
+/// A plan to finish a book by a date: how much a day it takes from where the reader is — in the book's own print
+/// pages, or in minutes at their own pace (`ReadingPace`) — and whether that is more than they have ever read in a
+/// day, which is said plainly rather than as a figure they cannot keep. Pure, like `ReadingStats`: a `Calendar` and
+/// "now" come in, so the days and the day boundaries can be checked off-device.
+enum FinishPlan {
+    /// Pages of the book's own print pages, minutes at the reader's pace, or — for an audiobook, which has no pages —
+    /// minutes of listening at the speed it plays.
+    enum Basis: Equatable { case pages, minutes, listening }
+
+    struct Plan: Equatable {
+        /// The date the book is planned to be finished by.
+        var due: Date
+        /// The days there are to read it in, today counted.
+        var days: Int
+        /// What a day would have to hold — pages, or minutes.
+        var perDay: Double
+        var basis: Basis
+        /// The most the reader has read in one day, in the same measure — nil when there is nothing to hold a plan to.
+        var most: Double?
+        /// More than they have ever read in a day: said plainly, rather than as a figure they cannot keep.
+        var beyondThem: Bool {
+            guard let most, most > 0 else { return false }
+            return perDay > most + 0.000_1
+        }
+    }
+
+    /// A year at the furthest: no plan is made further out than that.
+    static let furthest = 366
+
+    /// Whether a plan is done with: a book that is finished (the end a finish counts at, 0.995), or a date whose day
+    /// has gone. Either clears it.
+    static func isStale(due: Date, progress: Double, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        progress >= 0.995 || calendar.startOfDay(for: due) < calendar.startOfDay(for: now)
+    }
+
+    /// The days from today to `due`, today counted — nil for a day that has gone, and for one further off than a year.
+    static func days(from now: Date, to due: Date, calendar: Calendar = .current) -> Int? {
+        let today = calendar.startOfDay(for: now)
+        let end = calendar.startOfDay(for: due)
+        guard end >= today, let between = calendar.dateComponents([.day], from: today, to: end).day else { return nil }
+        let count = between + 1
+        return (1 ... furthest).contains(count) ? count : nil
+    }
+
+    /// The most minutes the reader has read in one day, over the sittings kept, today included — nil when there are
+    /// none. A plan is held to what they really do rather than to a guess.
+    static func mostMinutesInDay(_ sessions: [ReadingSession], calendar: Calendar = .current) -> Double? {
+        var perDay: [Date: Double] = [:]
+        for session in sessions where session.minutes > 0 && session.minutes.isFinite {
+            perDay[calendar.startOfDay(for: session.end), default: 0] += session.minutes
+        }
+        return perDay.values.max()
+    }
+
+    /// The most minutes the reader has listened in one day, over the audiobook sittings kept — nil when there are
+    /// none. An audiobook's plan is held to what they really listen to, as a read book's is to what they read.
+    static func mostListenedInDay(_ sessions: [ReadingSession], calendar: Calendar = .current) -> Double? {
+        var perDay: [Date: Double] = [:]
+        for session in sessions where session.audio && session.minutes > 0 && session.minutes.isFinite {
+            perDay[calendar.startOfDay(for: session.end), default: 0] += session.minutes
+        }
+        return perDay.values.max()
+    }
+
+    /// The plan for a book from where it is to `due`: nil for a date that has gone, a book finished, no days, or
+    /// nothing to go on — no print pages and no pace. A book that gives its pages is planned in pages; one that does
+    /// not, in minutes at the reader's own pace.
+    static func plan(
+        due: Date, progress: Double, pages: Int?, minutesPerBook: Double?, mostMinutesInDay: Double?,
+        now: Date = Date(), calendar: Calendar = .current
+    ) -> Plan? {
+        guard !isStale(due: due, progress: progress, now: now, calendar: calendar),
+              let days = days(from: now, to: due, calendar: calendar) else { return nil }
+        let left = min(max(1 - (progress.isFinite ? progress : 0), 0), 1)
+        let pace = minutesPerBook.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        if let pages, pages > 0 {
+            // the book's own print pages: what a day would have to hold of them, and the most they read in one —
+            // a day's minutes at the book's own pages a minute
+            let perDay = max(Double(pages) * left / Double(days), 1 / Double(days))
+            let rate = pace.map { Double(pages) / $0 }
+            let most = rate.flatMap { each in mostMinutesInDay.map { $0 * each } }
+            return Plan(due: due, days: days, perDay: perDay, basis: .pages, most: most)
+        }
+        guard let pace else { return nil }
+        // no pages: minutes at the reader's pace, and the most they read in a day as it is
+        return Plan(due: due, days: days, perDay: max(left * pace / Double(days), 1 / Double(days)),
+                    basis: .minutes, most: mostMinutesInDay)
+    }
+
+    /// The plan for an audiobook: the minutes of listening left in it at the speed it plays (`rate` — 1× before
+    /// anything has been heard), from where the reader is — the plan of minutes a day a read book gets, in listening
+    /// time, held to the most they listen to in a day. Nil for a date that has gone, a book finished, no days, or
+    /// before anything has been heard (there is no recording's length to go on).
+    static func listeningPlan(
+        due: Date, position: Double?, progress: Double, rate: Double, mostMinutesInDay: Double?,
+        now: Date = Date(), calendar: Calendar = .current
+    ) -> Plan? {
+        guard !isStale(due: due, progress: progress, now: now, calendar: calendar),
+              let days = days(from: now, to: due, calendar: calendar),
+              let left = ReadingPace.listeningLeft(position: position, progress: progress,
+                                                  rate: rate.isFinite && rate > 0 ? rate : 1)
+        else { return nil }
+        return Plan(due: due, days: days, perDay: max(left / Double(days), 1 / Double(days)),
+                    basis: .listening, most: mostMinutesInDay)
+    }
+
+    /// "32 pages", "45 min", "2 h 15 min" — what a day would hold, as the reader would say it.
+    static func amount(_ plan: Plan) -> String {
+        let value = max(1, Int(plan.perDay.rounded()))
+        switch plan.basis {
+        case .pages:
+            return "\(value) \(value == 1 ? "page" : "pages")"
+        case .minutes:
+            return "\(value) min"
+        case .listening:
+            // an audiobook's day can be hours long, and "2 h 15 min" is how listening is said
+            guard value >= 60 else { return "\(value) min" }
+            let hours = value / 60, minutes = value % 60
+            return minutes == 0 ? "\(hours) h" : "\(hours) h \(minutes) min"
+        }
+    }
+
+    /// "about 32 pages a day" — the plan in the app's own words, under the Reading tab's ribbon and on Book Info's
+    /// row — and, for a date that would take more than they ever do, "more than you read in a day" (an audiobook's is
+    /// "more than you listen to in a day").
+    static func label(_ plan: Plan) -> String {
+        guard plan.beyondThem else { return "about \(amount(plan)) a day" }
+        return plan.basis == .listening ? "more than you listen to in a day" : "more than you read in a day"
+    }
+}
+
+extension Book {
+    /// The plan to finish this book by the date kept with it (`planDue`): in pages or minutes for a book read, and in
+    /// listening time at `rate` — the speed the audiobook plays at — for one being listened to. Nil without a date,
+    /// for one that has gone, and for a finished book.
+    func finishPlan(_ sessions: [ReadingSession], rate: Double = 1, now: Date = Date(),
+                    calendar: Calendar = .current) -> FinishPlan.Plan? {
+        guard let due = planDue.map({ Date(timeIntervalSince1970: $0) }) else { return nil }
+        if isAudio {
+            return FinishPlan.listeningPlan(
+                due: due, position: audioPosition, progress: progression ?? 0, rate: rate,
+                mostMinutesInDay: FinishPlan.mostListenedInDay(sessions, calendar: calendar),
+                now: now, calendar: calendar)
+        }
+        return FinishPlan.plan(
+            due: due, progress: progression ?? 0, pages: pages,
+            minutesPerBook: ReadingPace.minutesPerBook(sessions, bookID: id),
+            mostMinutesInDay: FinishPlan.mostMinutesInDay(sessions, calendar: calendar),
+            now: now, calendar: calendar)
+    }
 }
 
 

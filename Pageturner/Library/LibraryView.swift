@@ -35,11 +35,14 @@ struct LibraryView: View {
     /// The books just added, said at the bottom for a few seconds (`AppRouter.justAdded`).
     @State private var addedNote: [UUID] = []
     @State private var showCatalogs = false
+    /// The field for a book's link (`LinkBookSheet`).
+    @State private var showLink = false
     /// The books coming down from Google Drive, each one's progress and the way to stop it.
     @State private var showDownloads = false
     /// Every bookmark in every book, from the toolbar's ⋯ menu.
     @State private var showBookmarks = false
     private let downloads = DriveDownloads.shared
+    private let links = LinkDownload.shared
     /// Removing the ticked books is being asked — over the select bar's Remove, not the middle of the screen.
     @State private var removingSelected = false
     /// Back to Want to Read forgets a place, so the batch asks once — over the select bar's Status.
@@ -207,6 +210,10 @@ struct LibraryView: View {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                     debugLookup = library.books.first { $0.title == "Moby-Dick" } ?? library.books.first
                 }
+                if UserDefaults.standard.string(forKey: "PTDebugScreen") == "link" {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    showLink = true
+                }
             }
             #endif
         }
@@ -217,6 +224,7 @@ struct LibraryView: View {
     private func sheets<V: View>(_ content: V) -> some View {
         content
             .sheet(isPresented: $showCatalogs) { NavigationStack { OPDSCatalogsView() } }
+            .sheet(isPresented: $showLink) { LinkBookSheet(address: Self.debugLinkAddress) { showCatalogs = true } }
             .sheet(isPresented: $showDownloads) { DownloadsSheet() }
             .sheet(isPresented: $showBookmarks) { BookmarksSheet() }
             // the misses "Find Details" couldn't match, one lookup sheet at a time
@@ -641,14 +649,14 @@ struct LibraryView: View {
         return count == 1 ? "Added 1 book" : "Added \(count) books"
     }
 
-    /// The books coming down from Google Drive, said at the head of the wall while any are: how many, how far they
-    /// have got, and the way to the sheet that shows each one — and stops it.
+    /// The books coming down from Google Drive, and the file coming down from a link, said at the head of the wall
+    /// while any is: how many, how far they have got, and the way to the sheet that shows each one — and stops it.
     @ViewBuilder
     private var downloadsBar: some View {
-        if downloads.busyCount + downloads.failedCount > 0 {
+        if links.busy || downloads.busyCount + downloads.failedCount > 0 {
             Button { showDownloads = true } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "icloud.and.arrow.down")
+                    Image(systemName: links.busy ? "link" : "icloud.and.arrow.down")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Color.ptAccent)
                         .frame(width: 26)
@@ -656,7 +664,7 @@ struct LibraryView: View {
                         Text(downloadsLine)
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                        if downloads.busyCount > 0, let fraction = downloads.fraction {
+                        if let fraction = downloadsFraction {
                             PTRibbon(fraction: fraction)
                         }
                     }
@@ -678,8 +686,10 @@ struct LibraryView: View {
         }
     }
 
-    /// "Downloading 2 books · 1 waiting", "Waiting to download 3 books", "1 download stopped".
+    /// "Downloading “Dune.epub”" for a link, or "Downloading 2 books · 1 waiting", "Waiting to download 3 books",
+    /// "1 download stopped" for the Drive.
     private var downloadsLine: String {
+        if let name = links.name { return "Downloading “\(name)”" }
         let running = downloads.runningCount
         let waiting = downloads.waitingCount
         let stopped = downloads.failedCount
@@ -691,6 +701,20 @@ struct LibraryView: View {
         }
         if waiting > 0 { return waiting == 1 ? "Waiting to download 1 book" : "Waiting to download \(waiting) books" }
         return stopped == 1 ? "1 download stopped" : "\(stopped) downloads stopped"
+    }
+
+    /// How far the one that is coming down has got: the link's file, or the Drive's books together.
+    private var downloadsFraction: Double? {
+        links.busy ? links.state?.fraction : downloads.fraction
+    }
+
+    /// The address the simulator run's link sheet is photographed with (`-PTDebugScreen link`).
+    private static var debugLinkAddress: String {
+        #if DEBUG
+        return "https://www.gutenberg.org/cache/epub/2701/pg2701.epub"
+        #else
+        return ""
+        #endif
     }
 
     /// What just came in, with Open when it is one book.
@@ -830,6 +854,7 @@ struct LibraryView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { router.showImporter = true } label: { Label("From Files…", systemImage: "folder") }
+                    Button { showLink = true } label: { Label("From a Link…", systemImage: "link") }
                     Button { router.showDrive = true } label: { Label("From Google Drive…", systemImage: "externaldrive") }
                     Button { showCatalogs = true } label: { Label("From an Online Catalog…", systemImage: "network") }
                 } label: {

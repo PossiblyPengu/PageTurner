@@ -12,6 +12,9 @@ enum OpenAt {
         case chapter(Int, progression: Double)
         /// Where the audiobook of this book was (`Companion`): the chapter of the same name, or the same share.
         case companion(Companion.Place)
+        /// A page of the book's own print pages (`PageNumbers`): Book Info's page number, found by the reader from
+        /// the page list once the book is open — never turned to the nearest page.
+        case page(Int)
     }
 
     private static var pending: [UUID: Place] = [:]

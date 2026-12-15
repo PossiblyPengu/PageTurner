@@ -13,6 +13,8 @@ struct ReaderView: View {
     @State private var showSettings = false
     @State private var showVoices = false
     @State private var showGoTo = false
+    /// The field for a page number (`GoToPageSheet`) — the footer's page, for a book that gives its print pages.
+    @State private var showPage = false
     @State private var showLight = false
     @State private var showStory = false
     /// The scrubber's value while the finger is on it (or until the page catches up).
@@ -340,6 +342,13 @@ struct ReaderView: View {
                 GoToSheet(at: shownProgress) { model.go(toProgression: $0) }
                     .preferredColorScheme(scheme)
             }
+            .sheet(isPresented: $showPage, onDismiss: model.revealChrome) {
+                GoToPageSheet(
+                    page: model.pageNow ?? 1, count: model.pageTicks.count,
+                    spot: { PageNumbers.spot(of: $0, in: model.pageTicks) },
+                    onGo: { model.go(toPage: $0) })
+                    .preferredColorScheme(scheme)
+            }
             .sheet(item: $model.footnote) { note in
                 FootnoteSheet(note: note) { model.goToFootnote(note) }
                     .preferredColorScheme(scheme)
@@ -546,7 +555,9 @@ struct ReaderView: View {
                     ReaderScrubber(
                         progression: Binding(get: { shownProgress }, set: { scrubbing = $0 }),
                         chapters: model.chapterTicks,
-                        mark: { model.chapterMark(at: $0) },
+                        // where the thumb is: the book's own page for a book that gives its print pages, and the
+                        // section it falls in otherwise — the tooltip and VoiceOver both read it
+                        mark: { model.pageLabel(at: $0) ?? model.chapterMark(at: $0) },
                         onChange: { value, editing in
                             dragging = editing
                             scrubTask?.cancel()
@@ -574,7 +585,8 @@ struct ReaderView: View {
                 .ptGlassCapsule()
                 .overlay(alignment: .top) {
                     // where the dragged thumb would land — floats over the page like a tooltip
-                    if scrubbing != nil, let mark = model.chapterMark(at: shownProgress) {
+                    if scrubbing != nil,
+                       let mark = model.pageLabel(at: shownProgress) ?? model.chapterMark(at: shownProgress) {
                         Text(mark)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
@@ -616,22 +628,34 @@ struct ReaderView: View {
         return "Section \(progress.index)/\(progress.count) · \(Int((progress.fraction * 100).rounded()))%"
     }
 
-    /// The percent through — a tap swaps it for the time left at this reader's pace (when there is a pace to go on).
+    /// Where the reader is: "page 214 of 452" for a book that gives its print pages — a tap takes a number and goes
+    /// there — and otherwise the percent, a tap swapping it for the time left at this reader's pace.
     @ViewBuilder
     private var progressLabel: some View {
+        let page = model.pageLabel(at: shownProgress)
         let percent = "\(Int((shownProgress * 100).rounded()))%"
-        let available = model.timeLeftText(at: shownProgress)
+        let available = page == nil ? model.timeLeftText(at: shownProgress) : nil
         let left = showsTimeLeft ? available : nil
-        let label = Text(left ?? percent)
+        let text = page ?? left ?? percent
+        let label = Text(text)
             .font(.footnote.weight(.semibold))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .layoutPriority(1)
             .frame(minWidth: 36, minHeight: 44, alignment: .leading)
-            .ptNumberRoll(on: left ?? percent)
-        // a button only when there is a time left to switch to
-        if available != nil {
+            .ptNumberRoll(on: text)
+        if page != nil {
+            Button {
+                showPage = true
+                model.holdChrome()
+            } label: {
+                label.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(page ?? percent)
+            .accessibilityHint("Takes a page number and goes there")
+        } else if available != nil {
             Button { showsTimeLeft.toggle(); model.revealChrome() } label: { label.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(left ?? "\(percent) through the book")

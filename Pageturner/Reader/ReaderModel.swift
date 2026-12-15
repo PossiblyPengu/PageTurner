@@ -83,6 +83,9 @@ final class ReaderModel: ObservableObject {
     /// The top-level contents entries and where each begins (0…1) — what the scrubber's caption
     /// names while it is dragged. Empty when the outline was too big to locate every entry.
     @Published private(set) var chapterMarks: [ChapterMark] = []
+    /// Where each print page begins, 0…1, the first page first (`PageNumbers`) — the footer's page, and where a page
+    /// number turns to. Empty until the page list is read once, and for a book that gives no pages.
+    @Published private(set) var pageTicks: [Double] = []
     /// The contents entry the reader is in, to mark it and scroll to it in the Contents sheet.
     @Published private(set) var currentChapterID: String?
     @Published private(set) var searchInFlight = false
@@ -369,6 +372,7 @@ final class ReaderModel: ObservableObject {
             if publication.conforms(to: .divina) { adjustsType = false }
             learnChapterTicks(publication: publication)
             learnPageCount(publication: publication)
+            learnPageSpots(publication: publication)
             phase = .ready
             // a voice still going from a reader that is gone (the app was left locked with it speaking): this one takes it
             adoptStray()
@@ -860,14 +864,69 @@ final class ReaderModel: ObservableObject {
         return (size, modified)
     }
 
-    /// The ticks just located, kept with the book — unless there are none to read back, or the file's stamp has gone.
+    /// The ticks and pages just located, kept with the book — unless there is neither to read back, or the file's
+    /// stamp has gone.
     private func keepChapterTicks() {
-        guard let stamp = fileStamp, !chapterTicks.isEmpty else { return }
+        guard let stamp = fileStamp, !chapterTicks.isEmpty || !pageTicks.isEmpty else { return }
         let cache = ChapterCache(size: stamp.size, modified: stamp.modified,
-                                 ticks: chapterTicks, marks: chapterMarks)
+                                 ticks: chapterTicks, marks: chapterMarks, pageTicks: pageTicks)
         guard cache != book.chapterCache else { return }
         library.mutate(book.id) { $0.chapterCache = cache }
         book.chapterCache = cache
+    }
+
+    /// Where each print page begins, once: from the publication's page list (an EPUB that ships one), or from its
+    /// positions (a PDF or a comic, one page a position) — kept with the chapter ticks (`ChapterCache.pageTicks`),
+    /// so a second open reads them back instead of walking the list again. A book that gives no pages keeps none.
+    private func learnPageSpots(publication: Publication) {
+        let listed = publication.pageList
+        guard !listed.isEmpty || ["pdf", "cbz"].contains(book.ext) else { return }
+        let stamp = fileStamp
+        if let cache = book.chapterCache, let stamp, cache.covers(size: stamp.size, modified: stamp.modified),
+           let kept = cache.pageTicks, !kept.isEmpty {
+            pageTicks = kept
+            return
+        }
+        Task { [weak self] in
+            var spots: [Double] = []
+            if listed.isEmpty {
+                // a PDF or a comic pages honestly: one position a page, and a position is where its page begins
+                guard let positions = try? await publication.positions().get() else { return }
+                for locator in positions {
+                    guard let at = locator.locations.totalProgression, at.isFinite else { continue }
+                    spots.append(min(max(at, 0), 1))
+                }
+            } else {
+                // an EPUB's page list: the entry is where that page begins — located once, kept, never walked again
+                for link in listed {
+                    guard let at = await publication.locate(link),
+                          let progress = at.locations.totalProgression, progress.isFinite else { continue }
+                    spots.append(min(max(progress, 0), 1))
+                }
+            }
+            guard let self, !Task.isCancelled, !spots.isEmpty else { return }
+            self.pageTicks = spots
+            self.keepChapterTicks()
+        }
+    }
+
+    /// "page 214 of 452" at a place — the footer's readout, and the thumb's while it is dragged. Nil for a book
+    /// that gives no pages (an EPUB without a page list), whose footer stays the percent and the chapter.
+    func pageLabel(at progression: Double) -> String? {
+        guard let page = PageNumbers.page(at: progression, in: pageTicks) else { return nil }
+        return PageNumbers.label(page, of: pageTicks.count)
+    }
+
+    /// The page the reader is on — where the footer's and Book Info's fields start.
+    var pageNow: Int? { PageNumbers.page(at: book.progression ?? 0, in: pageTicks) }
+
+    /// Turn to a page the book has: where it begins. Answers false for a number the book does not have — 0, the
+    /// 453rd of 452 — which the field says rather than turning to the nearest page.
+    @discardableResult
+    func go(toPage page: Int) -> Bool {
+        guard let spot = PageNumbers.spot(of: page, in: pageTicks) else { return false }
+        go(toProgression: spot)
+        return true
     }
 
     // MARK: The end
@@ -955,6 +1014,18 @@ final class ReaderModel: ObservableObject {
         case let .position(n):
             guard let positions = try? await publication.positions().get(), !positions.isEmpty else { return nil }
             return positions[min(max(n - 1, 0), positions.count - 1)]
+        case let .page(n):
+            // the book's own print pages: its page list (an EPUB that ships one), or its positions (a PDF, a comic,
+            // one page a position) — the page the number names, never the nearest one
+            if !publication.pageList.isEmpty {
+                guard publication.pageList.indices.contains(n - 1),
+                      let at = await publication.locate(publication.pageList[n - 1])
+                else { return nil }
+                return at
+            }
+            guard let positions = try? await publication.positions().get(), positions.indices.contains(n - 1)
+            else { return nil }
+            return positions[n - 1]
         case let .chapter(index, progression):
             guard publication.readingOrder.indices.contains(index),
                   let start = await publication.locate(publication.readingOrder[index])

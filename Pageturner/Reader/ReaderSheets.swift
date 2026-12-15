@@ -126,6 +126,93 @@ struct GoToSheet: View {
     }
 }
 
+/// "Go to page 214" — for a book that gives its print pages (`PageNumbers`), opened by tapping the reader's footer
+/// or Book Info's page. A number the book does not have says so rather than turning to the nearest page.
+struct GoToPageSheet: View {
+    /// The page the book is on, and how many pages it has.
+    let page: Int
+    let count: Int
+    /// Where a page begins, 0…1: nil for a number that is not a page of this book.
+    let spot: (Int) -> Double?
+    /// A page the book has.
+    let onGo: (Int) -> Void
+
+    @State private var number: String
+    @State private var refusal: String?
+    @FocusState private var typing: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(page: Int, count: Int, spot: @escaping (Int) -> Double?, onGo: @escaping (Int) -> Void) {
+        self.page = page
+        self.count = count
+        self.spot = spot
+        self.onGo = onGo
+        _number = State(initialValue: "\(page)")
+    }
+
+    /// The number typed, when it is one at all.
+    private var typed: Int? {
+        let digits = number.trimmingCharacters(in: .whitespaces)
+        guard !digits.isEmpty, digits.allSatisfy(\.isNumber), let value = Int(digits) else { return nil }
+        return value
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                TextField("Page", text: $number)
+                    .font(.system(size: 56, weight: .bold).monospacedDigit())
+                    .multilineTextAlignment(.center)
+                    .keyboardType(.numberPad)
+                    .focused($typing)
+                    .accessibilityLabel("Page")
+                Text("of \(count)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                // the room for why a number was not taken, kept so the field above does not move as it is said
+                Text(refusal ?? " ")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .accessibilityHidden(refusal == nil)
+                Button {
+                    go()
+                } label: {
+                    Label(typed.map { "Go to Page \($0)" } ?? "Go", systemImage: "arrow.right.to.line")
+                        .frame(maxWidth: .infinity)
+                }
+                .ptButtonStyle(prominent: true)
+            }
+            .padding(24)
+            .padding(.top, 8)
+            .navigationTitle("Go to Page")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            }
+            .onAppear { typing = true }
+            .onChange(of: number) { _, _ in refusal = nil }
+        }
+        .presentationDetents([.height(340)])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func go() {
+        guard let typed else {
+            refusal = "Type a page number."
+            return
+        }
+        guard spot(typed) != nil else {
+            // a number the book does not have: said plainly rather than turned to the nearest page
+            refusal = typed < 1 ? "This book begins on page 1." : "This book has \(count) pages."
+            return
+        }
+        onGo(typed)
+        dismiss()
+    }
+}
+
 /// A highlight's colour and note — opened by tapping the highlight in the page.
 struct HighlightEditorSheet: View {
     let highlight: Highlight

@@ -75,6 +75,14 @@ struct ReadingNowView: View {
         return ReadingTrends.label(forecast)
     }
 
+    /// "Finish by 20 March · about 32 pages a day" — the date the reader means to finish by, under the hero's ribbon
+    /// (`FinishPlan`), in listening time at the speed an audiobook plays; nil without one, for a date that has gone,
+    /// and for a finished book.
+    private func planLine(_ book: Book) -> String? {
+        guard let plan = book.finishPlan(log.sessions, rate: AudioPlayer.startingRate(for: book)) else { return nil }
+        return "Finish by \(plan.due.formatted(.dateTime.month(.wide).day())) · \(FinishPlan.label(plan))"
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -85,7 +93,8 @@ struct ReadingNowView: View {
                             book: book,
                             cover: library.coverThumbnail(for: book, maxPixels: 900),
                             timeLeft: timeLeft(book),
-                            finish: finishForecast(book)
+                            finish: finishForecast(book),
+                            plan: planLine(book)
                         ) {
                             router.open(book, library: library)
                         }
@@ -100,7 +109,8 @@ struct ReadingNowView: View {
                             book: other,
                             cover: library.coverThumbnail(for: other, maxPixels: 900),
                             timeLeft: timeLeft(other),
-                            finish: finishForecast(other)
+                            finish: finishForecast(other),
+                            plan: planLine(other)
                         ) {
                             router.open(other, library: library)
                         }
@@ -205,6 +215,9 @@ struct ContinueStage: View {
     let cover: UIImage?
     let timeLeft: String?
     let finish: String?
+    /// "Finish by 20 March · about 32 pages a day" — the date the reader means to finish by (`FinishPlan`), said under
+    /// the ribbon; nil when no date is set, and for a book that is finished or a date that has gone.
+    var plan: String? = nil
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -275,6 +288,14 @@ struct ContinueStage: View {
                     .foregroundStyle(.white.opacity(0.92))
             }
             PTRibbon(fraction: fraction, onHero: true)
+            if let plan {
+                // the date the reader means to finish by, and what a day of it holds — under the ribbon
+                Text(plan)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progress")

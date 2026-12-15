@@ -431,6 +431,13 @@ day early in the US), and the update feeds are read too, so a build the source m
   chapter begins and a page either side. A tap that lands on a dot goes to that chapter (only while the dots are far enough
   apart to mean something — 24 at most), an arrow held moves a chapter at a time (`stepChapter`, back to the section's own
   start first), and VoiceOver gets the same as Next/Previous chapter actions while its adjustable action stays a page.
+  A book that gives its print pages — an EPUB that ships a page list, a PDF — says "page 214 of 452" where the footer's
+  readout shows the percent, and a tap takes a number and turns there (`GoToPageSheet`); a book with none keeps the percent,
+  a tap swapping it for the time left. Where each page begins is read from the page list once (`ReaderModel.learnPageSpots`,
+  or a PDF's positions, one a page) and kept with the chapter ticks (`ChapterCache.pageTicks`), so a second open does not walk
+  the list again; which page a place is on, and where a page begins, are `PageNumbers` (`Reader/PageNumbers.swift`, pure and
+  Linux-checked), and a number the book does not have says so (0, the 453rd of 452) rather than turning to the nearest page.
+  Book Info's progress says the page under the percent, and a tap there opens the book at it (`OpenAt.Place.page`).
   Where those dots come from: `learnChapterTicks` locates each top-level contents entry once and keeps the ticks and their
   marks on the `Book` (`ChapterCache`) with its first file's size and date — a book opened again reads them back instead,
   and one whose file has changed (restored, imported again) locates again. A cache with no ticks is never written.
@@ -829,18 +836,42 @@ day early in the US), and the update feeds are read too, so a build the source m
   The watcher's automatic look first asks the Drive's change feed (`changes.list`, one entry) and lists nothing when nothing changed.
   A backup holds Drive books without their files and restores them as waiting entries. `AutoBackup` has a destination
   ("backup-auto-dest": folder | drive; Drive needs the network, so the background task asks for it); `DriveBackupsView` restores one. The
-  library's + is a menu (Files / Google Drive). The simulator run photographs the cloud badges (02), a book's page not started (03a) and part
-  way down (03b).
+  library's + is a menu (Files / a Link / Google Drive / an Online Catalogue). The simulator run photographs the cloud badges (02), a book's
+  page not started (03a), part way down (03b) and the link sheet (04a).
+- From a Link… (`Library/LinkBookSheet.swift`; the rules in `Library/LinkRule.swift`, Linux-checked): the + menu's field, and Add. A book
+  file — an EPUB, a PDF, a zip of books, an audiobook — comes down with its progress on the library's bar (and in the Downloads sheet,
+  where its Cancel is: `LinkDownload`, one file at a time) and then goes through the same import queue as a file picked in Files
+  (`LibraryStore.add`), so a zip becomes its books, a re-add lands on the duplicate guard, and what came in is said with Open. An
+  `.opds` address opens the online catalogues instead — once the sheet has gone (`AppRouter.whenFree`) — and an address that is not a book
+  file, or a server that refuses it (401, 404, an HTML page answered 200), says why under the alert that names what was being done
+  (`LibraryStore.report`). `-PTDebugScreen link` photographs the sheet.
 - Page-turn sound (`Reader/PageTurnSound.swift`, `Resources/Sounds/pageturn.wav`, synthesised noise): a *system* sound so it
   follows the ringer switch and never touches the audio session an audiobook is using.
 - Trends (`ReadingTrends` in `Library/ReadingStats.swift`, Linux-checked): weekly totals and the finish-date forecast, which
   spreads what a book gained over the days since its first sitting in the last three weeks (days off count against the pace).
+- A plan to finish by a date (`FinishPlan` in `Library/ReadingStats.swift`, Linux-checked; set on Book Info, said under the Reading
+  tab's ribbon): the days from today to the date, today counted (a year at the furthest), and what a day would hold — about 28
+  pages from the book's own print pages, or 15 minutes at the reader's own pace (`ReadingPace`) — with a date that would take more
+  than they have ever read in a day said plainly ("more than you read in a day", from `mostMinutesInDay` over the sittings kept)
+  rather than as a figure they cannot keep. Book Info's **Finish By…** (`FinishBySheet`) sets the date, kept with the book in the
+  catalogue (`Book.planDue`), and clears it, and a date whose day has gone or a book that is finished clears it too
+  (`FinishPlan.isStale`); the reading tab says it as "Finish by 20 March · about 28 pages a day" under the ribbon. An audiobook's
+  plan is in listening time at the speed it plays (`FinishPlan.listeningPlan`, with `AudioPlayer.startingRate` — its own, the last
+  one used, or 1×), so a 12-hour recording a quarter heard at 1.5× is "about 12 min a day" for a month, said in hours when a day
+  runs long ("2 h 15 min"), and held to the most they listen to in a day (`mostListenedInDay`).
 - The year's calendar (`ReadingCalendar` in `Library/ReadingStats.swift`, Linux-checked; drawn in `ReadingStatsSheet`): the last
   twelve months, oldest first, each with every day of it, the minutes read on that day and the sittings that made them
   (`Day.sessions`, oldest first) — `Day.date` is the start of the day. A month nothing was read in is kept, empty, and the
   blank days that finish its first and last weeks line the grid up under the weekday names (a blank is not a day). The
   sheet shades a day by the month's busiest one, rings today, moves a month by a swipe or a chevron, and lists a tapped
   day's sittings; the grid is one line to VoiceOver for the whole month.
+- Taking a sitting back (`ReadingLog.remove`, `ReadingStatsSheet`'s day sheet; the rule in `SittingEdit`, `Library/ReadingStats.swift`,
+  Linux-checked): a sitting swiped asks Delete, which takes it out of the log and offers Undo for the same eight seconds a book's
+  removal gets (`RemovalUndoHost`, one note at a time, its `ReadingLog.undoable`); `SittingEdit.remove` takes the one whose id it
+  names and `restore` puts it back by the end it had, in order. The file is written at once, so it is gone either way, and the day,
+  the week, the streak, the calendar and the year are worked out again from what is left (`ReadingStats`, `ReadingCalendar.day`,
+  `ReadingYear`) — a day whose only sitting went is blank and loses its shading — as is Book Info's history for the book, and the
+  reminder to read (`ReadReminder.readingsChanged`, a day read no longer has one tonight).
 - The year in books (`ReadingYear` in `Library/ReadingStats.swift`, Linux-checked; `Library/YearInBooksView.swift`): a year's
   sittings add up to its minutes and the listen part of them, the books a sitting reached the end of (`progressEnd` ≥ 0.995),
   the longest run of days that count for a streak, the month read most, the books and the authors (by book, through the authors

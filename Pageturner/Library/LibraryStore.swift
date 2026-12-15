@@ -154,6 +154,10 @@ struct Book: Identifiable, Codable, Hashable {
     /// highlights, notes, rating — and is read again when its file is given back (`LibraryStore.relink`). Without
     /// it, a book with no file looks like one whose file went missing.
     var fileRemoved: Bool = false
+    /// The date the reader means to finish the book by, in seconds since 1970 — the plan Book Info's Finish By… makes,
+    /// which the Reading tab says under its ribbon. Nil when no date is set; a date that has gone and a book that is
+    /// finished both clear it (`FinishPlan.isStale`).
+    var planDue: Double?
     /// What kind of cover the book wears and since when (`CoverRule`): `pick` for one the reader chose, `file` for the
     /// art in its own file, `found` for a lookup's. Nil on a cover from before the rule, which counts as the file's.
     /// `coverSquare` is nil until the cover has been measured.
@@ -342,6 +346,7 @@ extension Book {
         textVersionOf = try c.decodeIfPresent(UUID.self, forKey: .textVersionOf)
         pageSpots = try? c.decodeIfPresent([PDFText.PageSpot].self, forKey: .pageSpots)
         fileRemoved = (try? c.decodeIfPresent(Bool.self, forKey: .fileRemoved)) ?? false
+        planDue = StoredDate.read(try? c.decodeIfPresent(Double.self, forKey: .planDue))?.timeIntervalSince1970
         coverSource = (try? c.decodeIfPresent(String.self, forKey: .coverSource)).flatMap { $0 }
             .flatMap { CoverSource(rawValue: $0)?.rawValue }
         coverAt = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .coverAt), in: 0 ... 1e15)

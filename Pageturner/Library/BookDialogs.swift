@@ -83,41 +83,64 @@ struct BookCellDialogs: ViewModifier {
     }
 }
 
-/// "Removed “Dune” · Undo" at the top of the app for a few seconds after a removal (`LibraryStore.undoable`); when it
-/// goes, what was set aside is deleted. It is laid over the whole shell, so it is seen wherever the removal was made —
-/// a cover, Book Info, the select bar, the finish sheet.
+/// "Removed “Dune” · Undo" at the top of the app for a few seconds after a removal (`LibraryStore.undoable`), and the
+/// same note for a sitting taken out of the reading log (`ReadingLog.undoable`); when it goes, what was set aside is
+/// deleted. It is laid over the whole shell, so it is seen wherever the removal was made — a cover, Book Info, the
+/// select bar, the finish sheet, Reading Stats.
 struct RemovalUndoHost: View {
     @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var log = ReadingLog.shared
 
     var body: some View {
         Group {
             if let removal = library.undoable {
-                HStack(spacing: 12) {
-                    Image(systemName: removal.fileOnly ? "doc" : "trash")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(removal.line)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Button("Undo") { library.undoRemoval() }
-                        .font(.subheadline.weight(.semibold))
-                        .tint(.ptAccent)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .ptGlass(in: Capsule())
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .id(removal.id)
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .task(id: removal.id) {
-                    AccessibilityNotification.Announcement("\(removal.line). Undo is available.").post()
-                    guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
-                    if library.undoable?.id == removal.id { library.finishRemoval() }
-                }
+                UndoNote(symbol: removal.fileOnly ? "doc" : "trash", line: removal.line) { library.undoRemoval() }
+                    .id(removal.id)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: removal.id) {
+                        AccessibilityNotification.Announcement("\(removal.line). Undo is available.").post()
+                        guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+                        if library.undoable?.id == removal.id { library.finishRemoval() }
+                    }
+            } else if let removal = log.undoable {
+                // a sitting taken back out of the log: this note puts it in again, for the same few seconds
+                UndoNote(symbol: "clock.arrow.circlepath", line: removal.line) { log.undoRemoval() }
+                    .id(removal.id)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: removal.id) {
+                        AccessibilityNotification.Announcement("\(removal.line). Undo is available.").post()
+                        guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+                        if log.undoable?.id == removal.id { log.finishRemoval() }
+                    }
             }
         }
-        .ptAnimation(.smooth(duration: 0.3), value: library.undoable?.id)
+        .ptAnimation(.smooth(duration: 0.3), value: library.undoable?.id ?? log.undoable?.id)
+    }
+}
+
+/// The note itself: a symbol, a line and Undo, on a glass capsule at the top of the shell.
+private struct UndoNote: View {
+    let symbol: String
+    let line: String
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(line)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Undo", action: undo)
+                .font(.subheadline.weight(.semibold))
+                .tint(.ptAccent)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .ptGlass(in: Capsule())
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
     }
 }

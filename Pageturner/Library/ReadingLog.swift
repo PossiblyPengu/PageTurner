@@ -8,6 +8,16 @@ final class ReadingLog: ObservableObject {
     static let shared = ReadingLog()
 
     @Published private(set) var sessions: [ReadingSession] = []
+    /// A sitting taken out of the log, waiting for Undo: the sitting itself, at the place it was taken from.
+    struct SittingRemoval: Identifiable {
+        let id = UUID()
+        let session: ReadingSession
+
+        /// "Removed 25m of “Dune”" — what the undo note says, the way a book's removal does.
+        var line: String { "Removed \(ReadingStats.duration(minutes: session.minutes)) of “\(session.title)”" }
+    }
+    /// The sitting whose Undo is offered (`RemovalUndoHost`), for the few seconds it is.
+    @Published private(set) var undoable: SittingRemoval?
 
     /// Sittings older than this are dropped when the log is saved.
     private static let keepDays = 800
@@ -60,8 +70,35 @@ final class ReadingLog: ObservableObject {
             voiceMinutes: part?.minutes, voiceMinutesAt1x: part?.minutesAt1x, voiceSpan: part?.span))
         save()
         // the day this was on now counts as read: the reminder's nights are made again from it (`ReadReminder`)
-        ReadReminder.shared.sittingRecorded()
+        ReadReminder.shared.readingsChanged()
     }
+
+    /// Take one sitting out of the log, with Undo for a few seconds (`RemovalUndoHost`, the note a book's removal
+    /// gets). The day, the week, the streak, the calendar and the year are worked out again from what is left — and
+    /// Book Info's history for the book says it has one fewer — and the file is written now, so it is gone either way.
+    func remove(_ id: UUID) {
+        finishRemoval()
+        let (left, taken) = SittingEdit.remove(id, from: sessions)
+        guard let taken else { return }
+        sessions = left
+        undoable = SittingRemoval(session: taken)
+        save()
+        ReadReminder.shared.readingsChanged()
+        Log.event("reading-log", "removed a \(ReadingStats.duration(minutes: taken.minutes)) sitting of “\(taken.title)”")
+    }
+
+    /// Undo: the sitting goes back where it was, and the numbers with it.
+    func undoRemoval() {
+        guard let removal = undoable else { return }
+        undoable = nil
+        sessions = SittingEdit.restore(removal.session, into: sessions)
+        save()
+        ReadReminder.shared.readingsChanged()
+        Log.event("reading-log", "the sitting of “\(removal.session.title)” is back")
+    }
+
+    /// The Undo has gone: there is nothing to take back, and the file already has the log without it.
+    func finishRemoval() { undoable = nil }
 
     /// Sittings from a backup: the ones this phone doesn't have yet join the log (by id, so a backup restored
     /// onto the phone it came from adds nothing twice).

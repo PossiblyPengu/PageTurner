@@ -62,9 +62,9 @@ final class ReadReminder {
         await refresh()
     }
 
-    /// A sitting was logged (`ReadingLog.record`): the day it was on has no reminder, and the next one says what the
-    /// reader is in now, so the nights are made again.
-    func sittingRecorded() {
+    /// The log changed — a sitting was recorded (`ReadingLog.record`), taken back, or put back by Undo: a day that is
+    /// read has no reminder and one that is not has one again, so the nights are made again from what is left.
+    func readingsChanged() {
         guard AppPrefs.readReminder else { return }
         Task { await refresh() }
     }

@@ -329,9 +329,13 @@ struct ReadingStatsSheet: View {
             }
     }
 
-    /// One day's sittings, over the sheet: which books, how long, and whether they were listened to.
-    private func daySheet(_ day: ReadingCalendar.Day) -> some View {
-        NavigationStack {
+    /// One day's sittings, over the sheet: which books, how long, and whether they were listened to. Swiping one
+    /// takes it out of the log, with Undo (`ReadingLog.remove`) — the day, the week, the streak, the calendar and the
+    /// year are worked out again from what is left. The day is read from the log as it stands now, so a sitting
+    /// deleted while the sheet is up goes from it here, and a day left with nothing says so and loses its shading.
+    private func daySheet(_ snapshot: ReadingCalendar.Day) -> some View {
+        let day = ReadingCalendar.day(snapshot.date, in: log.sessions)
+        return NavigationStack {
             PTList {
                 Section {
                     if day.sessions.isEmpty {
@@ -341,9 +345,14 @@ struct ReadingStatsSheet: View {
                     }
                     ForEach(day.sessions) { session in
                         sitting(session)
+                            .swipeActions {
+                                Button(role: .destructive) { log.remove(session.id) } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
                     }
                 } header: {
-                    Text("\(ReadingStats.duration(minutes: day.minutes)) read")
+                    Text(day.sessions.isEmpty ? "Nothing read" : "\(ReadingStats.duration(minutes: day.minutes)) read")
                 }
             }
             .navigationTitle(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
