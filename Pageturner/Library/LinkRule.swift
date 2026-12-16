@@ -10,6 +10,15 @@ enum LinkRule {
         "epub", "pdf", "zip", "cbz", "fb2", "fbz", "txt", "md", "markdown", "rtf", "html", "htm",
     ]
 
+    /// Whether a file that came down is a web page standing in for the book — a sign-in or quota page answering 200
+    /// with HTML — rather than the book. Not when the link named a web page (`.html`, `.htm`): that book *is* HTML,
+    /// and a server sends it as `text/html`, so every one of them was refused.
+    static func refusesWebPage(contentType: String?, name: String) -> Bool {
+        guard contentType?.lowercased().contains("text/html") == true else { return false }
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ext != "html" && ext != "htm"
+    }
+
     enum Kind: Equatable {
         /// A book file, in the extension it comes as.
         case book(String)

@@ -359,6 +359,9 @@ struct HighlightsHubView: View {
     private func open(_ item: Item) {
         OpenAt.request(item.highlight.locatorJSON, for: item.book.id)
         dismiss()
+        // reached from Book Info (its Highlights row), the page under this goes too, the way its own Open does: the
+        // reader used to open behind Book Info, which stayed up over it
+        if router.detail != nil { router.detail = nil }
         // a book already open is closed first, so the reader that opens reads the request
         if router.reading?.id == item.book.id { router.reading = nil }
         DispatchQueue.main.async { router.openAfterDismissing(item.book, library: library) }

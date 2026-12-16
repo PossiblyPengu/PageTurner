@@ -519,10 +519,13 @@ final class LibraryStore: ObservableObject {
     /// pushes that place to BookMaster, so the shelf says reading again rather than read (`RemovalUndoHost`).
     struct FinishedRestore: Identifiable {
         let id = UUID()
-        let book: Book
+        /// Each book as it was before — one for a book's Mark as Finished, every ticked one for the select bar's.
+        let books: [Book]
 
-        /// "“Dune” marked finished".
-        var line: String { "“\(book.title)” marked finished" }
+        /// "“Dune” marked finished", or "5 books marked finished".
+        var line: String {
+            books.count == 1 ? "“\(books[0].title)” marked finished" : "\(books.count) books marked finished"
+        }
     }
     /// The finish the Undo note at the top of the shell offers, for the few seconds it is up.
     @Published private(set) var finishedUndo: FinishedRestore?
@@ -1052,7 +1055,8 @@ final class LibraryStore: ObservableObject {
         // guard, and the reader is told a book that is on the shelf failed (`ImportMemo`)
         // and the files are claimed as the import starts, not when it lands: a file picked again while its own copy is
         // still being written belongs to the batch copying it (`ImportMemo`), so two batches at once import it once
-        let division = memo.divide(folded.map(\.url), at: Date())
+        // a path told by what is in it too: copies land in one folder under their own names (`ImportMemo.stamp`)
+        let division = memo.divide(folded.map(\.url), at: Date(), stamp: ImportMemo.stamp(of:))
         for already in division.known {
             ledger.record(already.book, for: ticketsFor[already.url] ?? [])
             Log.event("import", "\(already.url.lastPathComponent) came in a moment ago: answered with its book")
@@ -2027,6 +2031,19 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    /// The select bar's Finished: each ticked book as Mark as Finished makes it, and one Undo for the lot — "5 books
+    /// marked finished · Undo" puts every one back. A book at a time, each finish took the note from the one before,
+    /// and Undo brought back only the last; the rest stayed finished here and on BookMaster.
+    func markFinished(_ ids: [UUID]) {
+        var before: [Book] = []
+        for id in ids {
+            guard let book = books.first(where: { $0.id == id }) else { continue }
+            markFinished(id)
+            if (book.progression ?? 0) < BulkStatus.finishedMargin { before.append(book) }
+        }
+        finishedUndo = before.isEmpty ? nil : FinishedRestore(books: before)
+    }
+
     /// A rating from the book's sheet: kept on the book, and sent to BookMaster with the place the reader is
     /// at (never a place behind BookMaster's own).
     func rate(_ id: UUID, stars: Int) {
@@ -2077,7 +2094,7 @@ final class LibraryStore: ObservableObject {
     /// there is nothing to put back.
     private func noteFinished(_ before: Book) {
         guard (before.progression ?? 0) < BulkStatus.finishedMargin else { return }
-        finishedUndo = FinishedRestore(book: before)
+        finishedUndo = FinishedRestore(books: [before])
     }
 
     /// Undo a finish: the book back as it was before — its place, locator and audio position, its plan, whether it
@@ -2086,30 +2103,35 @@ final class LibraryStore: ObservableObject {
     func undoFinished() {
         guard let finished = finishedUndo else { return }
         finishedUndo = nil
-        guard let i = books.firstIndex(where: { $0.id == finished.book.id }) else { return }
-        let before = finished.book
-        books[i].progression = before.progression
-        books[i].locatorJSON = before.locatorJSON
-        books[i].audioPosition = before.audioPosition
-        books[i].planDue = before.planDue
-        books[i].setAside = before.setAside
-        books[i].bmRemotePercent = before.bmRemotePercent
-        books[i].bmStatus = before.bmStatus
-        save()
-        // the plan it had is said again: its morning is lined up as it was before the finish
-        NotificationCenter.default.post(name: Self.plansChanged, object: nil)
-        // the place it had goes back to BookMaster, below the finished margin so the shelf says reading again
-        let book = books[i]
-        let key = book.id.uuidString
-        let ref = book.bookMasterRef
-        let audio = book.isAudio
-        let percent = min(max(before.progression ?? 0, (before.bmRemotePercent ?? 0) / 100), 0.99)
-        Task { [weak self] in
-            await BookMaster.shared.syncProgress(
-                bookKey: key, ref: ref, percent: percent, isAudio: audio, force: true,
-                pinned: { [weak self] pin in self?.updateBookMaster(book.id) { $0.bookmasterId = pin } })
+        var undone = 0
+        for before in finished.books {
+            guard let i = books.firstIndex(where: { $0.id == before.id }) else { continue }
+            books[i].progression = before.progression
+            books[i].locatorJSON = before.locatorJSON
+            books[i].audioPosition = before.audioPosition
+            books[i].planDue = before.planDue
+            books[i].setAside = before.setAside
+            books[i].bmRemotePercent = before.bmRemotePercent
+            books[i].bmStatus = before.bmStatus
+            undone += 1
+            // the place it had goes back to BookMaster, below the finished margin so the shelf says reading again
+            let book = books[i]
+            let key = book.id.uuidString
+            let ref = book.bookMasterRef
+            let audio = book.isAudio
+            let percent = min(max(before.progression ?? 0, (before.bmRemotePercent ?? 0) / 100), 0.99)
+            Task { [weak self] in
+                await BookMaster.shared.syncProgress(
+                    bookKey: key, ref: ref, percent: percent, isAudio: audio, force: true,
+                    pinned: { [weak self] pin in self?.updateBookMaster(book.id) { $0.bookmasterId = pin } })
+            }
         }
-        Log.event("library", "finish of “\(before.title)” undone")
+        guard undone > 0 else { return }
+        save()
+        // the plans they had are said again: their mornings are lined up as they were before the finish
+        NotificationCenter.default.post(name: Self.plansChanged, object: nil)
+        Log.event("library", finished.books.count == 1
+            ? "finish of “\(finished.books[0].title)” undone" : "finish of \(undone) books undone")
     }
 
     /// The moment for Undo has gone, or another undo took the note: the finish stands.

@@ -452,7 +452,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   readout shows the percent, and a tap takes a number and turns there (`GoToPageSheet`); a book with none keeps the percent,
   a tap swapping it for the time left. Where each page begins is read from the page list once (`ReaderModel.learnPageSpots`,
   or a PDF's positions, one a page) and kept with the chapter ticks (`ChapterCache.pageTicks`), so a second open does not walk
-  the list again; which page a place is on, and where a page begins, are `PageNumbers` (`Reader/PageNumbers.swift`, pure and
+  the list again. Readium places a page-list link only in its file — `locate(link)` gives no `totalProgression` — so an
+  EPUB's entries are placed from where each file begins in the book, the entries of one file spread evenly through it
+  (`PageNumbers.spread`), one place per entry so the footer's page n is the list's n; the reader's Go to Page turns to the
+  list entry itself (its fragment), as Book Info's does (`OpenAt.Place.page`). The numbers are the list's order, not the
+  printed labels (a book whose list starts with roman front matter counts those pages too); which page a place is on, and where a page begins, are `PageNumbers` (`Reader/PageNumbers.swift`, pure and
   Linux-checked), and a number the book does not have says so (0, the 453rd of 452) rather than turning to the nearest page.
   Book Info's progress says the page under the percent, and a tap there opens the book at it (`OpenAt.Place.page`).
   Where those dots come from: `learnChapterTicks` locates each top-level contents entry once and keeps the ticks and their
@@ -490,7 +494,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   none) opens the screen narrowed to that book (`HighlightsHubView(bookID:)`): its title reads the book's name, only its
   highlights are listed — flat or grouped by the switch, the Saved Words row left out — and the search words, colour
   filter, Markdown share and Share as Image work within them; Done or the ✕ goes back to every book's highlights
-  (`narrowed`). A highlight or bookmark taken away in the reader — the swipe on Contents ▸ Highlights or
+  (`narrowed`). A highlight tapped there closes Book Info under it too, as its Open does, so the reader is not behind it. A highlight or bookmark taken away in the reader — the swipe on Contents ▸ Highlights or
   Bookmarks, Delete in a highlight's sheet, or the bookmark button switching the page's off — is undoable for eight
   seconds (`ReaderModel.undoable`, a `Removal` holding what was removed; `offerUndo` announces it once to VoiceOver):
   the shell's glass `UndoNote` is drawn at the top of the page and inside the Contents sheet (`ReaderUndoNote` in
@@ -710,14 +714,22 @@ day early in the US), and the update feeds are read too, so a build the source m
   is) and a tap on it takes the timer back; its notification (`NoticeKind.timer`, `read-timer-<book>`) is lined up at the deadline through
   `NoticePost.schedule` and shows even over a book, since the reader asked for it (Time’s Up — “Dune” · 30 minutes read). Leaving the
   reader clears it with its notification; coming back to one that ran out while the app was away clears it without lining anything up
-  again (`ReaderModel.timerShown`, `ReadingTimer.moment(until:from:)`), and the sitting goes into the log as any other. **The
-  day’s goal reached** — as the log changes (`ReadingLog.changed`, through `Reminders.sittingRecorded`), a sitting that has
+  again (`ReaderModel.timerShown`, `ReadingTimer.moment(until:from:)`), and the sitting goes into the log as any other. Setting one
+  asks iOS for permission the first time (`NoticePost.ask`), and one running out with the reader in front buzzes as its chip goes.
+  Unlinking BookMaster takes back only BookMaster's notifications (`Notifier.reset`), so a running timer keeps its Time's Up. **The
+  day’s goal reached** — as a sitting is recorded (`ReadingLog.changed` with `recordedKey`, through `Reminders.logChanged`; a sitting
+  taken back, an undo, a backup merged or the log cleared never says it again), a sitting that has
   just taken the day's minutes to the goal (`GoalNotice.reached`, in `Library/ReadingStats.swift` and Linux-checked: under it
   before the sitting, at or above it after) says so (`NoticeKind.goal`, `NoticePost.now`), once a day, named for its day so a
   second one replaces the first — Goal Reached, “20 min today — goal met”. It is never shown over an open book (the Reading
-  tab's confetti already says it there) and says nothing when stats are off. **Settings →
-  Notifications** lists them all, one switch each (`NoticeKind.listed`, `AppPrefs.noticeOn`): the reminder, a plan running out, a book
-  that has come down, a download that stopped, the day's goal. A BookMaster suggestion or chat message has no switch of its own — it is only ever shown
+  tab's confetti already says it there) and says nothing when stats are off; a tap on it opens the Reading tab, and a reminder that
+  named no book opens the library — the app's own never lead to BookMaster's Together (`NoticeKind.destination`,
+  `IntentRouter.Request.show`). **Settings → Notifications** lists them all, one switch each (`NoticeKind.listed`,
+  `AppPrefs.noticeOn`, which starts each where its `@AppStorage` does — `noticeDefault`: the reminder off, the rest on): the
+  reminder, a plan running out, a book that has come down, a download that stopped, the day's goal. It is in Settings whether or
+  not BookMaster is linked — with BookMaster's rows when linked, under Reading when not, showing then only the app's own switches.
+  A plan's morning already lined up is made again when what it says has moved (the pace is worked out from where the book was).
+  A BookMaster item keeps its own bold line on the lock screen (`NoticePost.now`'s `title`: “Alex suggested a book”). A BookMaster suggestion or chat message has no switch of its own — it is only ever shown
   with the app behind another — nor has the reading timer, and the test push lives on Settings → Diagnostics.
 - Siri/Shortcuts (`Intents/`) and Spotlight (`Library/SpotlightIndexer.swift`) hand requests to the shell
   through `IntentRouter`, which holds them until the first screen exists. What the index is keyed on is
@@ -889,7 +901,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   each of its rows, so keep sheets and pickers on the page. Adding books picks with `BookFilePicker` the same way, for the
   same reason, and as a copy too (several at once, no folder): opened in place, the FlareStore install was never given
   the file (Dec 2026: the picker's Open did nothing, no error, nothing in the log), as "Open in" from Files wasn't.
-  The copies are in tmp and go once their books are in (`BookFilePicker.discard`). "Open in Pageturner" from Files
+  The copies are in tmp and go once their books are in (`BookFilePicker.discard`). `present` waits a few seconds for a
+  scene in front with a screen in its window (the Home Screen's Add Books on a cold launch asks before there is one, and a
+  picker presented then was refused without a word). "Open in Pageturner" from Files
   copies too: `LSSupportsOpeningDocumentsInPlace` is false, so iOS puts a copy in `Documents/Inbox` (removed after its
   batch) — in place, the app came up and nothing came in. It costs the app's folder in the Files app, which needs that key.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
@@ -936,8 +950,10 @@ day early in the US), and the update feeds are read too, so a build the source m
   where its Cancel is: `LinkDownload`, one file at a time) and then goes through the same import queue as a file picked in Files
   (`LibraryStore.add`), so a zip becomes its books, a re-add lands on the duplicate guard, and what came in is said with Open. An
   `.opds` address opens the online catalogues instead — once the sheet has gone (`AppRouter.whenFree`) — and an address that is not a book
-  file, or a server that refuses it (401, 404, an HTML page answered 200), says why under the alert that names what was being done
-  (`LibraryStore.report`). `-PTDebugScreen link` photographs the sheet.
+  file, or a server that refuses it (401, 404, an HTML page answered 200 for a link that did not name one —
+  `LinkRule.refusesWebPage`; an `.html` link is the book), says why under the alert that names what was being done
+  (`LibraryStore.report`). Each download has a token (`LinkDownload.current`): a transfer replaced by another, or a file still
+  being imported when a second link starts, is not listened to once it is no longer the current one. `-PTDebugScreen link` photographs the sheet.
 - Page-turn sound (`Reader/PageTurnSound.swift`, `Resources/Sounds/pageturn.wav`, synthesised noise): a *system* sound so it
   follows the ringer switch and never touches the audio session an audiobook is using.
 - Trends (`ReadingTrends` in `Library/ReadingStats.swift`, Linux-checked): weekly totals and the finish-date forecast, which
@@ -960,7 +976,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   day's sittings; the grid is one line to VoiceOver for the whole month.
 - Taking a sitting back (`ReadingLog.remove`, `ReadingStatsSheet`'s day sheet; the rule in `SittingEdit`, `Library/ReadingStats.swift`,
   Linux-checked): a sitting swiped asks Delete, which takes it out of the log and offers Undo for the same eight seconds a book's
-  removal gets (`RemovalUndoHost`, one note at a time, its `ReadingLog.undoable`); `SittingEdit.remove` takes the one whose id it
+  removal gets (`RemovalUndoHost`, one note at a time, its `ReadingLog.undoable` — and, since that note is under the stats
+  sheet and the day sheet over it, the same note drawn inside the day sheet, `SittingUndoNote`, the shell's keeping the
+  timer); `SittingEdit.remove` takes the one whose id it
   names and `restore` puts it back by the end it had, in order. The file is written at once, so it is gone either way, and the day,
   the week, the streak, the calendar and the year are worked out again from what is left (`ReadingStats`, `ReadingCalendar.day`,
   `ReadingYear`) — a day whose only sitting went is blank and loses its shading — as is Book Info's history for the book, and the
@@ -1000,7 +1018,8 @@ day early in the US), and the update feeds are read too, so a build the source m
 - Undoing a finish (`LibraryStore.finishedUndo`, `FinishedRestore`, in the library so it is offered wherever the finish
   was made): marking a book finished — Book Info's Status, a cover's hold menu, the select bar — or reading or hearing it
   to its end (`saveReading`, `mutate`) keeps the record as it was before, and `RemovalUndoHost` puts up the shell's glass
-  `UndoNote` — “Dune” marked finished · Undo — for eight seconds. Undo (`undoFinished`) puts the book back as it was — its
+  `UndoNote` — “Dune” marked finished · Undo, or “5 books marked finished” for the select bar's, one Undo for the lot
+  (`markFinished(_ ids:)`) — for eight seconds. Undo (`undoFinished`) puts each book back as it was — its
   place, locator, audio position, plan, set-aside and the BookMaster percent and status it had — pushes that place back to
   BookMaster (below the finished margin) so the shelf says reading again rather than read, and lines the plan's morning up
   again (`plansChanged`). When the note goes (`finishFinishedUndo`), or another undo takes the note — a removal's or a
@@ -1061,7 +1080,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   short reads a side instead of copying hundreds of megabytes to delete them — for one file and for an audiobook's parts
   alike. The import memory claims a file when its import **starts** (`ImportMemo.divide`), not when it lands, so two
   batches running at once cannot both import it; the claim is released when the import fails or the file is a book
-  already, and forgotten by itself if the app closed mid-import.
+  already, and forgotten by itself if the app closed mid-import. A path is the same file only while it holds the same thing
+  (`ImportMemo.stamp`: size and date written): the picker's copies and "Open in"'s land in one folder under their own names
+  and are removed once in, so another book of the same name a minute later comes in at the same path and is imported.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
   as quotes" (off by default) from posting one twice.

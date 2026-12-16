@@ -28,6 +28,9 @@ final class IntentRouter {
         case bookFinished(UUID)
         /// Books sent here from another app ("Open in", AirDrop) are in: the library shows them.
         case added([UUID])
+        /// A tab, with whatever was up over it put away: a tapped Goal Reached (the Reading tab), a reminder that named
+        /// no book (the library).
+        case show(AppTab)
     }
 
     var request: Request?

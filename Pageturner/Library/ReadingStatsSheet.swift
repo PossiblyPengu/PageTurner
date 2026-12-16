@@ -375,6 +375,10 @@ struct ReadingStatsSheet: View {
                 }
             }
         }
+        // the Undo for the sitting just swiped away, here where it was taken: the shell's note (`RemovalUndoHost`) is
+        // under this sheet and the stats sheet both, so it was never seen. Only the note — the shell's keeps the timer
+        // and says it to VoiceOver, so its few seconds are one
+        .overlay(alignment: .top) { SittingUndoNote(log: log).padding(.top, 8) }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
@@ -481,5 +485,22 @@ struct ReadingStatsSheet: View {
         renderer.scale = 3
         guard let image = renderer.uiImage else { return }
         shared = SharedImage(image: image)
+    }
+}
+
+/// A sitting just taken out of the log, with Undo, inside the day's sheet (`ReadingLog.undoable`). The note only: its
+/// few seconds are the shell's (`RemovalUndoHost`), which lets the removal stand when they run out.
+private struct SittingUndoNote: View {
+    @ObservedObject var log: ReadingLog
+
+    var body: some View {
+        Group {
+            if let removal = log.undoable {
+                UndoNote(symbol: "clock.arrow.circlepath", line: removal.line) { log.undoRemoval() }
+                    .id(removal.id)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .ptAnimation(.smooth(duration: 0.3), value: log.undoable?.id)
     }
 }

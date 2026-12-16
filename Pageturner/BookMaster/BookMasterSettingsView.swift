@@ -140,15 +140,20 @@ struct NotificationsSettingsPage: View {
     @AppStorage("notify-goal") private var goalNotices = true
     private let notifier = Notifier.shared
     private let inbox = BMInboxStore.shared
+    private let bookMaster = BookMaster.shared
 
     var body: some View {
         PTForm {
-            insideSection
-            outsideSection
-            Section {
-                Toggle("Badge the Together tab and the app icon", isOn: $showBadge)
-            } footer: {
-                Text("The number of notifications you haven’t looked at.")
+            // BookMaster's own — the banners, the list, the badge — only while it is linked: unlinked, the page is
+            // reached from Settings' Reading section for the app's own switches alone
+            if bookMaster.isLinked {
+                insideSection
+                outsideSection
+                Section {
+                    Toggle("Badge the Together tab and the app icon", isOn: $showBadge)
+                } footer: {
+                    Text("The number of notifications you haven’t looked at.")
+                }
             }
             // the app's own are the reader's whether or not BookMaster is linked — the night the library does not go
             // with the account — and the outside switch above is about BookMaster's

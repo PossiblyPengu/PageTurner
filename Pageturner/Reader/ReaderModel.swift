@@ -680,6 +680,12 @@ final class ReaderModel: ObservableObject {
             // whatever was lined up before is taken back first: a timer set right after another does not come out
             // with no notification
             await before?.value
+            // its Time's Up is a notification, so iOS is asked the first time — setting a timer is the reader asking
+            // for one. Without the permission it ran out with nothing said at all: the chip just went
+            guard await NoticePost.ask() else {
+                Log.event("timer", "notifications are off: the timer will only end with a buzz while Pageturner is open")
+                return
+            }
             let took = await NoticePost.schedule(.timer, identifier: id, body: body, at: ends, book: bookID)
             if !took { Log.error("timer", "could not line up the notification for the reading timer") }
         }
@@ -687,6 +693,11 @@ final class ReaderModel: ObservableObject {
             let seconds = max(state.endsAt.timeIntervalSince(now), 0)
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
+            // running out with the reader in front: a buzz as the chip goes, so it is felt even where the notification
+            // is not allowed (iOS shows the banner over the book too when it is)
+            if UIApplication.shared.applicationState == .active {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
             self?.timerElapsed()
         }
         Log.event("timer", "\(minutes) minutes from now")
@@ -971,12 +982,16 @@ final class ReaderModel: ObservableObject {
                     spots.append(min(max(at, 0), 1))
                 }
             } else {
-                // an EPUB's page list: the entry is where that page begins — located once, kept, never walked again
-                for link in listed {
-                    guard let at = await publication.locate(link),
-                          let progress = at.locations.totalProgression, progress.isFinite else { continue }
-                    spots.append(min(max(progress, 0), 1))
+                // an EPUB's page list: where each entry's file begins in the book, and its pages spread through it
+                // (`PageNumbers.spread`) — Readium's locate places a link only in its file, never in the book, so
+                // every entry used to be skipped. Worked out once, kept, never walked again
+                guard let byFile = try? await publication.positionsByReadingOrder().get() else { return }
+                var starts: [Double] = []
+                for positions in byFile {
+                    starts.append(positions.first?.locations.totalProgression ?? starts.last ?? 0)
                 }
+                let files = listed.map { publication.readingOrder.firstIndexWithHREF($0.url()) }
+                spots = PageNumbers.spread(files: files, starts: starts)
             }
             guard let self, !Task.isCancelled, !spots.isEmpty else { return }
             self.pageTicks = spots
@@ -999,7 +1014,13 @@ final class ReaderModel: ObservableObject {
     @discardableResult
     func go(toPage page: Int) -> Bool {
         guard let spot = PageNumbers.spot(of: page, in: pageTicks) else { return false }
-        go(toProgression: spot)
+        // an EPUB's page list names the very place its page begins: that is turned to, as Book Info's Go to Page does
+        // (`OpenAt`), and the spot — spread through its file — only says which page the reader is on
+        if let listed = publication?.pageList, listed.count == pageTicks.count, listed.indices.contains(page - 1) {
+            go(to: listed[page - 1])
+        } else {
+            go(toProgression: spot)
+        }
         return true
     }
 

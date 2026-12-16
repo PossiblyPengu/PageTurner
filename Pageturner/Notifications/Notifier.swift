@@ -209,8 +209,10 @@ final class Notifier {
         }
         var failed = Set<String>()
         for item in items {
-            // no trigger: deliver now, and the id is the inbox item's, so a tap opens it
-            let took = await NoticePost.now(.together, body: item.body, item: item.id, id: item.id, moment: moment)
+            // no trigger: deliver now, and the id is the inbox item's, so a tap opens it. Its own bold line ("Alex
+            // suggested a book", "5 new things on BookMaster", Kindred's or Quest Log's name), not the kind's
+            let took = await NoticePost.now(.together, title: item.title, body: item.body, item: item.id, id: item.id,
+                                            moment: moment)
             if !took { failed.insert(item.id) }
         }
         return failed
@@ -252,11 +254,21 @@ final class Notifier {
         wasRefused = false
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskID)
         // banners already on the lock screen belong to the account that just went away — but the app's own are not
-        // BookMaster's, and the library does not go with the account: its nights and its plans are made again after
-        // the sweep, so unlinking does not quietly end the evening reminder (`Reminders`)
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        // BookMaster's, and the library does not go with the account: only BookMaster's are taken (`NoticeKind`), so a
+        // reading timer still running keeps its Time's Up, a book that has come down keeps its notice, and the nights
+        // and plans are made again after the sweep, so unlinking does not quietly end the evening reminder
+        // (`Reminders`). Every pending and delivered one used to go, the running timer's with them.
         Task {
+            let center = UNUserNotificationCenter.current()
+            let bookMasters: (String) -> Bool = { id in
+                let kind = NoticeKind.of(identifier: id)
+                // a delivered one from before the app named them all (a bare inbox id) is BookMaster's too
+                return kind == nil || kind == .together || kind == .pushTest
+            }
+            let pending = await center.pendingNotificationRequests().map(\.identifier).filter(bookMasters)
+            let delivered = await center.deliveredNotifications().map(\.request.identifier).filter(bookMasters)
+            center.removePendingNotificationRequests(withIdentifiers: pending)
+            center.removeDeliveredNotifications(withIdentifiers: delivered)
             await setBadge(0)
             await Reminders.shared.refresh()
         }
@@ -306,6 +318,10 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                 Notifier.shared.tappedItemID = id
             case .together:
                 Notifier.shared.openTogether = true
+            case .reading:
+                IntentRouter.shared.request = .show(.reading)
+            case .library:
+                IntentRouter.shared.request = .show(.library)
             }
             completionHandler()
         }

@@ -32,10 +32,11 @@ final class Reminders {
         // a sitting recorded, taken back, put back, or the log cleared (the log), and a book marked finished (the
         // library): a day read has no reminder, and a plan is said from where the book has got to, or not at all once
         // it is finished. Posted rather than called, so no UIKit file is reached from the pure ones the Linux checks
-        // compile. A sitting is the only one that may have just taken the day to its goal (`sittingRecorded`).
+        // compile. A sitting recorded is the only one that may have just taken the day to its goal (`logChanged`).
         let center = NotificationCenter.default
-        center.addObserver(forName: ReadingLog.changed, object: nil, queue: .main) { _ in
-            Task { @MainActor in await Reminders.shared.sittingRecorded() }
+        center.addObserver(forName: ReadingLog.changed, object: nil, queue: .main) { note in
+            let recorded = note.userInfo?[ReadingLog.recordedKey] as? Bool == true
+            Task { @MainActor in await Reminders.shared.logChanged(recorded: recorded) }
         }
         center.addObserver(forName: LibraryStore.plansChanged, object: nil, queue: .main) { _ in
             Task { @MainActor in await Reminders.shared.refresh() }
@@ -58,10 +59,13 @@ final class Reminders {
         await refreshPlans()
     }
 
-    /// The log changed — a sitting recorded, taken back or put back (`ReadingLog.changed`): the nights and the
-    /// mornings are made again, and a sitting that has just taken the day to its goal says so (`noteGoal`).
-    func sittingRecorded() async {
-        await noteGoal()
+    /// The log changed — a sitting recorded, taken back or put back, a backup's merged, the log cleared
+    /// (`ReadingLog.changed`): the nights and the mornings are made again, and a sitting just recorded that has taken
+    /// the day to its goal says so (`noteGoal`). Only a recording: the day's latest sitting stays the one that crossed
+    /// the goal all day, so a sitting deleted, an undo or a restore asked again would say Goal Reached again, with its
+    /// sound, every time.
+    func logChanged(recorded: Bool) async {
+        if recorded { await noteGoal() }
         await refresh()
     }
 
@@ -121,10 +125,12 @@ final class Reminders {
     /// plan already in hand and a date that has gone all leave nothing behind.
     private func refreshPlans() async {
         guard let library else { return }
-        // what is there now, by name, so only the ones that are no longer wanted are taken back — a plan already
-        // lined up is left where it is rather than made again on every look
+        // what is there now, by name, so only the ones that are no longer wanted are taken back — and what each
+        // says, so a plan already lined up is left where it is while it still says the same thing
         let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
-        let held = Set(pending.map(\.identifier).filter { $0.hasPrefix(PlanNotice.prefix) })
+            .filter { $0.identifier.hasPrefix(PlanNotice.prefix) }
+        let held = Set(pending.map(\.identifier))
+        let saying = Dictionary(pending.map { ($0.identifier, $0.content.body) }, uniquingKeysWith: { first, _ in first })
         guard AppPrefs.noticeOn(.plan) else {
             NoticePost.cancelPending(identifiers: Array(held))
             return
@@ -135,7 +141,11 @@ final class Reminders {
         NoticePost.cancelPending(identifiers: held.subtracting(names).sorted())
         guard await NoticePost.allowed() else { return }
         var made = 0
-        for plan in wanted where !held.contains(plan.id) {
+        // one already lined up is made again when what it says has moved: the pace in it ("about 20 pages a day") is
+        // worked out from where the book was when it was lined up, and a plan set a month ahead would otherwise say
+        // the first day's pace on its morning, whatever had been read since. Made under its own name, it replaces
+        // the one there.
+        for plan in wanted where saying[plan.id] != plan.body {
             if await NoticePost.schedule(.plan, identifier: plan.id, body: plan.body, at: plan.at, book: plan.book) {
                 made += 1
             }

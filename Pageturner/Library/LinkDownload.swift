@@ -27,6 +27,11 @@ final class LinkDownload {
     var busy: Bool { state != nil }
 
     @ObservationIgnored private var transfer: LinkTransfer?
+    /// The download the bar and the sheet's row are about: from its start until its file has been imported. What a
+    /// transfer says is only heard while it is still the current one — a link replaced by another reports its
+    /// cancellation a moment later, and a file still being imported when a second link starts finishes later still;
+    /// either used to clear the second one's bar, and its file was then thrown away when it came in.
+    @ObservationIgnored private var current: UUID?
 
     private init() {}
 
@@ -35,51 +40,60 @@ final class LinkDownload {
     func start(_ url: URL, library: LibraryStore) {
         guard case .book = LinkRule.kind(of: url), let name = LinkRule.name(of: url) else { return }
         stop()
+        let token = UUID()
+        current = token
         self.name = name
         state = State()
         let transfer = LinkTransfer(
             name: name,
-            onProgress: { [weak self] received, total in self?.note(received: received, total: total) },
-            onFinish: { [weak self] result in self?.finished(result, library: library) })
+            onProgress: { [weak self] received, total in self?.note(received: received, total: total, token: token) },
+            onFinish: { [weak self] result in self?.finished(result, token: token, library: library) })
         self.transfer = transfer
         transfer.start(url)
     }
 
-    /// Call it off: the transfer stops, and the bar and the sheet's row go.
+    /// Call it off: the transfer stops, and the bar and the sheet's row go. A file already being imported is left to
+    /// finish, but no longer said on the library.
     func stop() {
         transfer?.stop()
         transfer = nil
+        current = nil
         name = nil
         state = nil
     }
 
     /// What the transfer says as it goes.
-    private func note(received: Int64, total: Int64?) {
-        guard state != nil else { return }
+    private func note(received: Int64, total: Int64?, token: UUID) {
+        guard current == token, state != nil else { return }
         let next = State(received: received, total: total)
         if state != next { state = next }
     }
 
     /// The file is in — it goes to the importer, and what came in is said on the library — or it stopped, and the
-    /// alert names what was being done (`LibraryStore.report`).
-    private func finished(_ result: Result<URL, Error>, library: LibraryStore) {
+    /// alert names what was being done (`LibraryStore.report`). A transfer that is no longer the current one is not
+    /// listened to: its file, if it brought one, is thrown away.
+    private func finished(_ result: Result<URL, Error>, token: UUID, library: LibraryStore) {
+        guard current == token else {
+            if case let .success(file) = result { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            return
+        }
         transfer = nil
         switch result {
         case let .success(file):
-            guard state != nil else {
-                try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-                return
-            }
             Task { @MainActor in
                 let added = await library.add([file])
                 try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-                guard self.state != nil else { return }
+                // cancelled, or another link started, while this one was being imported: its books are in, but the
+                // bar now belongs to the other
+                guard self.current == token else { return }
+                self.current = nil
                 self.name = nil
                 self.state = nil
                 if !added.isEmpty { IntentRouter.shared.request = .added(added) }
             }
         case let .failure(error):
             let stopped = error is CancellationError
+            current = nil
             name = nil
             state = nil
             guard !stopped else { return }
@@ -168,8 +182,9 @@ final class LinkTransfer: NSObject, URLSessionDownloadDelegate, @unchecked Senda
             report(.failure(LinkFailure(message: LinkRule.failure(for: status))))
             return
         }
-        // a sign-in or quota page answers 200 with HTML: saving it makes a book that opens as nothing
-        if response?.value(forHTTPHeaderField: "Content-Type")?.contains("text/html") == true {
+        // a sign-in or quota page answers 200 with HTML: saving it makes a book that opens as nothing — unless the
+        // link named a web page itself (`LinkRule.refusesWebPage`), which is the book
+        if LinkRule.refusesWebPage(contentType: response?.value(forHTTPHeaderField: "Content-Type"), name: name) {
             try? FileManager.default.removeItem(at: location)
             report(.failure(LinkFailure(message: "That link answered with a web page, not a book file.")))
             return

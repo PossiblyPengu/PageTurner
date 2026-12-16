@@ -71,6 +71,8 @@ struct SettingsView: View {
     private var searchableRows: [(page: SettingsDestination, title: String, symbol: String, tint: Color)] {
         var rows: [(SettingsDestination, String, String, Color)] = [
             (.bookmaster, "BookMaster", "link", .ptAccent),
+            // the app's own notifications are the reader's whether or not BookMaster is linked
+            (.notifications, "Notifications", "bell.badge.fill", .ptBrick),
             (.reading, "Reading", "book.fill", .ptDenim),
             (.bookmarks, "Bookmarks", "bookmark.fill", .ptSage),
             (.playback, "Audiobooks", "headphones", .ptAccent),
@@ -82,10 +84,7 @@ struct SettingsView: View {
             (.diagnostics, "Diagnostics", "stethoscope", .secondary),
         ]
         if bookMaster.isLinked {
-            rows.insert(contentsOf: [
-                (.notifications, "Notifications", "bell.badge.fill", .ptBrick),
-                (.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .ptDenim),
-            ], at: 1)
+            rows.insert((.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .ptDenim), at: 2)
         }
         return rows
     }
@@ -108,6 +107,11 @@ struct SettingsView: View {
             Section("Reading") {
                 row(.reading, "Reading", "book.fill", .ptDenim)
                 row(.bookmarks, "Bookmarks", "bookmark.fill", .ptSage)
+                // linked, it is with BookMaster's rows above; unlinked, the reminder, the plans, the downloads and the
+                // day's goal still have their switches, and this is where they are
+                if !bookMaster.isLinked {
+                    row(.notifications, "Notifications", "bell.badge.fill", .ptBrick)
+                }
             }
             Section("Listening") {
                 row(.playback, "Audiobooks", "headphones", .ptAccent)

@@ -95,6 +95,8 @@ struct ImportMemo {
         let at: Date
         /// The book the file made — nil while the batch that claimed it is still importing it.
         var book: UUID?
+        /// What the file at that path was when it was claimed (`stamp(of:)`): its size and when it was written.
+        var stamp: String?
     }
 
     /// What a batch found when it asked about its files.
@@ -126,10 +128,10 @@ struct ImportMemo {
         return entries[url]?.book
     }
 
-    /// Remember that a batch just made `book` from `url`.
+    /// Remember that a batch just made `book` from `url` — with what the file was when its batch claimed it.
     mutating func remember(_ url: URL, made book: UUID, at now: Date) {
         prune(at: now)
-        entries[url] = Entry(at: now, book: book)
+        entries[url] = Entry(at: now, book: book, stamp: entries[url]?.stamp)
     }
 
     /// Let a claimed file go — its import failed, or it was refused as a book already — so a later pick is tried again.
@@ -140,22 +142,39 @@ struct ImportMemo {
     /// Split a batch's files and **claim** the ones to import: the claim is taken when the import starts, not when it
     /// lands, so a file picked twice while its own copy is still being written is imported once. `known` files are
     /// answered with the book they made; `busy` ones belong to another batch that has not finished yet.
-    mutating func divide(_ urls: [URL], at now: Date) -> Division {
+    ///
+    /// A path is the same file only while it holds the same thing (`stamp`). The picker's copies and "Open in"'s all
+    /// land in one folder under the file's own name, and each is removed once its book is in — so a second
+    /// `download.epub` from another folder, a minute later, comes in at the very path the first one did. Taken for
+    /// the first by its path alone, it was answered with the first book and never imported.
+    mutating func divide(_ urls: [URL], at now: Date, stamp: (URL) -> String? = { _ in nil }) -> Division {
         prune(at: now)
         var division = Division()
         for url in urls {
-            if let entry = entries[url] {
+            let mark = stamp(url)
+            if let entry = entries[url], entry.stamp == mark {
                 if let book = entry.book {
                     division.known.append((url, book))
                 } else {
                     division.busy.append(url)
                 }
             } else {
-                entries[url] = Entry(at: now, book: nil)
+                entries[url] = Entry(at: now, book: nil, stamp: mark)
                 division.fresh.append(url)
             }
         }
         return division
+    }
+
+    /// What a file is, cheaply, for telling apart two files that came in at one path: its size and when it was
+    /// written — nil when it cannot be read, so a path that cannot be stamped is told by the path alone.
+    static func stamp(of url: URL) -> String? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
+        else { return nil }
+        if values.isDirectory == true { return "folder" }
+        guard let size = values.fileSize else { return nil }
+        let written = values.contentModificationDate?.timeIntervalSince1970 ?? 0
+        return "\(size)@\(written)"
     }
 
     /// Entries older than what they are worth go — a recount of what is left is all it costs, and there are never many.

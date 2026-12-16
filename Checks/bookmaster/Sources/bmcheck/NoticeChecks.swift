@@ -44,8 +44,12 @@ func noticeChecks() {
           NoticeKind.destination(.plan, info: named) == .book(dune)
               && NoticeKind.destination(.download, info: named) == .book(dune)
               && NoticeKind.destination(.downloadFailed, info: named) == .book(dune))
-    check("a reminder with no book in it just brings the app to the front",
-          NoticeKind.destination(.read, info: [:]) == .together)
+    check("a reminder with no book in it opens the library — the shelf it says is waiting — not BookMaster's Together",
+          NoticeKind.destination(.read, info: [:]) == .library)
+    check("…and none of the app's own leads to Together, linked or not",
+          [NoticeKind.read, .plan, .download, .downloadFailed, .timer, .goal].allSatisfy {
+              NoticeKind.destination($0, info: [:]) != .together
+          })
     check("a pile of things is not one of them, so it opens the list",
           NoticeKind.destination(.together, info: [NoticeKind.itemKey: "batch"]) == .item("batch"))
     check("a suggestion that named nothing goes to Together",
@@ -53,9 +57,14 @@ func noticeChecks() {
     check("the test goes to Together, where what is waiting is",
           NoticeKind.destination(.pushTest, info: [:]) == .together
               && NoticeKind.destination(.pushTest, info: [NoticeKind.itemKey: "x"]) == .together)
-    check("the day's goal names no book either, so it goes to Together too",
-          NoticeKind.destination(.goal, info: [:]) == .together
-              && NoticeKind.destination(.goal, info: named) == .together)
+    check("the day's goal opens the Reading tab, where the day's goal is",
+          NoticeKind.destination(.goal, info: [:]) == .reading
+              && NoticeKind.destination(.goal, info: named) == .reading)
+
+    section("Where each switch starts")
+    check("the evening reminder starts off, as its switch in Settings shows it — the rest start on",
+          !AppPrefs.noticeDefault(.read)
+              && [NoticeKind.plan, .download, .downloadFailed, .goal].allSatisfy { AppPrefs.noticeDefault($0) })
 
     section("Shown with the app in front")
     check("a suggestion is never one — the banner already said it",

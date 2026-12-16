@@ -49,6 +49,16 @@ func linkRuleChecks() {
     check("another code says which", LinkRule.failure(for: 418) == "The server answered 418.")
     check("a server that broke says so", LinkRule.failure(for: 503) == "The server could not give the file (it answered 503).")
 
+    section("A web page that answered instead of the book")
+    check("a sign-in page answering an .epub link is refused",
+          LinkRule.refusesWebPage(contentType: "text/html; charset=utf-8", name: "Dune.epub"))
+    check("an .html or .htm link is the book, sent as text/html, and is taken",
+          !LinkRule.refusesWebPage(contentType: "text/html", name: "2701-h.htm")
+              && !LinkRule.refusesWebPage(contentType: "TEXT/HTML", name: "moby.HTML"))
+    check("a file that is not HTML is never refused for it",
+          !LinkRule.refusesWebPage(contentType: "application/epub+zip", name: "Dune.epub")
+              && !LinkRule.refusesWebPage(contentType: nil, name: "Dune.epub"))
+
     section("A typed link")
     check("a scheme-less address is https",
           LinkRule.url(from: "gutenberg.org/ebooks/2701.epub")?.absoluteString

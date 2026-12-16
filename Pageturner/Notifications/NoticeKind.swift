@@ -130,20 +130,28 @@ enum NoticeKind: String, CaseIterable {
         case book(UUID)
         /// The inbox item it stands for.
         case item(String)
-        /// The Together tab, for one that names nothing.
+        /// The Together tab, for a BookMaster one that names nothing.
         case together
+        /// The Reading tab: where the day's goal is shown.
+        case reading
+        /// The library: the app's own that names no book — "Your shelf is waiting".
+        case library
     }
 
     /// Where a tap on one of this kind leads, read from what it carries. Every kind but a BookMaster item names
-    /// the book it is about; an item opens itself; anything that named nothing — a pile ("3 new things"), a test —
-    /// goes to Together.
+    /// the book it is about; an item opens itself; a BookMaster one that named nothing — a pile ("3 new things"), a
+    /// test — goes to Together. The app's own are not BookMaster's and never lead there, linked or not: one that names
+    /// no book (the reminder with nothing in progress) opens the library, and Goal Reached the Reading tab, where the
+    /// day's goal is.
     static func destination(_ kind: NoticeKind, info: [String: String]) -> Destination {
         switch kind {
         case .read, .plan, .download, .downloadFailed, .timer:
-            return info[bookKey].flatMap(UUID.init(uuidString:)).map(Destination.book) ?? .together
+            return info[bookKey].flatMap(UUID.init(uuidString:)).map(Destination.book) ?? .library
         case .together:
             return info[itemKey].map(Destination.item) ?? .together
-        case .goal, .pushTest:
+        case .goal:
+            return .reading
+        case .pushTest:
             return .together
         }
     }

@@ -23,6 +23,10 @@ final class ReadingLog: ObservableObject {
     /// log (`Reminders` listens), and it is posted rather than called so this file needs nothing of UIKit — the pure
     /// checks compile it.
     static let changed = Notification.Name("io.github.possiblypengu.pageturner.reading-log-changed")
+    /// In `changed`'s `userInfo`, true when it was a sitting just recorded — the only change that can take the day to
+    /// its goal. A sitting taken back, put back, a backup merged or the log cleared leaves the day where it was, and
+    /// must not say Goal Reached again (`Reminders.logChanged`).
+    static let recordedKey = "recorded"
 
     /// Sittings older than this are dropped when the log is saved.
     private static let keepDays = 800
@@ -75,8 +79,9 @@ final class ReadingLog: ObservableObject {
             voiceMinutes: part?.minutes, voiceMinutesAt1x: part?.minutesAt1x, voiceSpan: part?.span))
         save()
         // the day this was on now counts as read: the reminder's nights are made again from it, and a book's plan is
-        // said from where it has got to (`Reminders`, in the app's own target)
-        NotificationCenter.default.post(name: Self.changed, object: nil)
+        // said from where it has got to (`Reminders`, in the app's own target) — and this sitting may have just taken
+        // the day to its goal
+        NotificationCenter.default.post(name: Self.changed, object: nil, userInfo: [Self.recordedKey: true])
     }
 
     /// Take one sitting out of the log, with Undo for a few seconds (`RemovalUndoHost`, the note a book's removal

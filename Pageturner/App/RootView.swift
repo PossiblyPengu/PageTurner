@@ -169,6 +169,8 @@ struct RootView: View {
             } else {
                 BookFilePicker.shared.present { await addFiles($0) }
             }
+        case let .show(tab):
+            router.tab = tab
         case .openDownloaded, .bookFinished, .added:
             break   // handled above
         case let .switchVersion(id, page, chapter, progression):

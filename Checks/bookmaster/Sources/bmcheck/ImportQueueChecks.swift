@@ -238,6 +238,37 @@ func runImportQueueChecks() {
           landed.divide([a], at: start.addingTimeInterval(90)).known.map(\.book) == [book])
     check("until its window is over", landed.divide([a], at: start.addingTimeInterval(200)).fresh == [a])
 
+    // the picker's copies and "Open in"'s land in one folder under the file's own name, and go once their book is in:
+    // two different books called download.epub come in at one path, a minute apart
+    var copies = ImportMemo()
+    let copied = URL(fileURLWithPath: "/tmp/io.github.possiblypengu.pageturner-Inbox/download.epub")
+    _ = copies.divide([copied], at: start, stamp: { _ in "1000@5" })
+    copies.remember(copied, made: book, at: start.addingTimeInterval(2))
+    let sameAgain = copies.divide([copied], at: start.addingTimeInterval(30), stamp: { _ in "1000@5" })
+    check("the same file at that path a moment later is answered with its book",
+          sameAgain.known.map(\.book) == [book] && sameAgain.fresh.isEmpty, "\(sameAgain)")
+    let anotherBook = copies.divide([copied], at: start.addingTimeInterval(60), stamp: { _ in "2400@9" })
+    check("another book come in at the same path is imported, not answered with the first",
+          anotherBook.fresh == [copied] && anotherBook.known.isEmpty && anotherBook.busy.isEmpty, "\(anotherBook)")
+    let newBook = UUID()
+    copies.remember(copied, made: newBook, at: start.addingTimeInterval(62))
+    check("and is then the book that path answers",
+          copies.divide([copied], at: start.addingTimeInterval(70), stamp: { _ in "2400@9" }).known.map(\.book) == [newBook])
+
+    // the stamp itself, on real files: a file rewritten with other bytes is another stamp
+    let stampDir = FileManager.default.temporaryDirectory.appendingPathComponent("memo-stamp-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: stampDir, withIntermediateDirectories: true)
+    let stamped = stampDir.appendingPathComponent("download.epub")
+    try? Data(repeating: 1, count: 1000).write(to: stamped)
+    let firstStamp = ImportMemo.stamp(of: stamped)
+    try? Data(repeating: 2, count: 2400).write(to: stamped)
+    let secondStamp = ImportMemo.stamp(of: stamped)
+    check("a file's stamp is its size and when it was written",
+          firstStamp != nil && secondStamp != nil && firstStamp != secondStamp,
+          "\(firstStamp ?? "nil") / \(secondStamp ?? "nil")")
+    check("a file that is not there has none", ImportMemo.stamp(of: stampDir.appendingPathComponent("gone.epub")) == nil)
+    try? FileManager.default.removeItem(at: stampDir)
+
     section("What an import call brought")
 
     let one = UUID()

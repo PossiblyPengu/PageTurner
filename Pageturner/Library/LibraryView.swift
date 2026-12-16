@@ -1096,9 +1096,8 @@ struct LibraryView: View {
     /// Finished, the way one book's Mark as Finished does it: the place goes to the end and BookMaster is told. The file
     /// stays — clearing finished books is a Settings sweep, not a side effect of ticking five of them.
     private func finishedSelected() {
-        for book in selectedBooks where (book.progression ?? 0) < BulkStatus.finishedMargin {
-            library.markFinished(book.id)
-        }
+        // one call for the lot, so one Undo puts every one back (`LibraryStore.markFinished(_:)`)
+        library.markFinished(selectedBooks.filter { ($0.progression ?? 0) < BulkStatus.finishedMargin }.map(\.id))
         endSelecting()
     }
 

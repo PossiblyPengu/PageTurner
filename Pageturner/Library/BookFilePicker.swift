@@ -21,11 +21,24 @@ final class BookFilePicker: NSObject, UIDocumentPickerDelegate {
     /// Puts the picker up. `add` is given the copies of the files chosen once the picker has gone — so the library's
     /// "Added …" and any report show over the page — and is not called if the picker is cancelled. The copies are
     /// removed once it returns.
+    ///
+    /// The screen to put it over is waited for, for a few seconds: the Home Screen's Add Books on a cold launch asks
+    /// before the window has a root on screen, and a picker presented then is refused by UIKit without a word — the
+    /// library came up with no picker. `.fileImporter` was state SwiftUI put up once it could; this waits the same way.
     func present(_ add: @escaping ([URL]) async -> Void) {
-        guard let top = Self.top() else {
+        Task { @MainActor in
+            for _ in 0 ..< 50 {
+                if let top = Self.top(), top.viewIfLoaded?.window != nil, !top.isBeingPresented, !top.isBeingDismissed {
+                    show(over: top, add)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
             Log.error("import", "no screen to put the file picker up over")
-            return
         }
+    }
+
+    private func show(over top: UIViewController, _ add: @escaping ([URL]) async -> Void) {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: Self.types, asCopy: true)
         picker.allowsMultipleSelection = true
         picker.shouldShowFileExtensions = true
@@ -66,10 +79,11 @@ final class BookFilePicker: NSObject, UIDocumentPickerDelegate {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// The screen showing now: the window's root, or whatever it has put up over itself (a sheet).
+    /// The screen showing now: the window's root, or whatever it has put up over itself (a sheet). Only a scene in
+    /// front: one still coming up has nothing a picker can go over yet.
     private static func top() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let scene = scenes.first { $0.activationState == .foregroundActive }
         var controller = scene?.keyWindow?.rootViewController
         while let presented = controller?.presentedViewController, !presented.isBeingDismissed { controller = presented }
         return controller

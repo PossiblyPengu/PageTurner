@@ -47,4 +47,22 @@ func pageNumbersChecks() {
     } else {
         check("a cache of pages is kept as it is", false)
     }
+
+    section("An EPUB's page list, placed in the book")
+    // three files, beginning at 0, 0.4 and 0.7 of the book: two pages in the first, three in the second, one in the last
+    let starts = [0.0, 0.4, 0.7]
+    let placed = PageNumbers.spread(files: [0, 0, 1, 1, 1, 2], starts: starts)
+    check("one place for every entry", placed.count == 6, "\(placed)")
+    check("a file's first page is where the file begins",
+          placed[0] == 0 && abs(placed[2] - 0.4) < 1e-9 && abs(placed[5] - 0.7) < 1e-9, "\(placed)")
+    check("its other pages spread evenly through it, before the next file",
+          abs(placed[1] - 0.2) < 1e-9 && abs(placed[3] - 0.5) < 1e-9 && abs(placed[4] - 0.6) < 1e-9, "\(placed)")
+    check("so the page a place is on is the list's own page",
+          PageNumbers.page(at: 0.55, in: placed) == 4 && PageNumbers.page(at: 0.95, in: placed) == 6)
+    let gap = PageNumbers.spread(files: [0, nil, 1], starts: [0, 0.5])
+    check("an entry whose file is not in the book keeps its number, at the place before it",
+          gap == [0, 0, 0.5], "\(gap)")
+    check("a file named past the book is not in it either",
+          PageNumbers.spread(files: [0, 7], starts: [0, 0.5]) == [0, 0])
+    check("no files, no places", PageNumbers.spread(files: [0, 1], starts: []).isEmpty)
 }

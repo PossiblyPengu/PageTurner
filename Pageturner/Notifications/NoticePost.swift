@@ -45,11 +45,12 @@ enum NoticePost {
         return granted
     }
 
-    /// A notification's content, worded the way its kind is.
-    static func notification(_ kind: NoticeKind, body: String, book: UUID? = nil, item: String? = nil,
-                             sound: UNNotificationSound? = .default) -> UNMutableNotificationContent {
+    /// A notification's content, worded the way its kind is. `title` is the bold line when the thing told has one of
+    /// its own — a BookMaster item's "Alex suggested a book", "5 new things on BookMaster" — and the kind's otherwise.
+    static func notification(_ kind: NoticeKind, title: String? = nil, body: String, book: UUID? = nil,
+                             item: String? = nil, sound: UNNotificationSound? = .default) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = kind.title
+        content.title = title.flatMap { $0.isEmpty ? nil : $0 } ?? kind.title
         content.body = body
         content.sound = sound
         content.threadIdentifier = kind.thread
@@ -65,7 +66,7 @@ enum NoticePost {
     /// (the inbox's "already announced" set) can leave an undelivered one for the next look instead of losing it.
     @discardableResult
     static func now(
-        _ kind: NoticeKind, body: String, book: UUID? = nil, item: String? = nil,
+        _ kind: NoticeKind, title: String? = nil, body: String, book: UUID? = nil, item: String? = nil,
         id: String? = nil, moment: Moment? = nil
     ) async -> Bool {
         // read here rather than as a default argument: a default argument is evaluated outside the actor, where the
@@ -79,7 +80,7 @@ enum NoticePost {
                                             planLive: moment.planLive) {
             return false
         }
-        let what = notification(kind, body: body, book: book, item: item)
+        let what = notification(kind, title: title, body: body, book: book, item: item)
         do {
             try await UNUserNotificationCenter.current().add(UNNotificationRequest(
                 identifier: id ?? (kind.prefix + UUID().uuidString), content: what, trigger: nil))

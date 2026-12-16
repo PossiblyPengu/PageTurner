@@ -86,7 +86,8 @@ enum AppPrefs {
 
     /// Whether the app's own notifications are wanted, one switch each (`NoticeKind.listed`, Settings → Notifications).
     /// The two switches that were here before they were one list keep their own keys, so an install that had asked
-    /// for the evening reminder keeps it. Everything else starts on: they only come when something really happened.
+    /// for the evening reminder keeps it. The reminder starts off — it comes every night whether anything happened or
+    /// not, so the reader asks for it — and everything else starts on: they only come when something really happened.
     /// A BookMaster suggestion, the test and a reading timer are not the reader's to turn off, so they always answer
     /// true.
     static func noticeOn(_ kind: NoticeKind) -> Bool {
@@ -94,9 +95,17 @@ enum AppPrefs {
         case .together, .pushTest, .timer:
             return true
         default:
-            // the switches in the page are kept under exactly these keys, so the two cannot disagree about one
-            return defaults.object(forKey: noticeKey(kind)) as? Bool ?? true
+            // the switches in the page are kept under exactly these keys, and start where their `@AppStorage` does
+            // (`noticeDefault`), so the two cannot disagree about one — the reminder read as on here while its switch
+            // showed off lined up a week of nights nobody had asked for
+            return defaults.object(forKey: noticeKey(kind)) as? Bool ?? noticeDefault(kind)
         }
+    }
+
+    /// Where a listed kind's switch starts before the reader has touched it: the reminder off, the rest on. The
+    /// switches in Settings → Notifications start at the same values.
+    static func noticeDefault(_ kind: NoticeKind) -> Bool {
+        kind != .read
     }
 
     /// The key its switch keeps it under — a listed kind's only.

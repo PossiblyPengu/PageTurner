@@ -30,4 +30,33 @@ enum PageNumbers {
         let spot = spots[page - 1]
         return spot.isFinite ? min(max(spot, 0), 1) : nil
     }
+
+    /// Where each entry of an EPUB's page list begins in the whole book, 0…1, one place per entry. Readium places a
+    /// page-list link only in its file: its `locate(link)` names the file and the fragment, never the share of the
+    /// book (Readium 3.11's `totalProgression` is nil there), so every entry was skipped and no EPUB ever showed a
+    /// page number. It is worked out here from where each file of the book begins (`starts`, one per reading-order
+    /// file, the first file first): the entries in one file spread evenly through it, in their own order — a print
+    /// page is about as long as the next. `files[i]` is the reading-order index of entry i's file; an entry whose
+    /// file is not in the book takes the place of the one before it, so the list keeps one place per entry and the
+    /// footer's page n is the page list's n — the one Book Info's Go to Page opens.
+    static func spread(files: [Int?], starts: [Double]) -> [Double] {
+        guard !starts.isEmpty else { return [] }
+        func clamped(_ value: Double) -> Double { value.isFinite ? min(max(value, 0), 1) : 0 }
+        var counts: [Int: Int] = [:]
+        for case let file? in files where starts.indices.contains(file) { counts[file, default: 0] += 1 }
+        var seen: [Int: Int] = [:]
+        var spots: [Double] = []
+        for file in files {
+            guard let file, let count = counts[file] else {
+                spots.append(spots.last ?? 0)
+                continue
+            }
+            let from = clamped(starts[file])
+            let to = file + 1 < starts.count ? max(clamped(starts[file + 1]), from) : 1
+            let nth = seen[file, default: 0]
+            seen[file] = nth + 1
+            spots.append(from + (to - from) * Double(nth) / Double(count))
+        }
+        return spots
+    }
 }
