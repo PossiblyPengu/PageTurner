@@ -41,7 +41,11 @@ enum LibrarySearchCache {
     }
 
     private static func file(for query: String, stamp: Int) -> URL {
-        let name = query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? query
+        // a slash would make a folder of the query (one that is not there, so its answer was never kept): the
+        // query is escaped without it, the stamp before it keeping the file one name
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/")
+        let name = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
         return directory.appendingPathComponent("\(stamp)-\(name).json")
     }
 }

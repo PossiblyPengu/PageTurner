@@ -17,7 +17,10 @@ func linkRuleChecks() {
           LinkRule.kind(of: url("https://example.org/opds")) == .catalogue
               && LinkRule.kind(of: url("http://192.168.1.20:8080/opds")) == .catalogue
               && LinkRule.kind(of: url("https://example.org/catalog.opds")) == .catalogue)
-    check("a page ending in a slash is not a file", LinkRule.kind(of: url("https://example.org/books/")) == nil)
+    check("a page ending in a slash is not a file",
+          LinkRule.kind(of: url("https://example.org/books/")) == nil
+              && LinkRule.kind(of: url("https://example.org/Dune.epub/")) == nil
+              && LinkRule.kind(of: url("https://example.org/Dune.epub/?x=1")) == nil)
     check("a kind the importer does not read is no file",
           LinkRule.kind(of: url("https://example.org/book.mobi")) == nil
               && LinkRule.kind(of: url("https://example.org/cover.jpg")) == nil)

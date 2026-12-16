@@ -127,9 +127,18 @@ struct RemovalUndoHost: View {
         }
         .ptAnimation(.smooth(duration: 0.3),
                      value: library.undoable?.id ?? log.undoable?.id ?? library.finishedUndo?.id)
+        // one note at a time: whichever undo is offered last takes the note, and the ones before it stand — a
+        // removal takes it from a finish or a sitting, a sitting from a removal or a finish, and a finish from both.
+        // Without this, the note taken from stayed set and came back when the newer one timed out, with a fresh
+        // eight seconds of its own.
+        .onChange(of: library.undoable?.id) { _, id in
+            if id != nil { log.finishRemoval(); library.finishFinishedUndo() }
+        }
         .onChange(of: log.undoable?.id) { _, id in
-            // a sitting taken back out of the log takes the note from a finish: the finish stands
-            if id != nil { library.finishFinishedUndo() }
+            if id != nil { library.finishRemoval(); library.finishFinishedUndo() }
+        }
+        .onChange(of: library.finishedUndo?.id) { _, id in
+            if id != nil { library.finishRemoval(); log.finishRemoval() }
         }
     }
 }

@@ -28,7 +28,9 @@ enum WordStudy {
     static func graded(_ word: SavedWord, knew: Bool, now: Date) -> SavedWord {
         var graded = word
         if knew {
-            let box = min((word.box ?? 0) + 1, intervals.count)
+            // a box from elsewhere (a backup, a hand-edited file) is held to the boxes there are: one before the
+            // first is none yet, and one past the last is the last — never an index that traps
+            let box = min(max(word.box ?? 0, 0), intervals.count - 1) + 1
             graded.box = box
             graded.dueAt = now.addingTimeInterval(intervals[box - 1])
         } else {

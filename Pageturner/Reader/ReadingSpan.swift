@@ -41,9 +41,11 @@ struct ReadingSpan: Equatable {
         }
     }
 
-    /// A new sitting begins: the count starts again, from wherever the book is.
+    /// A new sitting begins: the count starts again, from wherever the book is. A jump that was still in flight is
+    /// forgotten — the next place reported is a page of the new sitting, not where that jump landed.
     mutating func restart(at progression: Double?) {
         span = 0
+        landing = false
         if let progression { last = progression }
     }
 

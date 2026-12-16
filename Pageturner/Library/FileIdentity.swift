@@ -19,8 +19,12 @@ enum FileIdentity {
 
     /// What a file is, from its size and its two ends — nil when it cannot be read. A file no bigger than one sample has
     /// its whole self in both ends.
+    ///
+    /// Read through `FileManager`, not `URL.resourceValues`: those are cached on the URL instance, so a file rewritten
+    /// at one path (picked again in the picker's folder) kept the size it had at first.
     static func fingerprint(of url: URL) -> Fingerprint? {
-        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return nil }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = (attributes[.size] as? NSNumber)?.intValue else { return nil }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         let head = (try? handle.read(upToCount: sample)) ?? Data()

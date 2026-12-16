@@ -876,7 +876,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   definition from Wiktionary's REST API when saved (`WordDefinitions`, only the word is sent, a Wikimedia-style
   User-Agent; "" marks "looked, none", nil "not asked yet", so a failure offline is retried when the list next opens).
   In the reader the definition goes onto the reader's own `book` copy, or its next save would undo it. Review: boxes of
-  1/3/7/16/35/90 days (`WordStudy.graded`), a word not known comes round again in the same review. A swipe adds the
+  1/3/7/16/35/90 days (`WordStudy.graded`), a word not known comes round again in the same review; a box a backup or a
+  hand-edited file carried is held to the boxes there are, never an index that traps. A swipe adds the
   reader's own meaning. The search finds a word by the word, the meaning saved with it, its line of context and its
   book's title — not by the definition Wiktionary gave it.
 - Series (`Library/SeriesShelf.swift`, Linux-checked): the library's "Series" shelf chip shows each series under its
@@ -1025,7 +1026,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   was made): marking a book finished — Book Info's Status, a cover's hold menu, the select bar — or reading or hearing it
   to its end (`saveReading`, `mutate`) keeps the record as it was before, and `RemovalUndoHost` puts up the shell's glass
   `UndoNote` — “Dune” marked finished · Undo, or “5 books marked finished” for the select bar's, one Undo for the lot
-  (`markFinished(_ ids:)`) — for eight seconds. Undo (`undoFinished`) puts each book back as it was — its
+  (`markFinished(_ ids:)`) — for eight seconds; a removal or a sitting taken back is one note at a time with it: whichever
+  undo is offered last takes the note (`RemovalUndoHost`), and the others stand (a removal's files deleted, a sitting's
+  kept). Undo (`undoFinished`) puts each book back as it was — its
   place, locator, audio position, plan, set-aside and the BookMaster percent and status it had — pushes that place back to
   BookMaster (below the finished margin) so the shelf says reading again rather than read, and lines the plan's morning up
   again (`plansChanged`). When the note goes (`finishFinishedUndo`), or another undo takes the note — a removal's or a
@@ -1087,7 +1090,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   alike. The import memory claims a file when its import **starts** (`ImportMemo.divide`), not when it lands, so two
   batches running at once cannot both import it; the claim is released when the import fails or the file is a book
   already, and forgotten by itself if the app closed mid-import. A path is the same file only while it holds the same thing
-  (`ImportMemo.stamp`: size and date written): the picker's copies and "Open in"'s land in one folder under their own names
+  (`ImportMemo.stamp`: size and date written, read through `FileManager` — a `URL` answers `resourceValues` with the values
+  it read the first time, so the same address rewritten kept the stamp it had at first — as `FileIdentity` and
+  `SpotlightSignature` do): the picker's copies and "Open in"'s land in one folder under their own names
   and are removed once in, so another book of the same name a minute later comes in at the same path and is imported.
 - Saved words (`SavedWord` in the Book model region, `Library/SavedWordsView.swift`): "Save Word" in the selection menu keeps
   the word and a line of context on the book; the list opens iOS's dictionary. `Highlight.quoted` stops "Send new highlights
@@ -1104,7 +1109,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   book there through `OpenAt.request(locatorJSON, for:)` — closing the reader first when it is that book already.
   What each query found is kept on disk in `Library/LibrarySearchCache.swift` under `Application Support/SearchCache`,
   keyed by query + the library's stamp (`library.books.count`), so reopening the app answers a typed-again query without
-  opening a book; a book added or removed stamps it stale and the walk runs once more. Nothing is indexed between launches
+  opening a book; a query with a slash in it is escaped (a slash made a folder that was not there, so its answer was never
+  kept); a book added or removed stamps it stale and the walk runs once more. Nothing is indexed between launches
   except those answers — opening every book still costs a few seconds on a large library on a new query, and the list fills
   as it goes ("Found in 3 of 12 books so far"). Audio-only books are skipped (no text to find).
   The same query finds **highlights and notes** too (`LibrarySearch.found`, `Found`, Linux-checked): a section under the

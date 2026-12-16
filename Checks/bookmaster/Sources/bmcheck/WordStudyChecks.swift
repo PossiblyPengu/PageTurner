@@ -46,4 +46,17 @@ func runWordStudyChecks() {
     check("the due ones, longest waiting first", WordStudy.due([fresh, later, waiting, old], now: now).map(\.word) == ["old", "waiting", "fresh"],
           WordStudy.due([fresh, later, waiting, old], now: now).map(\.word).joined(separator: ","))
     check("and no more than asked", WordStudy.due([fresh, waiting, old], now: now, limit: 2).count == 2)
+
+    // a box a backup or a hand-edited file carried: held to the boxes there are, never an index that traps
+    var behind = SavedWord(word: "behind", createdAt: now)
+    behind.box = -3
+    let behindGraded = WordStudy.graded(behind, knew: true, now: now)
+    check("a box before the first is reviewed as the first",
+          behindGraded.box == 1 && behindGraded.dueAt == now.addingTimeInterval(86_400), "\(behindGraded.box ?? -1)")
+    var ahead = SavedWord(word: "ahead", createdAt: now)
+    ahead.box = Int.max
+    let aheadGraded = WordStudy.graded(ahead, knew: true, now: now)
+    check("a box past the last is the last, not an overflow",
+          aheadGraded.box == WordStudy.intervals.count
+              && aheadGraded.dueAt == now.addingTimeInterval(WordStudy.intervals.last ?? 0))
 }

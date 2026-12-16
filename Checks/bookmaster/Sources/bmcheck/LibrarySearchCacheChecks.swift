@@ -29,4 +29,8 @@ func librarySearchCacheChecks() {
         LibrarySearchCache.write(hits, for: "sand", stamp: stamp)
         return LibrarySearchCache.read("sand", stamp: stamp)?.count == 1
     }())
+    check("a query with a slash in it is kept too, not looked for in a folder", {
+        LibrarySearchCache.write(hits, for: "a/b", stamp: stamp)
+        return LibrarySearchCache.read("a/b", stamp: stamp)?.map(\.title) == ["Dune"]
+    }())
 }

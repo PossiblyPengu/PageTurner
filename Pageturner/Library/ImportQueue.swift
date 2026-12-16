@@ -169,12 +169,13 @@ struct ImportMemo {
     /// What a file is, cheaply, for telling apart two files that came in at one path: its size and when it was
     /// written — nil when it cannot be read, so a path that cannot be stamped is told by the path alone.
     static func stamp(of url: URL) -> String? {
-        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
-        else { return nil }
-        if values.isDirectory == true { return "folder" }
-        guard let size = values.fileSize else { return nil }
-        let written = values.contentModificationDate?.timeIntervalSince1970 ?? 0
-        return "\(size)@\(written)"
+        // Read the file itself each time: a `URL` answers `resourceValues` with the values it read the first
+        // time, so the same URL object rewritten in the picker's folder kept the stamp it had at first.
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        if (attributes[.type] as? FileAttributeType) == .typeDirectory { return "folder" }
+        guard let size = attributes[.size] as? NSNumber else { return nil }
+        let written = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(size.int64Value)@\(written)"
     }
 
     /// Entries older than what they are worth go — a recount of what is left is all it costs, and there are never many.

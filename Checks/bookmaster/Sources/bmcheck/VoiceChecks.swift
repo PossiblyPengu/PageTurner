@@ -214,4 +214,10 @@ func runReadingSpanChecks() {
     check("a new sitting starts from nothing", fresh.span == 0)
     fresh.moved(to: 0.42)
     check("…counting from where the book is", abs(fresh.span - 0.01) < 1e-9)
+
+    var midJump = ReadingSpan(startingAt: 0.4)
+    midJump.jumped()
+    midJump.restart(at: 0.4)
+    midJump.moved(to: 0.41)
+    check("a jump still in flight when a sitting begins is not waited for", abs(midJump.span - 0.01) < 1e-9)
 }

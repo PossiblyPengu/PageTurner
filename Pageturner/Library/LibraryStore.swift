@@ -1620,7 +1620,10 @@ final class LibraryStore: ObservableObject {
     }
 
     private static func fileSize(_ url: URL) -> Int? {
-        (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        // through `FileManager`, not `URL.resourceValues`: those are cached on the URL instance
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { return nil }
+        return size.intValue
     }
 
     // MARK: - Changes

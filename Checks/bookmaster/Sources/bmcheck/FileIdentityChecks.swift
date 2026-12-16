@@ -51,4 +51,13 @@ func fileIdentityChecks() {
           FileIdentity.fingerprint(of: small) == FileIdentity.fingerprint(of: smallAgain))
     check("and a small one that differs is not it",
           FileIdentity.fingerprint(of: small) != FileIdentity.fingerprint(of: smallOther))
+
+    // a file rewritten at one URL (the picker's folder, the same name): its size is read again, not the URL's first
+    let rewritten = write("rewritten.epub", big)
+    let before = FileIdentity.fingerprint(of: rewritten)
+    try? Data(repeating: 7, count: FileIdentity.sample * 2).write(to: rewritten)
+    let after = FileIdentity.fingerprint(of: rewritten)
+    check("a file rewritten at the same path is another file, its size read afresh",
+          before != nil && after != nil && before != after && after?.size == FileIdentity.sample * 2,
+          "\(before?.size ?? -1) / \(after?.size ?? -1)")
 }

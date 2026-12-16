@@ -33,6 +33,12 @@ enum LinkRule {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil else {
             return nil
         }
+        // a link ending in a slash is a page, not a file — even one whose last part carries an extension:
+        // `URL.path` drops the trailing slash, so the address itself says where the path ends
+        if let path = url.absoluteString.split(separator: "?", maxSplits: 1).first?
+            .split(separator: "#", maxSplits: 1).first, path.hasSuffix("/") {
+            return nil
+        }
         let last = url.lastPathComponent.lowercased()
         let ext = url.pathExtension.lowercased()
         if last == "opds" || ext == "opds" { return .catalogue }
