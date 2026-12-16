@@ -26,7 +26,7 @@ final class ReadingLog: ObservableObject {
     /// In `changed`'s `userInfo`, true when it was a sitting just recorded — the only change that can take the day to
     /// its goal. A sitting taken back, put back, a backup merged or the log cleared leaves the day where it was, and
     /// must not say Goal Reached again (`Reminders.logChanged`).
-    static let recordedKey = "recorded"
+    nonisolated static let recordedKey = "recorded"
 
     /// Sittings older than this are dropped when the log is saved.
     private static let keepDays = 800
