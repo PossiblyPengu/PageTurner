@@ -12,7 +12,7 @@ import Foundation
 enum BMLinkURL {
     static let scheme = "turnleaf"
     static let bookMasterHost = "bookmaster.pages.dev"
-    static let turnleafHost = "turnleaf.pages.dev"
+    static let turnleafHost = "turnleaf-app.pages.dev"
 
     /// Where the flow starts: BookMaster's link page, told which build is asking
     /// (a host BookMaster allows sending the code back to).

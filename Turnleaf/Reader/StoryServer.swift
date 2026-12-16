@@ -1,11 +1,11 @@
 import Foundation
 
 /// The Story So Far and Who's This? where Apple's model won't answer: `functions/api/story.js` on
-/// turnleaf.pages.dev, an open model on Cloudflare Workers AI. Only the request's own text is sent — the same
+/// turnleaf-app.pages.dev, an open model on Cloudflare Workers AI. Only the request's own text is sent — the same
 /// text up to the reader's place Apple's model gets — and the BookMaster username and device key are the credential,
 /// which the server checks with BookMaster.
 enum StoryServer {
-    static let url = URL(string: "https://turnleaf.pages.dev/api/story")!
+    static let url = URL(string: "https://turnleaf-app.pages.dev/api/story")!
     /// Settings → Reading, "Summarize What Apple Won’t"; on unless turned off.
     static let allowedKey = "storyServer"
 

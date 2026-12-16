@@ -61,11 +61,11 @@ entitlement — FlareStore's distribution plans do — but nothing sends to it y
 
 The app isn't on the App Store. **Every green build on `main` is a release**: GitHub's [latest release](https://github.com/PossiblyPengu/Turnleaf/releases/latest) is the newest, and each carries an unsigned `Turnleaf.ipa`. Its version is the project's major.minor and the build number — 2.20.495 — so it only rises.
 
-Install it on the phone with [FlareStore](https://flarestore.app), which needs no computer: add Turnleaf's source once (**App Repositories** → `https://turnleaf.pages.dev/flarestore.json`, or the **Add to FlareStore** button on [turnleaf.pages.dev](https://turnleaf.pages.dev/about.html)) and pick a build. FlareStore signs it with your certificate, so it doesn't lapse after 7 days.
+Install it on the phone with [FlareStore](https://flarestore.app), which needs no computer: add Turnleaf's source once (**App Repositories** → `https://turnleaf-app.pages.dev/flarestore.json`, or the **Add to FlareStore** button on [turnleaf-app.pages.dev](https://turnleaf-app.pages.dev/about.html)) and pick a build. FlareStore signs it with your certificate, so it doesn't lapse after 7 days.
 
 Moving from Sideloadly: a copy signed another way is a different app to iOS, with an empty library. Back up first (**Settings → Updates → Back Up Everything First**, with **Settings → Backup → Include book files** on if the books aren't in Files or Google Drive too), install from FlareStore, then **Restore a Backup…** in the new copy.
 
-[Sideloadly](https://sideloadly.io) on a Mac or PC still works: download the IPA (`turnleaf.pages.dev/Turnleaf.ipa`, the latest release), plug the iPhone in, and sign it with your Apple ID. A free Apple ID's signature lasts 7 days.
+[Sideloadly](https://sideloadly.io) on a Mac or PC still works: download the IPA (`turnleaf-app.pages.dev/Turnleaf.ipa`, the latest release), plug the iPhone in, and sign it with your Apple ID. A free Apple ID's signature lasts 7 days.
 
 To link BookMaster, tap the gear in the library → **Link BookMaster** (or the button on the BookMaster tab).
 
@@ -73,9 +73,9 @@ To link BookMaster, tap the gear in the library → **Link BookMaster** (or the 
 
 **Settings → Updates** says whether a newer release is published and what changed. **Install with FlareStore** opens Turnleaf's source in FlareStore (or, where FlareStore doesn't take the link, copies the source's address); **Copy the Download Link** gives that build's own IPA, which FlareStore can sign from a URL; **Send the IPA to Your Computer** is for Sideloadly. A build you skip is not offered again. The app can't install the update itself (a sideloaded app can't replace itself); FlareStore installs it over the app, which keeps your library when it is signed with the same certificate.
 
-It reads one small feed, `turnleaf.pages.dev/update.json`, which redirects to `update.json` on the rolling `ios-latest` release (so does `/update-nightly.json`, which installs from when there were two channels still read). It lists the newest releases first — version, build, date, notes and that release's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
+It reads one small feed, `turnleaf-app.pages.dev/update.json`, which redirects to `update.json` on the rolling `ios-latest` release (so does `/update-nightly.json`, which installs from when there were two channels still read). It lists the newest releases first — version, build, date, notes and that release's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
 
-FlareStore updates the app from one source added once (**App Repositories**) at `https://turnleaf.pages.dev/flarestore.json`, which redirects to `altstore.json` on the rolling `ios-latest` release. It lists **every release, newest first** (fifteen kept), each under its own version — the one FlareStore compares to choose the newest, and the one the installed app reports, so FlareStore can tell whether you have the latest — with the permissions the IPA declares beside them. Builds from before every build was a release are listed as 2.20.0.490 (they all said 2.20.0, and a nightly's "2.20.0 nightly 490" read to FlareStore as a pre-release, below October's 2.20.0). `Tools/make-altstore-source.py` writes it out of the IPA, and every release rewrites it in `Tools/publish-release.sh`, so the one link always has the newest. [turnleaf.pages.dev](https://turnleaf.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
+FlareStore updates the app from one source added once (**App Repositories**) at `https://turnleaf-app.pages.dev/flarestore.json`, which redirects to `altstore.json` on the rolling `ios-latest` release. It lists **every release, newest first** (fifteen kept), each under its own version — the one FlareStore compares to choose the newest, and the one the installed app reports, so FlareStore can tell whether you have the latest — with the permissions the IPA declares beside them. Builds from before every build was a release are listed as 2.20.0.490 (they all said 2.20.0, and a nightly's "2.20.0 nightly 490" read to FlareStore as a pre-release, below October's 2.20.0). `Tools/make-altstore-source.py` writes it out of the IPA, and every release rewrites it in `Tools/publish-release.sh`, so the one link always has the newest. [turnleaf-app.pages.dev](https://turnleaf-app.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
 
 Before updating, **Settings → Updates → Back Up Everything First** saves the whole app — books, covers, reading log, goals and settings — to Files or iCloud Drive and says what went into it, and **Restore a Backup…** shows what an archive holds before it puts it back on any install. The book files are left out (they are the big part, and they stay in Files or Google Drive) unless **Settings → Backup → Include book files** is on; a book restored without its file can be given it again.
 
@@ -98,13 +98,13 @@ On a Mac without signing set up, the CI workflow (`.github/workflows/ios.yml`) i
 ### How BookMaster is reached
 
 The app never holds BookMaster's bridge secret. Its calls go to a Pages Function at
-`https://turnleaf.pages.dev/api/bookmaster/*` (`functions/api/bookmaster/[path].js`),
+`https://turnleaf-app.pages.dev/api/bookmaster/*` (`functions/api/bookmaster/[path].js`),
 which adds the secret and forwards to BookMaster. Linking opens BookMaster's own sign-in page
 (`/link/turnleaf`) in a sheet inside the app; when BookMaster sends the browser home to
-`https://turnleaf.pages.dev/?bm-link=<code>` the app catches that address before it loads, closes the
+`https://turnleaf-app.pages.dev/?bm-link=<code>` the app catches that address before it loads, closes the
 sheet and trades the code for a link — so the web site doesn't have to be deployed for it to work.
 
-## What is at turnleaf.pages.dev
+## What is at turnleaf-app.pages.dev
 
 Turnleaf used to ship a web app too, a PWA in `docs/`. It is gone: Turnleaf is an iPhone app and nothing
 else. The old web app is in git history (the last commit that has it is `f251bbf`). What still deploys to

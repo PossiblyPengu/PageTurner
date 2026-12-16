@@ -16,7 +16,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "649531899127A3FDAA16C394"
+               BlueprintIdentifier = "B80ADBB237219428BB80B0DC"
                BuildableName = "Turnleaf.app"
                BlueprintName = "Turnleaf"
                ReferencedContainer = "container:Turnleaf.xcodeproj">
@@ -33,7 +33,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "649531899127A3FDAA16C394"
+            BlueprintIdentifier = "B80ADBB237219428BB80B0DC"
             BuildableName = "Turnleaf.app"
             BlueprintName = "Turnleaf"
             ReferencedContainer = "container:Turnleaf.xcodeproj">
@@ -56,7 +56,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "649531899127A3FDAA16C394"
+            BlueprintIdentifier = "B80ADBB237219428BB80B0DC"
             BuildableName = "Turnleaf.app"
             BlueprintName = "Turnleaf"
             ReferencedContainer = "container:Turnleaf.xcodeproj">
@@ -83,7 +83,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "649531899127A3FDAA16C394"
+            BlueprintIdentifier = "B80ADBB237219428BB80B0DC"
             BuildableName = "Turnleaf.app"
             BlueprintName = "Turnleaf"
             ReferencedContainer = "container:Turnleaf.xcodeproj">

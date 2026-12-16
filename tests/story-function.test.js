@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const call = (body, { key = KEY, user = "reader", ai, env = ENV, ip } = {}) => {
   const run = ai ?? vi.fn(async () => ({ response: " A summary. " }));
-  const request = new Request("https://turnleaf.pages.dev/api/story", {
+  const request = new Request("https://turnleaf-app.pages.dev/api/story", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -148,7 +148,7 @@ describe("/api/story", () => {
   };
   const post = (module, env, { user = "shared", ip } = {}) => {
     const run = vi.fn(async () => ({ response: "A summary." }));
-    const request = new Request("https://turnleaf.pages.dev/api/story", {
+    const request = new Request("https://turnleaf-app.pages.dev/api/story", {
       method: "POST",
       headers: {
         "content-type": "application/json",

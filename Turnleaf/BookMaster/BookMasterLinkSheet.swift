@@ -4,7 +4,7 @@ import WebKit
 /// BookMaster's pair flow, in a web view the app owns.
 ///
 /// The reader signs in on BookMaster's own page; BookMaster then sends the
-/// browser back to `https://turnleaf.pages.dev/?bm-link=<code>`. This view
+/// browser back to `https://turnleaf-app.pages.dev/?bm-link=<code>`. This view
 /// takes that redirect apart before it is requested and hands the one-time code
 /// to the app, so linking works whether or not the Turnleaf website has been
 /// deployed (an `ASWebAuthenticationSession` can only be ended by a custom-scheme

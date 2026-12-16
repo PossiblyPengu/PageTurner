@@ -29,7 +29,7 @@ and nothing here describes it.)
 
 ## The site
 
-`turnleaf.pages.dev` serves the two functions above, the install page and privacy
+`turnleaf-app.pages.dev` serves the two functions above, the install page and privacy
 policy, and the stable redirects to the IPAs, the app's update feeds and the store
 source FlareStore adds. Cloudflare Pages
 sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,

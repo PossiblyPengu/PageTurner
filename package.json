@@ -38,7 +38,7 @@
   "bugs": {
     "url": "https://github.com/PossiblyPengu/Turnleaf/issues"
   },
-  "homepage": "https://turnleaf.pages.dev",
+  "homepage": "https://turnleaf-app.pages.dev",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@resvg/resvg-js": "^2.6.2",

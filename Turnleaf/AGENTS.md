@@ -68,7 +68,7 @@ design rules.
   fifteen at most, one row per build number, read off the IPA itself; each row's `ipa` is that release's own asset,
   never a rolling alias). `ios.yml` publishes it with each release and rolls it onto `ios-latest`
   (`Tools/publish-release.sh`, tested in `tests/ios-release.test.js`). `docs/_redirects` exposes it as
-  `turnleaf.pages.dev/update.json` and the IPA as `/Turnleaf.ipa`; `/update-nightly.json` and `/Turnleaf-beta.ipa`,
+  `turnleaf-app.pages.dev/update.json` and the IPA as `/Turnleaf.ipa`; `/update-nightly.json` and `/Turnleaf-beta.ipa`,
   which older installs and links still read, point at the same.
 - **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
   address, **every release in one `versions` list**, newest first, fifteen kept, each row under its build's own version.
@@ -82,7 +82,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   "Turnleaf" is another developer's app (the home screen name is unchanged). Its
   `appPermissions.privacy` is the IPA's own `NS*UsageDescription` keys. Every release rewrites it, on its own tag and
   the rolling `ios-latest` release (`Tools/publish-release.sh`). `docs/_redirects` exposes it as
-  `turnleaf.pages.dev/flarestore.json`, which the install page's `flarestore://viewSource=` link opens. FlareStore
+  `turnleaf-app.pages.dev/flarestore.json`, which the install page's `flarestore://viewSource=` link opens. FlareStore
   signs with a certificate and installs on the phone; Sideloadly is the route that needs a computer. A copy signed one
   way is a different app to iOS from one signed the other (an empty library): the install page, the README and the
   Updates page's backup footer say to back up in the old copy and restore in the new.
@@ -513,7 +513,7 @@ day early in the US), and the update feeds are read too, so a build the source m
 ### BookMaster link (`Turnleaf/BookMaster/`)
 
 - `BookMasterClient` pushes to
-  `https://turnleaf.pages.dev/api/bookmaster/<route>`; the Pages Function holds `TURNLEAF_SECRET`.
+  `https://turnleaf-app.pages.dev/api/bookmaster/<route>`; the Pages Function holds `TURNLEAF_SECRET`.
   Route names must be in that function's `ROUTES` set. Since BookMaster migration 0024,
   redeem also mints a per-device key (`BMUser.deviceKey`, sent as `x-tl-key` on every call);
   once `TURNLEAF_REQUIRE_KEY = "1"` lands on BookMaster a missing or stale key answers
@@ -584,8 +584,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
   made before it started, let a fetched cover land on one the reader picked while it ran.
 - Linking: `BookMasterLinkSheet` (a `WKWebView` on the shared default data store, so the sign-in it ends with is also the one BookMaster's tabs use) opens
-  bookmaster.pages.dev/link/turnleaf?from=https://turnleaf.pages.dev; BookMaster signs the user in and
-  sends the browser to `turnleaf.pages.dev/?bm-link=<code>`, which the sheet's navigation delegate cancels,
+  bookmaster.pages.dev/link/turnleaf?from=https://turnleaf-app.pages.dev; BookMaster signs the user in and
+  sends the browser to `turnleaf-app.pages.dev/?bm-link=<code>`, which the sheet's navigation delegate cancels,
   reading the code off the URL (`BMLinkURL.code(fromReturn:)` — only that host, https, a plausible code).
   Nothing of the web site is involved — the address is never loaded. (`turnleaf://link?code=`, which the removed
   web app used to hand over, is the older route; the app still handles both.) Why not

@@ -30,7 +30,7 @@ final class Updater: ObservableObject {
 
     /// The one feed: every release, newest first. `docs/_redirects` points it — and the nightly feed an older install
     /// may still read — at the rolling release.
-    private static let feed = "https://turnleaf.pages.dev/update.json"
+    private static let feed = "https://turnleaf-app.pages.dev/update.json"
 
     /// The last build the reader would rather not hear about again.
     static let skippedKey = "updater-skip-build"
@@ -134,7 +134,7 @@ private enum UpdateError: LocalizedError {
 struct UpdatesSettingsPage: View {
     /// The one source FlareStore adds (`docs/_redirects`: every release, newest first), and the link that opens it there —
     /// the install page's Add to FlareStore.
-    static let flareStoreSource = "https://turnleaf.pages.dev/flarestore.json"
+    static let flareStoreSource = "https://turnleaf-app.pages.dev/flarestore.json"
     static let flareStoreLink = URL(string: "flarestore://viewSource=\(flareStoreSource)")
 
     @EnvironmentObject private var library: LibraryStore

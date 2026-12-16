@@ -48,6 +48,8 @@ jobs:
             git status --porcelain -- Turnleaf.xcodeproj
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Also in the job log, where a failed run's log can be read at once.
+          git diff -- Turnleaf.xcodeproj | head -200
           echo "::error::Turnleaf.xcodeproj differs from project.yml — commit the project xcodegen made (artifact xcodeproj-generated)"
           exit 1
 

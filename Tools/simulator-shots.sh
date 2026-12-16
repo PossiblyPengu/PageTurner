@@ -224,7 +224,7 @@ shot 19c-library-select-end 12 -PTDebugScreen library -PTDebugLibraryMode select
 # sends the web view to the return address with a made-up code, so the app should close the sheet,
 # try to spend the code and report that BookMaster refused it
 shot 50-link-sheet 20 -PTDebugScreen link
-shot 51-link-intercept 18 -PTDebugScreen link -PTDebugLinkStart "data:text/html,%3Cscript%3Elocation.replace('https://turnleaf.pages.dev/?bm-link=0123456789abcdef0123456789abcdef')%3C/script%3E"
+shot 51-link-intercept 18 -PTDebugScreen link -PTDebugLinkStart "data:text/html,%3Cscript%3Elocation.replace('https://turnleaf-app.pages.dev/?bm-link=0123456789abcdef0123456789abcdef')%3C/script%3E"
 # read-aloud voices: the voice list pushed from Settings → Read Aloud, and the reader's voice sheet
 shot 52-voices 12 -PTDebugScreen settings -PTDebugSettingsPush voices
 shot 53-reader-voices 16 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet voices

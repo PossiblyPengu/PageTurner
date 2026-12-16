@@ -217,9 +217,9 @@ func run() async {
     // the code BookMaster really minted, as BookMaster's own return address carries it
     // (turnleafLinkUrl in src/lib/presence.ts: `<from>/?bm-link=<code>`)
     check("the app reads the real minted code off BookMaster's return address",
-          URL(string: "https://turnleaf.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code, code)
+          URL(string: "https://turnleaf-app.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code, code)
     check("…and off a preview build's address",
-          URL(string: "https://abc123.turnleaf.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code)
+          URL(string: "https://abc123.turnleaf-app.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code)
     do {
         try await bm.redeem(code: code)
         check("redeems a real one-time code", bm.isLinked)

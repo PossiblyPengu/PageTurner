@@ -3,7 +3,7 @@ import Observation
 
 /// BookMaster sync.
 ///
-/// Every call goes through the Pages Function at `turnleaf.pages.dev`, the
+/// Every call goes through the Pages Function at `turnleaf-app.pages.dev`, the
 /// only place the bridge secret lives. Pushes the network can't take are parked
 /// in a small on-disk queue and replayed oldest-first: progress is a position,
 /// so a newer one replaces a queued one for the same book, while every session
@@ -13,7 +13,7 @@ import Observation
 final class BookMaster {
     static let shared = BookMaster()
 
-    static let bridge = URL(string: "https://turnleaf.pages.dev/api/bookmaster")!
+    static let bridge = URL(string: "https://turnleaf-app.pages.dev/api/bookmaster")!
     static let queueMax = 50
 
     private(set) var user: BMUser?
