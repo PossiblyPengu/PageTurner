@@ -1,46 +1,69 @@
 import UIKit
 
-/// Picking the books to add in Files — iOS's own document picker, put up over whatever is on screen: any number of
-/// books at once, and a folder too (an audiobook's parts, or a pile of books taken in together), where a tap picks
-/// them. It was SwiftUI's `.fileImporter`, which on iOS 26 left the picker up with the files tapped never coming
-/// back (the same as the backup's Restore, `BackupFilePicker`). The files come back where they are — nothing is copied
-/// here — security-scoped, and `LibraryStore` holds each one's scope open while its book is copied (`expanded`).
+/// Picking the books to add in Files — iOS's own document picker, put up over whatever is on screen, any number of
+/// books at once. It was SwiftUI's `.fileImporter`, which on iOS 26 left the picker up with the files tapped never coming
+/// back (the same as the backup's Restore, `BackupFilePicker`).
+///
+/// **A copy, not the file where it is** (`asCopy: true`). Opened in place, a pick has iOS give the app the right to the
+/// file where it sits; on the FlareStore install that never came (Dec 2026: the picker's Open did nothing, with no error
+/// and no line in the log, as "Open in" from Files did and the backup's Restore picker had). A copy is made into the
+/// app's own temporary folder, which needs no such right — the Restore picker has picked that way since. So a folder
+/// can't be picked any more (a folder isn't copied): an audiobook's parts are picked together instead. The copies go
+/// once their books are in (`discard`).
 @MainActor
 final class BookFilePicker: NSObject, UIDocumentPickerDelegate {
     static let shared = BookFilePicker()
-    private var picked: (([URL]) -> Void)?
+    private var adding: (([URL]) async -> Void)?
 
-    /// Puts the picker up. `picked` gets the files chosen once the picker has gone — so the library's "Added …" and
-    /// any report show over the page — and is not called if the picker is cancelled.
-    func present(_ picked: @escaping ([URL]) -> Void) {
+    /// What the picker offers: the library's kinds of book, less a folder (`LibraryView.pickerTypes`).
+    static let types = LibraryView.pickerTypes.filter { $0 != .folder }
+
+    /// Puts the picker up. `add` is given the copies of the files chosen once the picker has gone — so the library's
+    /// "Added …" and any report show over the page — and is not called if the picker is cancelled. The copies are
+    /// removed once it returns.
+    func present(_ add: @escaping ([URL]) async -> Void) {
         guard let top = Self.top() else {
             Log.error("import", "no screen to put the file picker up over")
             return
         }
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: LibraryView.pickerTypes, asCopy: false)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: Self.types, asCopy: true)
         picker.allowsMultipleSelection = true
         picker.shouldShowFileExtensions = true
         picker.delegate = self
-        self.picked = picked
+        adding = add
+        Log.event("import", "file picker up over \(type(of: top))")
         top.present(picker, animated: true)
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        let done = picked
-        picked = nil
-        guard !urls.isEmpty, let done else { return }
+        let add = adding
+        adding = nil
+        Log.event("import", "file picker gave \(urls.count) file(s)" + (add == nil ? ", with nobody waiting for them" : ""))
+        guard !urls.isEmpty, let add else {
+            urls.forEach(Self.discard)
+            return
+        }
         Task { @MainActor in
             // the picker takes itself down after a pick; what is asked for before it has gone is not shown
             for _ in 0 ..< 40 where controller.presentingViewController != nil {
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
-            done(urls)
+            await add(urls)
+            urls.forEach(Self.discard)
         }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        picked = nil
+        Log.event("import", "file picker cancelled")
+        adding = nil
+    }
+
+    /// Removes a copy the picker made once its book is in — only ever a file in the app's own temporary folder, never
+    /// the book picked in Files.
+    static func discard(_ url: URL) {
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/"
+        guard url.resolvingSymlinksInPath().path.hasPrefix(temporary) else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 
     /// The screen showing now: the window's root, or whatever it has put up over itself (a sheet).

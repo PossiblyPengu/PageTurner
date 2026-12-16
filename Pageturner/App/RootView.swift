@@ -165,9 +165,9 @@ struct RootView: View {
             router.tab = .library
             // the picker is put up over a sheet put away for it once that has gone
             if covered {
-                Task { if await router.whenFree(settling: true) { BookFilePicker.shared.present { addFiles($0) } } }
+                Task { if await router.whenFree(settling: true) { BookFilePicker.shared.present { await addFiles($0) } } }
             } else {
-                BookFilePicker.shared.present { addFiles($0) }
+                BookFilePicker.shared.present { await addFiles($0) }
             }
         case .openDownloaded, .bookFinished, .added:
             break   // handled above
@@ -178,8 +178,8 @@ struct RootView: View {
     }
 
     /// Files picked in Files, in the library: added, and the library says what came in (`AppRouter.justAdded`).
-    private func addFiles(_ urls: [URL]) {
-        Task { router.showAdded(await library.add(urls)) }
+    private func addFiles(_ urls: [URL]) async {
+        router.showAdded(await library.add(urls))
     }
 
     // MARK: Presentations

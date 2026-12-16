@@ -971,10 +971,16 @@ final class LibraryStore: ObservableObject {
             var failures: [String] = []
             var duplicates: [String] = []
             let before = Set(books.map(\.id))
+            // each batch says what it took and how it ended, so Settings → Diagnostics shows where an add stopped
+            // (Dec 2026: adding from Files and "Open in" both came to nothing, and the log held no line of it)
+            let started = Date()
+            Log.event("import", "batch of \(batch.urls.count): \(batch.urls.map(\.lastPathComponent).joined(separator: ", "))")
             await importBatch(batch.urls, failures: &failures, duplicates: &duplicates, inArchive: false,
                               owners: batch.owners)
             // the books that came without a jacket get one — BookMaster's, or a catalogue's (`CoverFinder`)
             let added = books.map(\.id).filter { !before.contains($0) }
+            Log.event("import", "batch done in \(Int(Date().timeIntervalSince(started).rounded())) s: \(added.count) added, "
+                + "\(duplicates.count) already here, \(failures.count) failed")
             if !added.isEmpty { Task { await CoverFinder.run(added, library: self) } }
             // files delivered to Documents/Inbox (AirDrop, Mail, "Open in") are copies the app made its own of. They
             // go whether or not they imported: nothing ever tries one again (it is shared again from where it came),
@@ -1047,7 +1053,14 @@ final class LibraryStore: ObservableObject {
         // and the files are claimed as the import starts, not when it lands: a file picked again while its own copy is
         // still being written belongs to the batch copying it (`ImportMemo`), so two batches at once import it once
         let division = memo.divide(folded.map(\.url), at: Date())
-        for already in division.known { ledger.record(already.book, for: ticketsFor[already.url] ?? []) }
+        for already in division.known {
+            ledger.record(already.book, for: ticketsFor[already.url] ?? [])
+            Log.event("import", "\(already.url.lastPathComponent) came in a moment ago: answered with its book")
+        }
+        // another batch is still copying these: this one leaves them to it
+        for url in division.busy {
+            Log.event("import", "\(url.lastPathComponent) is still being added by an earlier batch: left to it")
+        }
         for file in division.fresh {
             let tickets = ticketsFor[file] ?? []
             let ext = file.pathExtension.lowercased()

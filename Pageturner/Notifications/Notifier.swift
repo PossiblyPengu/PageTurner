@@ -270,28 +270,34 @@ final class Notifier {
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationDelegate()
 
+    // Both answer iOS through its completion handler, called on the main thread. They were Swift `async` methods: the
+    // handler iOS passes was then called from wherever the method ended, off the main thread, and iOS 26's UIKit
+    // stops the app for that (Dec 2026: "Call must be made on main thread" — a tapped notification closed the app).
+
     func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        guard let kind = NoticeKind.of(identifier: notification.request.identifier) else { return [] }
-        // a BookMaster item has a banner of its own while the app is open; everything else asks the rules
-        if kind == .together { return [] }
-        let show = await MainActor.run {
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let kind = NoticeKind.of(identifier: notification.request.identifier)
+        Task { @MainActor in
+            // a BookMaster item has a banner of its own while the app is open; everything else asks the rules
+            guard let kind, kind != .together else { return completionHandler([]) }
             let moment = NoticePost.Moment.now
-            return NoticeKind.showsInFront(kind, bookOpen: moment.bookOpen, dayRead: moment.dayRead,
-                                           planLive: moment.planLive)
+            let show = NoticeKind.showsInFront(kind, bookOpen: moment.bookOpen, dayRead: moment.dayRead,
+                                               planLive: moment.planLive)
+            completionHandler(show ? [.banner, .sound] : [])
         }
-        return show ? [.banner, .sound] : []
     }
 
     func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let request = response.notification.request
         let kind = NoticeKind.of(identifier: request.identifier)
         // the keys are read the way `NoticePost` wrote them: one door for both halves
         let info = NoticeKind.info(request.content.userInfo)
-        await MainActor.run {
+        Task { @MainActor in
             switch NoticeKind.destination(kind ?? .together, info: info) {
             case let .book(id):
                 // a book opens the way a tapped Spotlight result does
@@ -301,6 +307,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
             case .together:
                 Notifier.shared.openTogether = true
             }
+            completionHandler()
         }
     }
 }

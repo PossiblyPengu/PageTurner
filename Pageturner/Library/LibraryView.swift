@@ -411,7 +411,7 @@ struct LibraryView: View {
             if filtered {
                 Button("Show All Books") { showAll() }
             } else {
-                Button { BookFilePicker.shared.present { addFiles($0) } } label: {
+                Button { BookFilePicker.shared.present { await addFiles($0) } } label: {
                     Label("Add Books", systemImage: "plus")
                 }
             }
@@ -627,8 +627,8 @@ struct LibraryView: View {
     }
 
     /// Files picked in Files, in the library: added, and the library says what came in (`AppRouter.justAdded`).
-    private func addFiles(_ urls: [URL]) {
-        Task { router.showAdded(await library.add(urls)) }
+    private func addFiles(_ urls: [URL]) async {
+        router.showAdded(await library.add(urls))
     }
 
     /// The shelves, as a strip of chips across the top of the wall: each one's word and its count, the shelf being shown
@@ -857,7 +857,7 @@ struct LibraryView: View {
             if library.importing {
                 ProgressView("Adding books…")
             } else {
-                Button { BookFilePicker.shared.present { addFiles($0) } } label: {
+                Button { BookFilePicker.shared.present { await addFiles($0) } } label: {
                     Label("Add Books", systemImage: "plus")
                 }
                 .ptButtonStyle(prominent: true)
@@ -935,7 +935,7 @@ struct LibraryView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { BookFilePicker.shared.present { addFiles($0) } } label: { Label("From Files…", systemImage: "folder") }
+                    Button { BookFilePicker.shared.present { await addFiles($0) } } label: { Label("From Files…", systemImage: "folder") }
                     Button { showLink = true } label: { Label("From a Link…", systemImage: "link") }
                     Button { router.showDrive = true } label: { Label("From Google Drive…", systemImage: "externaldrive") }
                     Button { showCatalogs = true } label: { Label("From an Online Catalog…", systemImage: "network") }

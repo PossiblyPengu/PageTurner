@@ -676,7 +676,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   when the app is active, a **local notification** when it is not (and the reader allowed it). Everything told is kept in the **inbox**
   (`BMInbox` pure and Linux-checked, `BMInboxStore` saves it per account, `BMInboxView` is the list: the BookMaster tab's bell and
   Settings → Notifications); `AppRouter.open(_ item:)` is where an item leads (the chat, the Together page, or a page of a web app,
-  `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). The
+  `AppRouter.openSuite`), used by banner and list alike; a tapped local notification carries its item's id (`tappedItemID`). `NotificationDelegate` answers iOS through the
+  completion handlers, called on the main thread — not Swift `async` methods, whose handler ran off it and iOS 26 stopped
+  the app for (Dec 2026: every tapped notification closed it). The
   BookMaster tab's badge and the app icon count the inbox's unread. An item cleared while BookMaster still lists it is held back
   (`dismissed`, saved with the history), or the next look would bring it back unread.
   Behind the app, iOS wakes Pageturner for a background refresh when it likes; **Stay connected** (`BackgroundKeepAlive`, off by default,
@@ -884,8 +886,10 @@ day early in the US), and the update feeds are read too, so a build the source m
   only said when the archive carried them (`RestoreResult.settings`). Both buttons pick the file with `BackupFilePicker`
   (UIKit's document picker, a copy of the zip in tmp, removed after) — not SwiftUI's `.fileImporter`, which on iOS 26 left
   the picker up with a tapped backup never coming back; a presentation modifier hung on a form `Section` is repeated on
-  each of its rows, so keep sheets and pickers on the page. Adding books picks with `BookFilePicker` the same way (in
-  place, security-scoped, several at once and a folder too), for the same reason.
+  each of its rows, so keep sheets and pickers on the page. Adding books picks with `BookFilePicker` the same way, for the
+  same reason, and as a copy too (several at once, no folder): opened in place, the FlareStore install was never given
+  the file (Dec 2026: the picker's Open did nothing, no error, nothing in the log), as "Open in" from Files wasn't.
+  The copies are in tmp and go once their books are in (`BookFilePicker.discard`).
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with Pageturner's own **iOS-type client ID, built in**
@@ -1025,8 +1029,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   Screen's Add Books, "read next", a PDF's text version) waits until nothing of ours is up, then for its slide; a sheet chained from
   a sheet of the same view opens from the first one's `onDismiss` (the reader's highlight editor from Contents); and Book Info opens
   Edit Details and the shelves over itself and comes back to them. Leaving a book goes back to the tab it was opened from
-  (`AppRouter.openedFrom`). Books the reader adds (the picker — `BookFilePicker`, iOS's own document picker at the files
-  where they are, security-scoped, let go once their batch ends — and "Open in") are shown: the library's filters go off and "Added …" with
+  (`AppRouter.openedFrom`). Books the reader adds (the picker — `BookFilePicker`, iOS's own document picker, as copies
+  removed once their books are in — and "Open in") are shown: the library's filters go off and "Added …" with
   Open says what came in (`AppRouter.justAdded`). An error says what was being done (`LibraryStore.report(_:title:)`), not "Import
   problem" for everything. The import holds its files for 800 ms so a multi-part delivery lands as one, and every call
   carries a ticket (`Library/ImportQueue.swift`, Linux-checked): the batch that takes a call's files answers the ticket, so a

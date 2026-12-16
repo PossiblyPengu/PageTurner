@@ -175,7 +175,7 @@ struct ReadingNowView: View {
             Text("Open a book from your library and it waits for you here.")
         } actions: {
             Button("Open Library", action: onBrowse)
-            Button { BookFilePicker.shared.present { addFiles($0) } } label: {
+            Button { BookFilePicker.shared.present { await addFiles($0) } } label: {
                 Label("Add Books", systemImage: "plus")
             }
         }
@@ -206,8 +206,8 @@ struct ReadingNowView: View {
     }
 
     /// Files picked in Files, in the library: added, and the library says what came in (`AppRouter.justAdded`).
-    private func addFiles(_ urls: [URL]) {
-        Task { router.showAdded(await library.add(urls)) }
+    private func addFiles(_ urls: [URL]) async {
+        router.showAdded(await library.add(urls))
     }
 }
 

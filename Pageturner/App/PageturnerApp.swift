@@ -113,6 +113,7 @@ struct PageturnerApp: App {
                             Log.event("open", "left a \(url.scheme ?? "scheme-less") address alone: only files are added")
                             return
                         }
+                        Log.event("open", "handed \(url.lastPathComponent)")
                         Self.addOpened(url, library: library)
                     }
                 }
