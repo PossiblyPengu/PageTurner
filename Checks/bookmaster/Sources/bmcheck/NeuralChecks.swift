@@ -9,7 +9,7 @@ private func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0)
 @MainActor
 func runNeuralChecks() {
     section("Neural voices: the catalogue")
-    let root = harness + "/../../Pageturner/Neural/NeuralVoices.json"
+    let root = harness + "/../../Turnleaf/Neural/NeuralVoices.json"
     guard let data = FileManager.default.contents(atPath: root), let catalog = try? NeuralCatalog.decode(data) else {
         check("the bundled catalogue decodes", false, root)
         return

@@ -6,7 +6,7 @@
  * an update). Everything else is written from it:
  *
  *   project.yml      MARKETING_VERSION / CURRENT_PROJECT_VERSION
- *   Pageturner.xcodeproj/project.pbxproj   the same pair, for the project Run and Xcode open
+ *   Turnleaf.xcodeproj/project.pbxproj   the same pair, for the project Run and Xcode open
  *
  * Usage:
  *   node scripts/version.js              sync the targets from package.json
@@ -28,8 +28,8 @@ const TARGETS = [
     // can reshuffle platform fields depending on the local npm's age
     file: "package-lock.json",
     rules: [
-      { re: /^(\{\s*"name": "pageturner",\s*"version": ")([^"]*)(")/, val: ({ version }) => version },
-      { re: /("packages": \{\s*"": \{\s*"name": "pageturner",\s*"version": ")([^"]*)(")/, val: ({ version }) => version },
+      { re: /^(\{\s*"name": "turnleaf",\s*"version": ")([^"]*)(")/, val: ({ version }) => version },
+      { re: /("packages": \{\s*"": \{\s*"name": "turnleaf",\s*"version": ")([^"]*)(")/, val: ({ version }) => version },
     ],
   },
   {
@@ -41,7 +41,7 @@ const TARGETS = [
   },
   {
     // the committed Xcode project (Debug and Release both carry the pair — `g` writes every one)
-    file: "Pageturner.xcodeproj/project.pbxproj",
+    file: "Turnleaf.xcodeproj/project.pbxproj",
     rules: [
       { re: /(MARKETING_VERSION = )([^;]*)(;)/g, val: ({ version }) => version },
       { re: /(CURRENT_PROJECT_VERSION = )([^;]*)(;)/g, val: ({ build }) => build },

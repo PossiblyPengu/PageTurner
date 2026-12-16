@@ -2,7 +2,7 @@
 """Keep only the espeak-ng phoneme data the neural voices can use.
 
 `Resources/espeak-ng-data` is the whole of espeak-ng (about 130 dictionaries). The app ships the 170 Piper voices in
-`Pageturner/Neural/NeuralVoices.json`, which speak about 50 languages, so the other dictionaries are weight no reader
+`Turnleaf/Neural/NeuralVoices.json`, which speak about 50 languages, so the other dictionaries are weight no reader
 can reach. This reads the catalogue and reports (or deletes, with `--write`) every dictionary, `lang/` folder and voice
 file outside those languages, keeping the engine's own core files.
 
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "Resources" / "espeak-ng-data"
-CATALOGUE = ROOT / "Pageturner" / "Neural" / "NeuralVoices.json"
+CATALOGUE = ROOT / "Turnleaf" / "Neural" / "NeuralVoices.json"
 
 # The engine loads these whatever the language: the phoneme table, its index, the manifest, and the intonation shapes.
 CORE = {"phondata", "phondata-manifest", "phonindex", "phontab", "intonations"}

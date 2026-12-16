@@ -26,9 +26,9 @@ on:
     branches:
       - "claude/**"
     paths:
-      - "Pageturner/**"
-      - "!Pageturner/**/*.md"   # its notes (AGENTS.md, DESIGN.md): nothing to build or photograph
-      - "Pageturner.xcodeproj/**"
+      - "Turnleaf/**"
+      - "!Turnleaf/**/*.md"   # its notes (AGENTS.md, DESIGN.md): nothing to build or photograph
+      - "Turnleaf.xcodeproj/**"
       - "Resources/**"
       - "project.yml"
       - "Tools/simulator-shots.sh"
@@ -147,8 +147,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project Pageturner.xcodeproj \
-            -scheme Pageturner \
+            -project Turnleaf.xcodeproj \
+            -scheme Turnleaf \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build-sim \
@@ -176,7 +176,7 @@ jobs:
         run: |
           mkdir -p shots
           bash Tools/simulator-shots.sh "${{ steps.sim.outputs.udid }}" \
-            "$PWD/build-sim/Build/Products/Debug-iphonesimulator/Pageturner.app" "$PWD/shots" "${{ matrix.set }}"
+            "$PWD/build-sim/Build/Products/Debug-iphonesimulator/Turnleaf.app" "$PWD/shots" "${{ matrix.set }}"
 
       # A baseline is a screen someone looked at and decided is right, so this run never commits to main
       # itself: it copies the shots in and opens a pull request, where the PNG diff is the review. Only on

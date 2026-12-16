@@ -1,7 +1,7 @@
 import Foundation
 
 /// The jacket rule has to agree with BookMaster's (`src/lib/cloth.ts`), or a book wears one colour in
-/// Pageturner and another on BookMaster's pages. The pinned indices below were printed by the same
+/// Turnleaf and another on BookMaster's pages. The pinned indices below were printed by the same
 /// hash through `Checks/bookmaster/jacket-index.mjs`, so a change on either side shows up here.
 func jacketChecks() {
     section("Jackets")

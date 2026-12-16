@@ -1,5 +1,5 @@
 {
-  "about": "Which cover a book wears, when BookMaster and Pageturner both set one. `beats` is coverBeats (shared/covers.ts, CoverRule.swift): does the offer replace the current cover? `moves` is coverMove: what Pageturner does with one book's cover, from its own (`local`) and BookMaster's (`remote`). `push` is the body Pageturner sends to POST /api/pageturner/cover and `reply` what BookMaster answers; `row` is the cover part of a shelf row (GET /api/pageturner/library). Times are ms.",
+  "about": "Which cover a book wears, when BookMaster and Turnleaf both set one. `beats` is coverBeats (shared/covers.ts, CoverRule.swift): does the offer replace the current cover? `moves` is coverMove: what Turnleaf does with one book's cover, from its own (`local`) and BookMaster's (`remote`). `push` is the body Turnleaf sends to POST /api/turnleaf/cover and `reply` what BookMaster answers; `row` is the cover part of a shelf row (GET /api/turnleaf/library). Times are ms.",
   "beats": [
     {
       "case": "any cover beats none",

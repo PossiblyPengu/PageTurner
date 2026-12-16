@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 // Drives the app's real BookMaster client against a live local stack:
-//   Swift client -> Pageturner Pages Function (:8789) -> BookMaster (:8788) -> D1
+//   Swift client -> Turnleaf Pages Function (:8789) -> BookMaster (:8788) -> D1
 
 setvbuf(stdout, nil, _IONBF, 0)
 let harness = ProcessInfo.processInfo.environment["BM_HARNESS"] ?? FileManager.default.currentDirectoryPath
@@ -215,11 +215,11 @@ func run() async {
     // ------------------------------------------------------------------ link
     section("Link")
     // the code BookMaster really minted, as BookMaster's own return address carries it
-    // (pageturnerLinkUrl in src/lib/presence.ts: `<from>/?bm-link=<code>`)
+    // (turnleafLinkUrl in src/lib/presence.ts: `<from>/?bm-link=<code>`)
     check("the app reads the real minted code off BookMaster's return address",
-          URL(string: "https://pageturner.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code, code)
+          URL(string: "https://turnleaf.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code, code)
     check("…and off a preview build's address",
-          URL(string: "https://abc123.pageturner.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code)
+          URL(string: "https://abc123.turnleaf.pages.dev/?bm-link=\(code)").flatMap(BMLinkURL.code(from:)) == code)
     do {
         try await bm.redeem(code: code)
         check("redeems a real one-time code", bm.isLinked)
@@ -276,15 +276,15 @@ func run() async {
     // -------------------------------------------------------------- presence
     section("Presence")
     await bm.beat(place: "reader")
-    var pres = q("select p.place, p.left_at, p.last_seen_at from app_presence p join users u on u.id=p.user_id where u.username='pengu' and p.app='pageturner'").first
+    var pres = q("select p.place, p.left_at, p.last_seen_at from app_presence p join users u on u.id=p.user_id where u.username='pengu' and p.app='turnleaf'").first
     check("beat recorded with the place", s(pres, "place") == "reader", "\(String(describing: pres))")
     check("not marked as left", s(pres, "left_at") == nil)
     await bm.beat(leaving: true)
-    pres = q("select p.left_at from app_presence p join users u on u.id=p.user_id where u.username='pengu' and p.app='pageturner'").first
+    pres = q("select p.left_at from app_presence p join users u on u.id=p.user_id where u.username='pengu' and p.app='turnleaf'").first
     check("leaving sets left_at", s(pres, "left_at") != nil)
     bm.place = "stats"
     await bm.beat()
-    pres = q("select p.place from app_presence p join users u on u.id=p.user_id where u.username='pengu' and p.app='pageturner'").first
+    pres = q("select p.place from app_presence p join users u on u.id=p.user_id where u.username='pengu' and p.app='turnleaf'").first
     check("beat uses the current place", s(pres, "place") == "stats", s(pres, "place") ?? "nil")
 
     // ----------------------------------------------------- together + nudges
@@ -520,7 +520,7 @@ func run() async {
     section("Outage and recovery")
     _ = sh("'\(harness)/stack.sh' stop-bm-only >/dev/null 2>&1")
     check("BookMaster is down", waitForBookMaster(up: false, seconds: 20))
-    // keep the Pageturner bridge alive (it was started with its own workerd) — restart it if the kill took it too
+    // keep the Turnleaf bridge alive (it was started with its own workerd) — restart it if the kill took it too
     // (asked of the bridge function itself: the site's front page only forwards to the install page)
     let bridgeUp = { sh("curl -s -m 2 http://127.0.0.1:8789/api/bookmaster/-").contains("Unknown bridge route") }
     if !bridgeUp() {

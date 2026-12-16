@@ -27,7 +27,7 @@ func linkRuleChecks() {
     check("only http and https are links: a file, a mail address and the app's own scheme are not",
           LinkRule.kind(of: url("file:///tmp/Dune.epub")) == nil
               && LinkRule.kind(of: url("mailto:reader@example.org")) == nil
-              && LinkRule.kind(of: url("pageturner://open?book=x")) == nil)
+              && LinkRule.kind(of: url("turnleaf://open?book=x")) == nil)
 
     section("The name a file lands under")
     check("the address's own name", LinkRule.name(of: url("https://example.org/books/Dune.epub")) == "Dune.epub")

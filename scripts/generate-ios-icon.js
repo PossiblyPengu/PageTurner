@@ -2,7 +2,7 @@
  * generate-ios-icon.js
  *
  * Renders the iOS app icon: BookMaster's "book open with text" mark (the glyph
- * the suite already uses for Pageturner) in the evening clay on the near-black
+ * the suite already uses for Turnleaf) in the evening clay on the near-black
  * ground, as a 1024px opaque full-bleed square — iOS applies its own mask.
  *
  * Usage: node scripts/generate-ios-icon.js
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(here, "..", "Pageturner", "Assets.xcassets", "AppIcon.appiconset");
+const OUT = path.join(here, "..", "Turnleaf", "Assets.xcassets", "AppIcon.appiconset");
 
 // lucide "book-open-text" (24×24 grid, ISC licence), centred and scaled to ~58% of the icon
 const SCALE = 29;

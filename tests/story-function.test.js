@@ -2,23 +2,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { onRequestPost, DEFAULT_MODEL } from "../functions/api/story.js";
 
 const KEY = "k".repeat(32);
-const ENV = { PAGETURNER_SECRET: "bridge" };
+const ENV = { TURNLEAF_SECRET: "bridge" };
 let bookmaster;
 beforeEach(() => {
   bookmaster = vi.fn(async (_url, init) =>
-    new Response("{}", { status: init.headers["x-pt-key"] === KEY ? 200 : 404 }));
+    new Response("{}", { status: init.headers["x-tl-key"] === KEY ? 200 : 404 }));
   vi.stubGlobal("fetch", bookmaster);
 });
 afterEach(() => vi.unstubAllGlobals());
 
 const call = (body, { key = KEY, user = "reader", ai, env = ENV, ip } = {}) => {
   const run = ai ?? vi.fn(async () => ({ response: " A summary. " }));
-  const request = new Request("https://pageturner.pages.dev/api/story", {
+  const request = new Request("https://turnleaf.pages.dev/api/story", {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...(key ? { "x-pt-key": key } : {}),
-      ...(user ? { "x-pt-user": user } : {}),
+      ...(key ? { "x-tl-key": key } : {}),
+      ...(user ? { "x-tl-user": user } : {}),
       ...(ip ? { "cf-connecting-ip": ip } : {}),
     },
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -63,7 +63,7 @@ describe("/api/story", () => {
     expect((await read(wrong.response)).status).toBe(401);
     expect(wrong.run).not.toHaveBeenCalled();
     const [url, init] = bookmaster.mock.calls[0];
-    expect(new URL(url).pathname).toBe("/api/pageturner/quotes");
+    expect(new URL(url).pathname).toBe("/api/turnleaf/quotes");
     expect(new URL(url).searchParams.get("username")).toBe("someone");
     expect(init.headers.authorization).toBe("Bearer bridge");
 
@@ -131,7 +131,7 @@ describe("/api/story", () => {
   });
 
   it("is off without the binding", async () => {
-    const request = new Request("https://x/api/story", { method: "POST", headers: { "x-pt-key": KEY }, body: "{}" });
+    const request = new Request("https://x/api/story", { method: "POST", headers: { "x-tl-key": KEY }, body: "{}" });
     expect((await onRequestPost({ request, env: {} })).status).toBe(503);
   });
 
@@ -148,12 +148,12 @@ describe("/api/story", () => {
   };
   const post = (module, env, { user = "shared", ip } = {}) => {
     const run = vi.fn(async () => ({ response: "A summary." }));
-    const request = new Request("https://pageturner.pages.dev/api/story", {
+    const request = new Request("https://turnleaf.pages.dev/api/story", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-pt-key": KEY,
-        "x-pt-user": user,
+        "x-tl-key": KEY,
+        "x-tl-user": user,
         ...(ip ? { "cf-connecting-ip": ip } : {}),
       },
       body: JSON.stringify({ system: "", prompt: "x" }),

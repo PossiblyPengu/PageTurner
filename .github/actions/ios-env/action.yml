@@ -41,9 +41,9 @@ runs:
           "$DD/SourcePackages" \
           "$DD/ModuleCache.noindex" \
           "$DD/Build/Intermediates.noindex/*" \
-          "!$DD/Build/Intermediates.noindex/Pageturner.build" \
+          "!$DD/Build/Intermediates.noindex/Turnleaf.build" \
           "$DD/Build/Products/$PRODUCTS/*" \
-          "!$DD/Build/Products/$PRODUCTS/Pageturner*" \
+          "!$DD/Build/Products/$PRODUCTS/Turnleaf*" \
           "!$DD/Build/Products/$PRODUCTS/Payload")
         # the step's outputs for the restore below, the job's environment for ios-keep-packages after the build
         printf 'prefix=%s\npaths<<PT_EOF\n%s\nPT_EOF\n' "$prefix" "$paths" >> "$GITHUB_OUTPUT"

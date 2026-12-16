@@ -1,8 +1,8 @@
-# XcodeGen spec — `Pageturner.xcodeproj` is generated from this and committed (Run and Xcode need a project).
+# XcodeGen spec — `Turnleaf.xcodeproj` is generated from this and committed (Run and Xcode need a project).
 # CI regenerates it before every build with XcodeGen at the exact version pinned in .github/actions/ios-env and
 # fails when the committed project differs; it then uploads the project it made (artifact xcodeproj-generated).
 #   xcodegen generate     # with that same XcodeGen version, or the project comes out different
-name: Pageturner
+name: Turnleaf
 options:
   bundleIdPrefix: io.github.possiblypengu
   deploymentTarget:
@@ -25,12 +25,12 @@ packages:
     url: https://github.com/k2-fsa/sherpa-onnx
     exactVersion: 1.13.8
 targets:
-  Pageturner:
+  Turnleaf:
     type: application
     platform: iOS
     sources:
-      # a synchronized folder (Xcode 16): a file added under Pageturner/ joins the target with no project change
-      - path: Pageturner
+      # a synchronized folder (Xcode 16): a file added under Turnleaf/ joins the target with no project change
+      - path: Turnleaf
         type: syncedFolder
         excludes:
           - Info.plist
@@ -52,9 +52,9 @@ targets:
       - package: SherpaOnnx
         product: sherpa-onnx
     info:
-      path: Pageturner/Info.plist
+      path: Turnleaf/Info.plist
       properties:
-        CFBundleDisplayName: Pageturner
+        CFBundleDisplayName: Turnleaf
         # Hardcover's API token, put in by the build from the repository secret of the same name (blank when absent)
         HardcoverToken: $(HARDCOVER_API)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -73,14 +73,14 @@ targets:
         # online catalogues: a Calibre server on the home network speaks plain http
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Pageturner connects to a book catalogue on your network when you add one.
+        NSLocalNetworkUsageDescription: Turnleaf connects to a book catalogue on your network when you add one.
         # the camera reads a cover's barcode to find the book on BookMaster
-        NSCameraUsageDescription: Pageturner uses the camera to scan a book's barcode, to find the book or its details.
-        # BookMaster's pair flow comes home as pageturner://link?code=…
+        NSCameraUsageDescription: Turnleaf uses the camera to scan a book's barcode, to find the book or its details.
+        # BookMaster's pair flow comes home as turnleaf://link?code=…
         CFBundleURLTypes:
-          - CFBundleURLName: io.github.possiblypengu.pageturner
+          - CFBundleURLName: io.github.possiblypengu.turnleaf
             CFBundleURLSchemes:
-              - pageturner
+              - turnleaf
         # read-aloud keeps playing with the screen locked; "fetch" lets iOS wake
         # the app now and then to look for new BookMaster suggestions; "processing"
         # lets the scheduled library backup run overnight while charging;
@@ -91,9 +91,9 @@ targets:
           - processing
           - remote-notification
         BGTaskSchedulerPermittedIdentifiers:
-          - io.github.possiblypengu.pageturner.refresh
-          - io.github.possiblypengu.pageturner.backup
-        # "Open in Pageturner" from Files hands the app a copy (in Documents/Inbox), not the file where it sits: in place,
+          - io.github.possiblypengu.turnleaf.refresh
+          - io.github.possiblypengu.turnleaf.backup
+        # "Open in Turnleaf" from Files hands the app a copy (in Documents/Inbox), not the file where it sits: in place,
         # the FlareStore install was never given the file (Dec 2026: the app came up and nothing happened), as the
         # book picker in place wasn't (`BookFilePicker`). The cost: the app's own folder no longer shows in the Files
         # app (it holds the books under their ids and the logs, which Settings → Diagnostics shares). File sharing stays
@@ -120,7 +120,7 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
-              - io.github.possiblypengu.pageturner.cbz
+              - io.github.possiblypengu.turnleaf.cbz
           - CFBundleTypeName: Text
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -145,12 +145,12 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
-              - io.github.possiblypengu.pageturner.fb2
-              - io.github.possiblypengu.pageturner.fbz
+              - io.github.possiblypengu.turnleaf.fb2
+              - io.github.possiblypengu.turnleaf.fbz
         # CBZ, Markdown and FictionBook have no system type on every iOS — declare
-        # them so "Open in Pageturner" is offered for those files
+        # them so "Open in Turnleaf" is offered for those files
         UTImportedTypeDeclarations:
-          - UTTypeIdentifier: io.github.possiblypengu.pageturner.cbz
+          - UTTypeIdentifier: io.github.possiblypengu.turnleaf.cbz
             UTTypeDescription: Comic Book Archive
             UTTypeConformsTo:
               - public.zip-archive
@@ -169,7 +169,7 @@ targets:
                 - md
                 - markdown
                 - mdown
-          - UTTypeIdentifier: io.github.possiblypengu.pageturner.fb2
+          - UTTypeIdentifier: io.github.possiblypengu.turnleaf.fb2
             UTTypeDescription: FictionBook
             UTTypeConformsTo:
               - public.xml
@@ -179,7 +179,7 @@ targets:
                 - fb2
               public.mime-type:
                 - application/x-fictionbook+xml
-          - UTTypeIdentifier: io.github.possiblypengu.pageturner.fbz
+          - UTTypeIdentifier: io.github.possiblypengu.turnleaf.fbz
             UTTypeDescription: Zipped FictionBook
             UTTypeConformsTo:
               - public.zip-archive
@@ -189,7 +189,7 @@ targets:
                 - fbz
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.possiblypengu.pageturner
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.possiblypengu.turnleaf
         MARKETING_VERSION: "2.20.0"
         CURRENT_PROJECT_VERSION: "95"
         HARDCOVER_API: ""
@@ -205,10 +205,10 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SWIFT_EMIT_LOC_STRINGS: YES
 schemes:
-  Pageturner:
+  Turnleaf:
     build:
       targets:
-        Pageturner: all
+        Turnleaf: all
     run:
       # Run launches into the sample library (Debug/DebugScenario.swift). One entry per "-key value" pair: xcodegen
       # sorts the entries, so a key and its value given apart came out as "-PTDebugScreen -PTDebugSeed 1 library"

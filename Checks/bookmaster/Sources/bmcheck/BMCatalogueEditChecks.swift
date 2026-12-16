@@ -1,6 +1,6 @@
 import Foundation
 
-/// A book's details edited in Pageturner, carried on to BookMaster's catalogue row (`BMCatalogueEdit`): what counts as
+/// A book's details edited in Turnleaf, carried on to BookMaster's catalogue row (`BMCatalogueEdit`): what counts as
 /// a change, what the write is made of, and how two parked edits become one.
 func runCatalogueEditChecks() {
     section("Edits carried on to BookMaster")

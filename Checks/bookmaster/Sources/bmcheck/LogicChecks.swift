@@ -268,7 +268,7 @@ func runLogic() {
               && HighlightExport.shown([.init(title: "T", author: "", highlights: [hl("   ", nil)])]).isEmpty)
     check("the file is named for the one book when every highlight shown is its own",
           HighlightExport.fileName(showing: [.init(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)])]) == "Dune — highlights.md")
-    check("…and for the app when they come from more than one", HighlightExport.fileName(showing: shownParts) == "Pageturner — highlights.md")
+    check("…and for the app when they come from more than one", HighlightExport.fileName(showing: shownParts) == "Turnleaf — highlights.md")
     check("the file name drops what a file system dislikes",
           HighlightExport.fileName(showing: [.init(title: "A/B: C?", author: "", highlights: [hl("x", 0.2)])]) == "A B C — highlights.md")
     check("the single-book export is as it was", HighlightExport.markdown(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)]).hasPrefix("# Dune\n\n*Frank Herbert*\n\n---\n\n> x\n\n*20%*\n"))
@@ -306,6 +306,21 @@ func runLogic() {
     check("saving the empty field removes the note", HighlightNote.saving("   ", on: noted).note == nil)
     check("a highlight with no note gains one",
           HighlightNote.saving("noted at last", on: hl("No note yet", 0.1, note: nil)).note == "noted at last")
+    check("a colour picked on the sheet is kept with the note, the standard yellow as no colour", {
+        let pink = HighlightNote.saving("  remember this  ", color: HighlightColor.pink, on: noted)
+        let yellow = HighlightNote.saving("  remember this  ", color: HighlightColor.yellow, on: pink)
+        return pink.color == "pink" && pink.note == "remember this" && pink.id == noted.id
+            && yellow.color == nil && yellow.note == "remember this"
+    }())
+    check("a note emptied with a colour keeps the colour chosen", {
+        let saved = HighlightNote.saving("   ", color: HighlightColor.blue, on: noted)
+        return saved.note == nil && saved.color == "blue"
+    }())
+    check("no colour given leaves the highlight's colour as it was", {
+        let pink = HighlightNote.saving("remember this", color: HighlightColor.pink, on: noted)
+        let kept = HighlightNote.saving("remember this", on: pink)
+        return kept.color == "pink" && kept.note == "remember this"
+    }())
 
     section("Copying a highlight")
     check("the passage goes on the pasteboard, its note under it when it has one",
@@ -508,30 +523,30 @@ func runLinkURLChecks() {
     let code = "0123456789abcdef0123456789abcdef"
     func u(_ s: String) -> URL { URL(string: s)! }
 
-    check("the flow starts on BookMaster's link page", BMLinkURL.start.host == "bookmaster.pages.dev" && BMLinkURL.start.path == "/link/pageturner", BMLinkURL.start.absoluteString)
+    check("the flow starts on BookMaster's link page", BMLinkURL.start.host == "bookmaster.pages.dev" && BMLinkURL.start.path == "/link/turnleaf", BMLinkURL.start.absoluteString)
     let from = URLComponents(url: BMLinkURL.start, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "from" }?.value
-    check("…telling it production Pageturner asked (an origin BookMaster accepts)", from == "https://pageturner.pages.dev", from ?? "nil")
+    check("…telling it production Turnleaf asked (an origin BookMaster accepts)", from == "https://turnleaf.pages.dev", from ?? "nil")
 
-    check("the return address yields the code", BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev/?bm-link=\(code)")) == code)
-    check("a preview build's address does too", BMLinkURL.code(fromReturn: u("https://feature-x.pageturner.pages.dev/?bm-link=\(code)")) == code)
-    check("a path and fragment around it don't matter", BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev/index.html?x=1&bm-link=\(code)#top")) == code)
+    check("the return address yields the code", BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev/?bm-link=\(code)")) == code)
+    check("a preview build's address does too", BMLinkURL.code(fromReturn: u("https://feature-x.turnleaf.pages.dev/?bm-link=\(code)")) == code)
+    check("a path and fragment around it don't matter", BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev/index.html?x=1&bm-link=\(code)#top")) == code)
     check("another host is refused", BMLinkURL.code(fromReturn: u("https://evil.example/?bm-link=\(code)")) == nil)
-    check("a host that merely contains the name is refused", BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev.evil.example/?bm-link=\(code)")) == nil
-          && BMLinkURL.code(fromReturn: u("https://notpageturner.pages.dev/?bm-link=\(code)")) == nil)
-    check("plain http is refused", BMLinkURL.code(fromReturn: u("http://pageturner.pages.dev/?bm-link=\(code)")) == nil)
-    check("no code, no link", BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev/")) == nil
-          && BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev/?bm-link=")) == nil)
-    check("a code that is too short or has odd characters is refused", BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev/?bm-link=abc")) == nil
-          && BMLinkURL.code(fromReturn: u("https://pageturner.pages.dev/?bm-link=abcdefgh%22%3Ex")) == nil)
+    check("a host that merely contains the name is refused", BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev.evil.example/?bm-link=\(code)")) == nil
+          && BMLinkURL.code(fromReturn: u("https://notturnleaf.pages.dev/?bm-link=\(code)")) == nil)
+    check("plain http is refused", BMLinkURL.code(fromReturn: u("http://turnleaf.pages.dev/?bm-link=\(code)")) == nil)
+    check("no code, no link", BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev/")) == nil
+          && BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev/?bm-link=")) == nil)
+    check("a code that is too short or has odd characters is refused", BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev/?bm-link=abc")) == nil
+          && BMLinkURL.code(fromReturn: u("https://turnleaf.pages.dev/?bm-link=abcdefgh%22%3Ex")) == nil)
 
-    check("the app's own scheme yields the code", BMLinkURL.code(fromAppURL: u("pageturner://link?code=\(code)")) == code)
-    check("…only on the link host", BMLinkURL.code(fromAppURL: u("pageturner://open?code=\(code)")) == nil)
+    check("the app's own scheme yields the code", BMLinkURL.code(fromAppURL: u("turnleaf://link?code=\(code)")) == code)
+    check("…only on the link host", BMLinkURL.code(fromAppURL: u("turnleaf://open?code=\(code)")) == nil)
     check("…and only for this scheme", BMLinkURL.code(fromAppURL: u("other://link?code=\(code)")) == nil)
-    check("either shape through code(from:)", BMLinkURL.code(from: u("pageturner://link?code=\(code)")) == code
-          && BMLinkURL.code(from: u("https://pageturner.pages.dev/?bm-link=\(code)")) == code
+    check("either shape through code(from:)", BMLinkURL.code(from: u("turnleaf://link?code=\(code)")) == code
+          && BMLinkURL.code(from: u("https://turnleaf.pages.dev/?bm-link=\(code)")) == code
           && BMLinkURL.code(from: u("https://bookmaster.pages.dev/dashboard")) == nil)
 
-    check("BookMaster's pages open in the sheet", BMLinkURL.isBookMasterPage(u("https://bookmaster.pages.dev/link/pageturner?from=x")))
+    check("BookMaster's pages open in the sheet", BMLinkURL.isBookMasterPage(u("https://bookmaster.pages.dev/link/turnleaf?from=x")))
     check("nothing else does", !BMLinkURL.isBookMasterPage(u("https://evil.example/")) && !BMLinkURL.isBookMasterPage(u("https://bookmaster.pages.dev.evil.example/"))
           && !BMLinkURL.isBookMasterPage(u("http://bookmaster.pages.dev/")) && !BMLinkURL.isBookMasterPage(u("https://sub.bookmaster.pages.dev/")))
 }

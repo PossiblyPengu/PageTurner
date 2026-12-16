@@ -241,7 +241,7 @@ func runImportQueueChecks() {
     // the picker's copies and "Open in"'s land in one folder under the file's own name, and go once their book is in:
     // two different books called download.epub come in at one path, a minute apart
     var copies = ImportMemo()
-    let copied = URL(fileURLWithPath: "/tmp/io.github.possiblypengu.pageturner-Inbox/download.epub")
+    let copied = URL(fileURLWithPath: "/tmp/io.github.possiblypengu.turnleaf-Inbox/download.epub")
     _ = copies.divide([copied], at: start, stamp: { _ in "1000@5" })
     copies.remember(copied, made: book, at: start.addingTimeInterval(2))
     let sameAgain = copies.divide([copied], at: start.addingTimeInterval(30), stamp: { _ in "1000@5" })

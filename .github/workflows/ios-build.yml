@@ -35,7 +35,7 @@ jobs:
       - name: Committed Xcode project matches project.yml
         id: drift
         run: |
-          if git diff --quiet -- Pageturner.xcodeproj && [ -z "$(git status --porcelain -- Pageturner.xcodeproj)" ]; then
+          if git diff --quiet -- Turnleaf.xcodeproj && [ -z "$(git status --porcelain -- Turnleaf.xcodeproj)" ]; then
             echo "Xcode project matches project.yml ($(xcodegen --version 2>&1 | head -1))" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -44,11 +44,11 @@ jobs:
             echo "### Xcode project drift"
             echo
             echo '```'
-            git diff --stat -- Pageturner.xcodeproj
-            git status --porcelain -- Pageturner.xcodeproj
+            git diff --stat -- Turnleaf.xcodeproj
+            git status --porcelain -- Turnleaf.xcodeproj
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::Pageturner.xcodeproj differs from project.yml — commit the project xcodegen made (artifact xcodeproj-generated)"
+          echo "::error::Turnleaf.xcodeproj differs from project.yml — commit the project xcodegen made (artifact xcodeproj-generated)"
           exit 1
 
       - name: Upload the project xcodegen made
@@ -56,7 +56,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xcodeproj-generated
-          path: Pageturner.xcodeproj
+          path: Turnleaf.xcodeproj
           include-hidden-files: true
           retention-days: 7
 
@@ -88,7 +88,7 @@ jobs:
 
       # Every build is a release with a version of its own: the project's major.minor and this run's number, as both
       # the version's last part and the build number — 2.20.495 (495). It only rises, so FlareStore offers the newest
-      # build as the newest, the version the phone reports is the one Pageturner's source lists, and the app's own
+      # build as the newest, the version the phone reports is the one Turnleaf's source lists, and the app's own
       # update check (Settings → Updates, reading update.json) compares the build number. Raise 2.20 to 2.21 with
       # `npm run version 2.21.0` for a bigger change; the patch number in project.yml is not used.
       - name: Version this build
@@ -105,8 +105,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project Pageturner.xcodeproj \
-            -scheme Pageturner \
+            -project Turnleaf.xcodeproj \
+            -scheme Turnleaf \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
@@ -167,12 +167,12 @@ jobs:
 
       # A warning in the app's own code is a bug waiting: the sweep that took 27 of them to none should not be
       # undone one deprecation at a time. Only the app's sources count — a Readium or SDK deprecation comes from
-      # `build/SourcePackages`, which the app cannot fix, and the repo's own folder is `PageTurner`, not
-      # `Pageturner`, so the path pattern below names the app and nothing else.
+      # `build/SourcePackages`, which the app cannot fix, and the repo's own folder is `Turnleaf`, so the path
+      # pattern below names the app and nothing else.
       - name: No warnings in the app's own code
         if: always()
         run: |
-          grep -E '^/.*/Pageturner/[^:]+:[0-9]+:[0-9]+: warning:' xcodebuild.log | sort -u > app-warnings.txt || true
+          grep -E '^/.*/Turnleaf/[^:]+:[0-9]+:[0-9]+: warning:' xcodebuild.log | sort -u > app-warnings.txt || true
           if [ -s app-warnings.txt ]; then
             {
               echo '### Warnings in the app'
@@ -201,18 +201,18 @@ jobs:
       # generated Info.plist (background modes, URL scheme, document types) fails quietly on a device.
       - name: Check the built app's Info.plist and bundle
         run: |
-          APP=build/Build/Products/Release-iphoneos/Pageturner.app
+          APP=build/Build/Products/Release-iphoneos/Turnleaf.app
           plutil -p "$APP/Info.plist" | tee info-plist.txt
           missing=0
           for key in BGTaskSchedulerPermittedIdentifiers CFBundleURLTypes CFBundleDocumentTypes UTImportedTypeDeclarations UIFileSharingEnabled; do
             grep -q "\"$key\"" info-plist.txt || { echo "::error::Info.plist is missing $key"; missing=1; }
           done
-          # in place, "Open in Pageturner" never reached the app on the FlareStore install (Dec 2026); a copy does
+          # in place, "Open in Turnleaf" never reached the app on the FlareStore install (Dec 2026); a copy does
           grep -q '"LSSupportsOpeningDocumentsInPlace" => false' info-plist.txt \
             || { echo "::error::LSSupportsOpeningDocumentsInPlace must be false: opened in place, Open in never reaches the app"; missing=1; }
           grep -q '=> "fetch"' info-plist.txt || { echo "::error::UIBackgroundModes lacks fetch"; missing=1; }
           grep -q '=> "audio"' info-plist.txt || { echo "::error::UIBackgroundModes lacks audio"; missing=1; }
-          grep -q 'io.github.possiblypengu.pageturner.refresh' info-plist.txt || { echo "::error::the refresh task id is not permitted"; missing=1; }
+          grep -q 'io.github.possiblypengu.turnleaf.refresh' info-plist.txt || { echo "::error::the refresh task id is not permitted"; missing=1; }
           [ -d "$APP/Metadata.appintents" ] || { echo "::error::no Metadata.appintents (Siri/Shortcuts would not see the intents)"; missing=1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::no compiled asset catalogue (app icon)"; missing=1; }
           [ -f "$APP/espeak-ng-data/phondata" ] || { echo "::error::espeak-ng's phoneme data is not in the app (neural voices could not speak)"; missing=1; }
@@ -225,21 +225,21 @@ jobs:
         run: |
           cd build/Build/Products/Release-iphoneos
           mkdir -p Payload
-          cp -r Pageturner.app Payload/
+          cp -r Turnleaf.app Payload/
           # The build's debug map (stabs: the object-file paths dsymutil reads) was 20 MB of the 78 MB binary and is
           # never used on a phone. -S drops only that: every function name stays, so the app's own crash log
           # (Log.swift's backtraces) still says where it died.
-          before=$(stat -f%z Payload/Pageturner.app/Pageturner)
-          xcrun strip -S Payload/Pageturner.app/Pageturner
-          echo "binary: $before -> $(stat -f%z Payload/Pageturner.app/Pageturner) bytes (debug map stripped)"
-          zip -qr Pageturner.ipa Payload
-          ls -lh Pageturner.ipa
+          before=$(stat -f%z Payload/Turnleaf.app/Turnleaf)
+          xcrun strip -S Payload/Turnleaf.app/Turnleaf
+          echo "binary: $before -> $(stat -f%z Payload/Turnleaf.app/Turnleaf) bytes (debug map stripped)"
+          zip -qr Turnleaf.ipa Payload
+          ls -lh Turnleaf.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Pageturner-ipa
-          path: build/Build/Products/Release-iphoneos/Pageturner.ipa
+          name: Turnleaf-ipa
+          path: build/Build/Products/Release-iphoneos/Turnleaf.ipa
           if-no-files-found: error
           # main's builds go on as the ios-latest release and a version's as its own release; this copy is for the
           # same run's publish step, and for trying a branch's build

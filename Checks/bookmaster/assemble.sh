@@ -8,7 +8,7 @@
 # live in `Sources/bmcheck/` beside it.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC="$HERE/../../Pageturner"
+SRC="$HERE/../../Turnleaf"
 OUT="$HERE/Sources/bmcheck/generated"
 mkdir -p "$OUT"
 cp "$SRC/BookMaster/BookMasterModels.swift" "$OUT/BookMasterModels.swift"
@@ -113,8 +113,8 @@ src, out = sys.argv[1], sys.argv[2]
 s = open(f"{src}/BookMaster/BookMasterClient.swift").read()
 # Linux keeps URLSession in FoundationNetworking; the bridge address comes from the environment
 s = s.replace("import Foundation\nimport Observation", "import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\nimport Observation", 1)
-s = s.replace('static let bridge = URL(string: "https://pageturner.pages.dev/api/bookmaster")!',
-              'static let bridge = URL(string: ProcessInfo.processInfo.environment["BM_BRIDGE"] ?? "https://pageturner.pages.dev/api/bookmaster")!', 1)
+s = s.replace('static let bridge = URL(string: "https://turnleaf.pages.dev/api/bookmaster")!',
+              'static let bridge = URL(string: ProcessInfo.processInfo.environment["BM_BRIDGE"] ?? "https://turnleaf.pages.dev/api/bookmaster")!', 1)
 open(f"{out}/BookMasterClient.swift", "w").write(s)
 # the real Book / Bookmark / Highlight types, without the app-only imports: everything above the library's own marker
 t = open(f"{src}/Library/LibraryStore.swift").read()

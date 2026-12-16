@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Write the store source (altstore.json) for a built Pageturner.ipa — the feed FlareStore adds. Every green build on
+"""Write the store source (altstore.json) for a built Turnleaf.ipa — the feed FlareStore adds. Every green build on
 main is a release, and this is their one list: newest first, each row the build's own version, so one source added
 once is every build. The app's own Settings → Updates reads `update.json` instead (`make-update-feed.py`); this is only
 the source a signing store browses.
 
-usage: make-altstore-source.py <Pageturner.ipa> <owner/repo> <download-url> <out.json>
+usage: make-altstore-source.py <Turnleaf.ipa> <owner/repo> <download-url> <out.json>
                                [--alias-url URL] [--notes FILE] [--previous FILE]... [--news-url URL]
                                [--source-url URL]
 
@@ -28,9 +28,9 @@ The version, build number, minimum iOS and bundle id are read from the IPA itsel
 disagree with the file it points at — and the `privacy` map is every NS*UsageDescription key in its Info.plist.
 Readers that take only the app-level fields get the newest build; the rest read the `versions` list.
 
-The app is listed as "Pageturner Reader", not "Pageturner": FlareStore's "On the App Store" section matches an
-app to the App Store by name, and the App Store's "Pageturner" is another developer's app. No App Store app is
-called "Pageturner Reader". The installed app's name on the home screen is unchanged.
+The app is listed as "Turnleaf Reader", not "Turnleaf": FlareStore's "On the App Store" section matches an
+app to the App Store by name, and the App Store's "Turnleaf" is another developer's app. No App Store app is
+called "Turnleaf Reader". The installed app's name on the home screen is unchanged.
 """
 import json
 import plistlib
@@ -39,7 +39,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-APP_NAME = "Pageturner Reader"   # the name FlareStore lists the app under; see the docstring
+APP_NAME = "Turnleaf Reader"   # the name FlareStore lists the app under; see the docstring
 
 # what a row from before every build was a release says it was: a tagged release, or a green build between them
 OLD_LABELS = {"stable": "Stable · ", "nightly": "Nightly · "}
@@ -129,13 +129,13 @@ description = (
     "A reader and audiobook player for your own book files — EPUB, PDF, comics and audiobooks — with neural and "
     "device read-aloud voices and word, line and sentence highlighting. BookMaster tracks your reading."
 )
-notes = f"Pageturner {version}. See the repository for what changed."
+notes = f"Turnleaf {version}. See the repository for what changed."
 if notes_file:
     text = Path(notes_file).read_text().strip()
     if text:
         notes = text[:1200]
 first_line = next((l for l in notes.splitlines() if l.strip() and not l.startswith("#")), "")
-caption = (first_line or f"Pageturner {version}")[:140]
+caption = (first_line or f"Turnleaf {version}")[:140]
 
 entry = {
     "version": version,
@@ -148,7 +148,7 @@ entry = {
 }
 versions = [entry]
 news = [{
-    "title": f"Pageturner {version}",
+    "title": f"Turnleaf {version}",
     "identifier": f"release-{build}",
     "caption": caption,
     "date": date,
@@ -205,14 +205,14 @@ versions += sorted(rows.values(), key=lambda r: (str(r.get("date", ""))[:10], nu
 news = sorted(news, key=lambda n: n.get("date", ""), reverse=True)[:10]
 
 app = {
-    # not plain "Pageturner": FlareStore links an app to the App Store listing of the same name, and another
-    # developer's app there is called that. The home screen still says Pageturner (CFBundleDisplayName).
+    # not plain "Turnleaf": FlareStore links an app to the App Store listing of the same name, and another
+    # developer's app there is called that. The home screen still says Turnleaf (CFBundleDisplayName).
     "name": APP_NAME,
     "bundleIdentifier": bundle,
     "developerName": repo.split("/")[0],
     "subtitle": "Read and listen to your own books",
     "localizedDescription": description,
-    "iconURL": f"{raw}/Pageturner/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "iconURL": f"{raw}/Turnleaf/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
     "tintColor": "A0532A",
     "category": "entertainment",
     # no "screenshots": every URL the feed listed pointed at a page the site does not serve
@@ -227,11 +227,11 @@ app = {
     "appPermissions": {"entitlements": [], "privacy": privacy},
 }
 source = {
-    "name": "Pageturner",
+    "name": "Turnleaf",
     "identifier": f"{bundle}.source",
     "subtitle": "Every build is a release",
-    "description": "Every green build of Pageturner is a release with a version of its own, newest first.",
-    "iconURL": f"{raw}/Pageturner/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "description": "Every green build of Turnleaf is a release with a version of its own, newest first.",
+    "iconURL": f"{raw}/Turnleaf/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
     "tintColor": "A0532A",
     "website": f"https://github.com/{repo}",
     "apps": [app],
