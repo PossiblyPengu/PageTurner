@@ -80,11 +80,13 @@
 		<string>io.github.possiblypengu.pageturner.refresh</string>
 		<string>io.github.possiblypengu.pageturner.backup</string>
 	</array>
-	<!-- the Books folder is visible in the Files app -->
+	<!-- "Open in Pageturner" from Files hands the app a copy (in Documents/Inbox), not the file where it sits: in place,
+	     the FlareStore install was never given the file. The cost: the app's own folder no longer shows in the Files app
+	     (project.yml says more). File sharing stays on for a Mac's Finder. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
+	<false/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

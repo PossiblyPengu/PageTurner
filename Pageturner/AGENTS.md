@@ -163,7 +163,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   still waits for `.background`.
 - Logging: `App/Log.swift` writes a rolling `pageturner.log`/`pageturner.prev.log` plus `crash.log`
   (signal/exception trap with a backtrace, then re-raise so the .ips still exists) into
-  `Documents/Logs` — visible in the Files app — and mirrors to `os.Logger`. A `.running` marker tells
+  `Documents/Logs` — shared from Settings → Diagnostics (the app's folder is no longer shown in the Files app, below) — and mirrors to `os.Logger`. A `.running` marker tells
   the next launch whether the previous run ended cleanly; Settings → Diagnostics shows the flag and
   shares a combined report (`Log.shareURL()`). The same deduped queue backs `Log.event`/`Log.error`;
   `Checks` stubs it.
@@ -889,7 +889,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   each of its rows, so keep sheets and pickers on the page. Adding books picks with `BookFilePicker` the same way, for the
   same reason, and as a copy too (several at once, no folder): opened in place, the FlareStore install was never given
   the file (Dec 2026: the picker's Open did nothing, no error, nothing in the log), as "Open in" from Files wasn't.
-  The copies are in tmp and go once their books are in (`BookFilePicker.discard`).
+  The copies are in tmp and go once their books are in (`BookFilePicker.discard`). "Open in Pageturner" from Files
+  copies too: `LSSupportsOpeningDocumentsInPlace` is false, so iOS puts a copy in `Documents/Inbox` (removed after its
+  batch) — in place, the app came up and nothing came in. It costs the app's folder in the Files app, which needs that key.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with Pageturner's own **iOS-type client ID, built in**

@@ -93,9 +93,13 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - io.github.possiblypengu.pageturner.refresh
           - io.github.possiblypengu.pageturner.backup
-        # the Books folder is visible in the Files app
+        # "Open in Pageturner" from Files hands the app a copy (in Documents/Inbox), not the file where it sits: in place,
+        # the FlareStore install was never given the file (Dec 2026: the app came up and nothing happened), as the
+        # book picker in place wasn't (`BookFilePicker`). The cost: the app's own folder no longer shows in the Files
+        # app (it holds the books under their ids and the logs, which Settings → Diagnostics shares). File sharing stays
+        # on for a Mac's Finder.
         UIFileSharingEnabled: true
-        LSSupportsOpeningDocumentsInPlace: true
+        LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
           - CFBundleTypeName: EPUB
             CFBundleTypeRole: Viewer

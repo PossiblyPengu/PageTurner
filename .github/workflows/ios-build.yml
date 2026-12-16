@@ -207,6 +207,9 @@ jobs:
           for key in BGTaskSchedulerPermittedIdentifiers CFBundleURLTypes CFBundleDocumentTypes UTImportedTypeDeclarations UIFileSharingEnabled; do
             grep -q "\"$key\"" info-plist.txt || { echo "::error::Info.plist is missing $key"; missing=1; }
           done
+          # in place, "Open in Pageturner" never reached the app on the FlareStore install (Dec 2026); a copy does
+          grep -q '"LSSupportsOpeningDocumentsInPlace" => false' info-plist.txt \
+            || { echo "::error::LSSupportsOpeningDocumentsInPlace must be false: opened in place, Open in never reaches the app"; missing=1; }
           grep -q '=> "fetch"' info-plist.txt || { echo "::error::UIBackgroundModes lacks fetch"; missing=1; }
           grep -q '=> "audio"' info-plist.txt || { echo "::error::UIBackgroundModes lacks audio"; missing=1; }
           grep -q 'io.github.possiblypengu.pageturner.refresh' info-plist.txt || { echo "::error::the refresh task id is not permitted"; missing=1; }
