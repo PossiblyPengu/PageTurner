@@ -65,4 +65,26 @@ func pageNumbersChecks() {
     check("a file named past the book is not in it either",
           PageNumbers.spread(files: [0, 7], starts: [0, 0.5]) == [0, 0])
     check("no files, no places", PageNumbers.spread(files: [0, 1], starts: []).isEmpty)
+
+    section("A contents entry, placed in the book")
+    // three files of an EPUB: positions as shares of the book
+    let byFile: [[Double]] = [[0, 0.1, 0.2], [0.3, 0.5], [], [0.8, 0.9]]
+    check("each file begins at its first position; one with none where the one before it did",
+          BookPlaces.fileStarts(byFile) == [0, 0.3, 0.3, 0.8])
+    let chapters = BookPlaces.entryStarts(files: [0, 1, 3], fragments: [nil, "ch2", nil], positions: byFile)
+    check("a chapter a file: each where its file begins, an anchor at the top or not", chapters == [0, 0.3, 0.8])
+    let shared = BookPlaces.entryStarts(files: [0, 0, 1], fragments: ["c1", "c2", nil], positions: byFile)
+    check("a second chapter inside a file already begun is not guessed at", shared == [0, nil, 0.3])
+    check("an entry whose file is not in the book has no place",
+          BookPlaces.entryStarts(files: [nil, 9], fragments: [nil, nil], positions: byFile) == [nil, nil])
+    let pdf: [[Double]] = [[0, 0.25, 0.5, 0.75]]
+    check("a PDF's page=N is that page's position",
+          BookPlaces.entryStarts(files: [0, 0, 0], fragments: ["page=1", "page=3", "page=4"], positions: pdf)
+              == [0, 0.5, 0.75])
+    check("a page the PDF does not have has no place",
+          BookPlaces.entryStarts(files: [0], fragments: ["page=9"], positions: pdf) == [nil])
+    check("the page is read from the fragment, among other parameters too",
+          BookPlaces.pageNumber(in: "page=12") == 12 && BookPlaces.pageNumber(in: "zoom=2&page=3") == 3
+              && BookPlaces.pageNumber(in: "ch2") == nil && BookPlaces.pageNumber(in: "page=0") == nil
+              && BookPlaces.pageNumber(in: nil) == nil)
 }

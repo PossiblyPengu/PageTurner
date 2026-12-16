@@ -26,3 +26,54 @@ struct ChapterCache: Codable, Hashable {
         self.size == size && abs(self.modified.timeIntervalSince(modified)) < 1
     }
 }
+
+/// Where a link — a contents entry — begins in the whole book, 0…1, without rendering it. Readium's `locate(link)`
+/// places a link only in its file: it names the file and the fragment and leaves `totalProgression` nil (Readium
+/// 3.11's `DefaultLocatorService`, which EPUBs and PDFs both use). Every chapter tick, scrubber caption, story end
+/// and the audiobook's way back into the ebook read that nil, so none of them ever had a chapter to go by. Worked out
+/// here from Readium's positions instead (`positionsByReadingOrder`, each file's positions as shares of the book).
+/// Foundation only, so the Linux checks run it.
+enum BookPlaces {
+    /// Where each file begins: its first position, or — a file with none — where the one before it began.
+    static func fileStarts(_ positions: [[Double]]) -> [Double] {
+        var starts: [Double] = []
+        for file in positions {
+            let first = file.first.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
+            starts.append(first ?? starts.last ?? 0)
+        }
+        return starts
+    }
+
+    /// Where each entry begins, or nil where that cannot be known without rendering. `files[i]` is the reading-order
+    /// index of entry i's file (nil: not in the book), `fragments[i]` what follows its `#`. A PDF's `page=N` is that
+    /// page's position. Otherwise an entry is where its file begins when it is the first entry in that file — a
+    /// chapter a file, the usual way, whether or not its link names an anchor at the top — and nil when an earlier
+    /// entry already began that file: a second chapter in one file is somewhere inside it, and a chapter named in the
+    /// wrong place is worse than none.
+    static func entryStarts(files: [Int?], fragments: [String?], positions: [[Double]]) -> [Double?] {
+        let starts = fileStarts(positions)
+        var begun = Set<Int>()
+        return zip(files, fragments).map { file, fragment -> Double? in
+            guard let file, starts.indices.contains(file) else { return nil }
+            if let page = pageNumber(in: fragment) {
+                let pages = positions[file]
+                guard pages.indices.contains(page - 1), pages[page - 1].isFinite else { return nil }
+                begun.insert(file)
+                return min(max(pages[page - 1], 0), 1)
+            }
+            guard !begun.contains(file) else { return nil }
+            begun.insert(file)
+            return starts[file]
+        }
+    }
+
+    /// The page a PDF link's fragment names — `page=12` — nil for any other fragment.
+    static func pageNumber(in fragment: String?) -> Int? {
+        guard let fragment else { return nil }
+        for part in fragment.split(separator: "&") {
+            let pair = part.split(separator: "=", maxSplits: 1)
+            if pair.count == 2, pair[0].lowercased() == "page", let page = Int(pair[1]), page >= 1 { return page }
+        }
+        return nil
+    }
+}

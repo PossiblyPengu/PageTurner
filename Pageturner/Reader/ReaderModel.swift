@@ -904,36 +904,44 @@ final class ReaderModel: ObservableObject {
         guard !links.isEmpty else { chapterTicks = []; chapterMarks = []; return }
         // the same book, opened again: the ticks are kept with it, so every contents entry need not be located again
         let stamp = fileStamp
-        if let cache = book.chapterCache, let stamp, cache.covers(size: stamp.size, modified: stamp.modified) {
+        // a cache with neither ticks nor marks for a book that has contents was kept while Readium's locate left every
+        // entry unplaced (`BookPlaces`): it is worked out again rather than read back empty for good
+        if let cache = book.chapterCache, let stamp, cache.covers(size: stamp.size, modified: stamp.modified),
+           !cache.ticks.isEmpty || !cache.marks.isEmpty {
             chapterTicks = cache.ticks
             chapterMarks = cache.marks
             // where the story ends, when acknowledgements and the like close the book
             storyEnd = BookEnding.storyEnd(cache.marks.map { (title: $0.title, start: $0.at) })
             return
         }
-        // a book with no real outline ticks every file in it — hundreds would smear the bar (and
-        // each one is a locate); sample evenly so the spread stays at a mark's worth of meaning
+        // a book with no real outline ticks every file in it — hundreds would smear the bar; sample evenly so the
+        // spread stays at a mark's worth of meaning
         let strideBy = max(links.count / 48, 1)
         Task { [weak self] in
             var ticks: [Double] = []
             var marks: [ChapterMark] = []
+            // where each entry begins in the book, from the positions — not `locate(link)`, which places a link only
+            // in its file and left every one of these unplaced (`BookPlaces`)
+            let places = await Self.places(of: links, in: publication)
+            var unplaced = false
             for (i, link) in links.enumerated() where i % strideBy == 0 {
-                guard let at = await publication.locate(link),
-                      let progress = at.locations.totalProgression,
-                      progress.isFinite else { continue }
-                let clamped = min(max(progress, 0), 1)
-                if !ticks.contains(clamped) { ticks.append(clamped) }
+                guard let progress = places[i] else {
+                    unplaced = true
+                    continue
+                }
+                if !ticks.contains(progress) { ticks.append(progress) }
                 let title = (link.title ?? "").isEmpty ? "Section \(i + 1)" : link.title!
-                marks.append(ChapterMark(at: clamped, title: title))
+                marks.append(ChapterMark(at: progress, title: title))
             }
             guard let self, !Task.isCancelled else { return }
             self.chapterTicks = ticks.filter { $0 > 0.001 && $0 < 0.999 }
             // the scrubber's caption names the section a spot falls in — only when every entry
-            // was located, since a sampled outline would name a neighbour and a wrong chapter
-            // is worse than none
-            self.chapterMarks = strideBy == 1 ? marks.sorted { $0.at < $1.at } : []
+            // was placed, since a sampled outline, or one with a chapter that could not be placed, would name a
+            // neighbour, and a wrong chapter is worse than none
+            self.chapterMarks = strideBy == 1 && !unplaced ? marks.sorted { $0.at < $1.at } : []
             // where the story ends, when acknowledgements and the like close the book
-            self.storyEnd = strideBy == 1 ? BookEnding.storyEnd(marks.map { (title: $0.title, start: $0.at) }) : nil
+            self.storyEnd = strideBy == 1 && !unplaced
+                ? BookEnding.storyEnd(marks.map { (title: $0.title, start: $0.at) }) : nil
             self.keepChapterTicks()
         }
     }
@@ -985,13 +993,9 @@ final class ReaderModel: ObservableObject {
                 // an EPUB's page list: where each entry's file begins in the book, and its pages spread through it
                 // (`PageNumbers.spread`) — Readium's locate places a link only in its file, never in the book, so
                 // every entry used to be skipped. Worked out once, kept, never walked again
-                guard let byFile = try? await publication.positionsByReadingOrder().get() else { return }
-                var starts: [Double] = []
-                for positions in byFile {
-                    starts.append(positions.first?.locations.totalProgression ?? starts.last ?? 0)
-                }
+                guard let byFile = await Self.positionsByFile(of: publication) else { return }
                 let files = listed.map { publication.readingOrder.firstIndexWithHREF($0.url()) }
-                spots = PageNumbers.spread(files: files, starts: starts)
+                spots = PageNumbers.spread(files: files, starts: BookPlaces.fileStarts(byFile))
             }
             guard let self, !Task.isCancelled, !spots.isEmpty else { return }
             self.pageTicks = spots
@@ -1100,6 +1104,23 @@ final class ReaderModel: ObservableObject {
         }
     }
 
+    /// Each file's positions as shares of the whole book, in reading order — nil when Readium has none to give.
+    private static func positionsByFile(of publication: Publication) async -> [[Double]]? {
+        guard let byFile = try? await publication.positionsByReadingOrder().get(),
+              byFile.count == publication.readingOrder.count else { return nil }
+        return byFile.map { file in file.compactMap { $0.locations.totalProgression } }
+    }
+
+    /// Where each link begins in the whole book, 0…1, or nil where that cannot be known without rendering it
+    /// (`BookPlaces.entryStarts`).
+    private static func places(of links: [ReadiumShared.Link], in publication: Publication) async -> [Double?] {
+        guard let byFile = await positionsByFile(of: publication) else { return links.map { _ in nil } }
+        return BookPlaces.entryStarts(
+            files: links.map { publication.readingOrder.firstIndexWithHREF($0.url()) },
+            fragments: links.map { $0.url().fragment },
+            positions: byFile)
+    }
+
     /// A place asked for from outside (the highlights hub, the switch between a PDF and its text version), found in
     /// the open book.
     private static func resolve(_ place: OpenAt.Place, in publication: Publication) async -> Locator? {
@@ -1128,12 +1149,13 @@ final class ReaderModel: ObservableObject {
             return start.copy(locations: { $0.progression = min(max(progression, 0), 1) })
         case let .companion(place):
             // where each contents entry begins, then the place among them
-            let toc = (try? await publication.tableOfContents().get()) ?? []
+            let toc = Array(((try? await publication.tableOfContents().get()) ?? []).prefix(400))
             var marks: [Companion.Mark] = []
-            for link in toc.prefix(400) {
-                if let at = await publication.locate(link)?.locations.totalProgression, at.isFinite {
-                    marks.append(Companion.Mark(title: link.title ?? "", start: at))
-                }
+            // placed from the positions (`BookPlaces`): `locate(link)` gave none of them a place in the book, so the
+            // audiobook's chapter never counted and the ebook opened at the bare share
+            let places = await Self.places(of: toc, in: publication)
+            for (link, at) in zip(toc, places) {
+                if let at { marks.append(Companion.Mark(title: link.title ?? "", start: at)) }
             }
             marks.sort { $0.start < $1.start }
             let target = Companion.locate(place, in: marks, end: 1)

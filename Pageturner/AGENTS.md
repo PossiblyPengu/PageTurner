@@ -459,9 +459,15 @@ day early in the US), and the update feeds are read too, so a build the source m
   printed labels (a book whose list starts with roman front matter counts those pages too); which page a place is on, and where a page begins, are `PageNumbers` (`Reader/PageNumbers.swift`, pure and
   Linux-checked), and a number the book does not have says so (0, the 453rd of 452) rather than turning to the nearest page.
   Book Info's progress says the page under the percent, and a tap there opens the book at it (`OpenAt.Place.page`).
-  Where those dots come from: `learnChapterTicks` locates each top-level contents entry once and keeps the ticks and their
+  Where those dots come from: `learnChapterTicks` places each top-level contents entry once and keeps the ticks and their
   marks on the `Book` (`ChapterCache`) with its first file's size and date — a book opened again reads them back instead,
-  and one whose file has changed (restored, imported again) locates again. A cache with no ticks is never written.
+  and one whose file has changed (restored, imported again) places them again. A cache with no ticks is never written, and
+  one with neither ticks nor marks is not read back. An entry is placed from Readium's positions (`BookPlaces` in
+  `Reader/ChapterTicks.swift`, Linux-checked), not `locate(link)`: that names only the file and fragment and leaves
+  `totalProgression` nil, so until Dec 2026 no book had chapter ticks, captions, a story end or a chapter for the
+  audiobook's way back. A file's first entry is where the file begins; a PDF's `page=N` is that page; a second entry inside
+  a file already begun is not guessed at, and then the captions and the story end are left out (a wrong chapter is worse
+  than none). The same placing serves the companion jump (`OpenAt.Place.companion`).
   The reader saves only what it changed (`LibraryStore.saveReading(_:since:)`, a three-way merge against `ReaderModel.stored`,
   lists merged by id) and takes in changes made elsewhere (`libraryChanged`, from `library.$books` after the write lands): a
   reader lives for hours, and writing its whole copy back undid Mark as Finished, Start Over and deleted words. A place moved
