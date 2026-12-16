@@ -15,6 +15,7 @@ func noticeChecks() {
               && NoticeKind.of(identifier: "plan-due-\(UUID().uuidString)-2026-03-20") == .plan
               && NoticeKind.of(identifier: "drive-\(UUID().uuidString)") == .download
               && NoticeKind.of(identifier: "download-failed-\(UUID().uuidString)") == .downloadFailed
+              && NoticeKind.of(identifier: "goal-reached-2026-03-10") == .goal
               && NoticeKind.of(identifier: PushToken.testPrefix + "abc") == .pushTest)
     check("a BookMaster item is one too, by either of its two names",
           NoticeKind.of(identifier: "nudge:abc") == .together
@@ -23,7 +24,7 @@ func noticeChecks() {
           NoticeKind.of(identifier: "calendar-alert-1") == nil && NoticeKind.of(identifier: "") == nil)
 
     check("the kinds that are listed are the app's own, and the test is not among them",
-          NoticeKind.listed == [.read, .plan, .download, .downloadFailed],
+          NoticeKind.listed == [.read, .plan, .download, .downloadFailed, .goal],
           NoticeKind.listed.map(\.rawValue).joined(separator: ", "))
     check("a listed one has a switch of its own, and one label each",
           NoticeKind.listed.allSatisfy { !$0.switchLabel.isEmpty }
@@ -32,7 +33,7 @@ func noticeChecks() {
           NoticeKind.listed.allSatisfy { $0.switchLabel != $0.title })
     check("a suggestion has no switch to turn it off", !NoticeKind.listed.contains(.together))
     check("each listed one has a thread of its own, but the two downloads share one",
-          Set(NoticeKind.listed.map(\.thread)).count == 3
+          Set(NoticeKind.listed.map(\.thread)).count == 4
               && NoticeKind.download.thread == NoticeKind.downloadFailed.thread)
 
     section("Where a tap leads")
@@ -52,6 +53,9 @@ func noticeChecks() {
     check("the test goes to Together, where what is waiting is",
           NoticeKind.destination(.pushTest, info: [:]) == .together
               && NoticeKind.destination(.pushTest, info: [NoticeKind.itemKey: "x"]) == .together)
+    check("the day's goal names no book either, so it goes to Together too",
+          NoticeKind.destination(.goal, info: [:]) == .together
+              && NoticeKind.destination(.goal, info: named) == .together)
 
     section("Shown with the app in front")
     check("a suggestion is never one — the banner already said it",
@@ -70,6 +74,9 @@ func noticeChecks() {
               && NoticeKind.showsInFront(.downloadFailed, bookOpen: true, dayRead: true, planLive: false))
     check("and the test the reader asked for is shown over anything",
           NoticeKind.showsInFront(.pushTest, bookOpen: true, dayRead: true, planLive: false))
+    check("the day's goal is said over anything but a book that is open",
+          NoticeKind.showsInFront(.goal, bookOpen: false, dayRead: true, planLive: false)
+              && !NoticeKind.showsInFront(.goal, bookOpen: true, dayRead: false, planLive: true))
 
     section("A plan's morning")
     var calendar = Calendar(identifier: .gregorian)
@@ -141,4 +148,32 @@ func noticeChecks() {
     check("a plan inside the two mornings is not lined up at all",
           PlanNotice.wanted([planned(a, "Dune", due: at(12))], sessions: [], now: now, calendar: calendar).isEmpty,
           "\(PlanNotice.wanted([planned(a, "Dune", due: at(12))], sessions: [], now: now, calendar: calendar).count)")
+
+    section("The day's goal reached")
+    func sitting(_ minutes: Double, at hour: Int, _ minute: Int = 0) -> ReadingSession {
+        ReadingSession(bookID: dune, title: "Dune", end: at(10, hour, minute), minutes: minutes,
+                       progressStart: 0, progressEnd: 0.1, audio: false)
+    }
+    let noon = at(10, 12)
+    check("a sitting taking the day to its goal says so, with the day's minutes",
+          GoalNotice.reached([sitting(15, at: 9), sitting(10, at: 11, 30)], goal: 20, now: noon, calendar: calendar) == 25,
+          "\(String(describing: GoalNotice.reached([sitting(15, at: 9), sitting(10, at: 11, 30)], goal: 20, now: noon, calendar: calendar)))")
+    check("a sitting leaving the day under its goal says nothing",
+          GoalNotice.reached([sitting(15, at: 9), sitting(4, at: 11)], goal: 20, now: noon, calendar: calendar) == nil)
+    check("a day already at its goal before the sitting is not reached again",
+          GoalNotice.reached([sitting(20, at: 9), sitting(10, at: 11)], goal: 20, now: noon, calendar: calendar) == nil)
+    check("one sitting that reaches it says so too",
+          GoalNotice.reached([sitting(20, at: 11)], goal: 20, now: noon, calendar: calendar) == 20)
+    check("a goal of none says nothing",
+          GoalNotice.reached([sitting(20, at: 11)], goal: 0, now: noon, calendar: calendar) == nil)
+    check("another day's sittings do not count",
+          GoalNotice.reached([sitting(20, at: 11)], goal: 20, now: at(11, 12), calendar: calendar) == nil)
+    check("its name is the day's, so one notice a day",
+          GoalNotice.identifier(for: at(10), calendar: calendar) == "goal-reached-2026-03-10"
+              && NoticeKind.of(identifier: GoalNotice.identifier(for: at(10), calendar: calendar)) == .goal,
+          GoalNotice.identifier(for: at(10), calendar: calendar))
+    check("it says the day's minutes, and the goal is met",
+          GoalNotice.body(minutes: 25) == "25 min today — goal met"
+              && GoalNotice.body(minutes: 60) == "1 h today — goal met"
+              && GoalNotice.body(minutes: 90) == "1 h 30 min today — goal met", GoalNotice.body(minutes: 25))
 }

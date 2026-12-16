@@ -48,4 +48,49 @@ func librarySearchChecks() {
     check("spaces either side do not count", LibrarySearch.looksThrough("  in  ") && !LibrarySearch.looksThrough("  a  "))
     check("one letter, or none, is no passage search",
           !LibrarySearch.looksThrough("a") && !LibrarySearch.looksThrough("") && !LibrarySearch.looksThrough("   "))
+
+    section("Library search: highlights and notes")
+    func book(_ title: String, _ highlights: [Highlight]) -> Book {
+        var b = Book(id: UUID(), title: title, author: "A", fileName: "x.epub", fileNames: ["x.epub"], addedAt: Date())
+        b.highlights = highlights
+        return b
+    }
+    func mark(_ text: String, _ note: String? = nil, at: Double = 0) -> Highlight {
+        Highlight(locatorJSON: "{}", text: text, createdAt: Date(timeIntervalSince1970: 1_700_000_000 + at),
+                  color: nil, note: note, chapter: nil, progression: 0.1)
+    }
+    let dune = book("Dune", [
+        mark("Fear is the mind-killer", "Remember this line", at: 10),
+        mark("A beginning is the time for taking care", nil, at: 30),
+    ])
+    let piranesi = book("Piranesi", [mark("The Beauty of the House is immeasurable", "fear", at: 20)])
+    let shelf = [dune, piranesi]
+
+    check("a highlight is found by its words",
+          LibrarySearch.found(in: shelf, query: "mind").map(\.highlight.text) == ["Fear is the mind-killer"])
+    check("…and by its note's words too",
+          LibrarySearch.found(in: shelf, query: "remember").map(\.highlight.text) == ["Fear is the mind-killer"])
+    check("the book is named with it", LibrarySearch.found(in: shelf, query: "house").first?.title == "Piranesi")
+    check("newest first",
+          LibrarySearch.found(in: shelf, query: "is").map(\.highlight.text)
+              == ["A beginning is the time for taking care", "The Beauty of the House is immeasurable",
+                  "Fear is the mind-killer"],
+          "\(LibrarySearch.found(in: shelf, query: "is").map(\.highlight.text))")
+    check("every word of the query is in its words or its note, wherever it is",
+          LibrarySearch.found(in: shelf, query: "  mind   FEAR  ").map(\.highlight.text) == ["Fear is the mind-killer"]
+              && LibrarySearch.found(in: shelf, query: "house mind").isEmpty,
+          "\(LibrarySearch.found(in: shelf, query: "house mind").map(\.highlight.text))")
+    check("a query shorter than two letters finds nothing",
+          LibrarySearch.found(in: shelf, query: "f").isEmpty && LibrarySearch.found(in: shelf, query: "").isEmpty
+              && LibrarySearch.found(in: shelf, query: "   ").isEmpty)
+
+    let many = book("Many", (0..<12).map { mark("match \($0)", nil, at: Double($0)) })
+    let manyFound = LibrarySearch.found(in: [many], query: "match")
+    check("at most ten are listed, newest first",
+          manyFound.count == 10 && manyFound.first?.highlight.text == "match 11"
+              && manyFound.last?.highlight.text == "match 2",
+          "\(manyFound.count) \(manyFound.first?.highlight.text ?? "")")
+    check("a limit of none lists none",
+          LibrarySearch.found(in: shelf, query: "mind", limit: 0).isEmpty
+              && LibrarySearch.found(in: shelf, query: "mind", limit: 1).count == 1)
 }

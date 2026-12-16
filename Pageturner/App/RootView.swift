@@ -163,11 +163,11 @@ struct RootView: View {
             router.openSuite(target, covered: covered)
         case .importBooks:
             router.tab = .library
-            // the file picker is refused while a sheet put away for it is still going
+            // the picker is put up over a sheet put away for it once that has gone
             if covered {
-                Task { if await router.whenFree(settling: true) { router.showImporter = true } }
+                Task { if await router.whenFree(settling: true) { BookFilePicker.shared.present { addFiles($0) } } }
             } else {
-                router.showImporter = true
+                BookFilePicker.shared.present { addFiles($0) }
             }
         case .openDownloaded, .bookFinished, .added:
             break   // handled above
@@ -175,6 +175,11 @@ struct RootView: View {
             guard let book = library.books.first(where: { $0.id == id }) else { return }
             switchVersion(of: book, page: page, chapter: chapter, progression: progression)
         }
+    }
+
+    /// Files picked in Files, in the library: added, and the library says what came in (`AppRouter.justAdded`).
+    private func addFiles(_ urls: [URL]) {
+        Task { router.showAdded(await library.add(urls)) }
     }
 
     // MARK: Presentations
@@ -193,15 +198,6 @@ struct RootView: View {
             .sheet(isPresented: $r.showLink) { linkSheet }
             .sheet(isPresented: $r.showDrive) { DriveBrowserView(purpose: .importBooks) }
             .sheet(item: $r.finished) { FinishedBookSheet(book: $0) }
-            .fileImporter(
-                isPresented: $r.showImporter,
-                allowedContentTypes: LibraryView.pickerTypes,
-                allowsMultipleSelection: true
-            ) { result in
-                if case let .success(urls) = result {
-                    Task { router.showAdded(await library.add(urls)) }
-                }
-            }
     }
 
     /// BookMaster's sign-in; the code it ends with is spent here and the shelf pulled.

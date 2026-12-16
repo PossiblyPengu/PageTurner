@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// Everything Pageturner lines up ahead of time, in iOS's hands: the reminder to read (`ReadingReminder`) and the
-/// mornings a plan is running out (`PlanNotice`). One refresh for both, so they cannot be made from different
-/// ideas of the library — a book finished, a date cleared, a switch turned off.
+/// Everything Pageturner makes from the library and the log in iOS's hands: the reminder to read (`ReadingReminder`), the
+/// mornings a plan is running out (`PlanNotice`) and, as a sitting is recorded, the notice that says the day's goal has
+/// been reached (`GoalNotice`, told once a day, not lined up ahead). One refresh for the two that are lined up, so they
+/// cannot be made from different ideas of the library — a book finished, a date cleared, a switch turned off.
 ///
 /// Made again at launch and on coming to the front, when a switch or the hour changes, when a sitting ends, and when
 /// a plan is set or cleared. Each kind is taken back before it is made, so a day read since its night was made has
@@ -31,12 +32,13 @@ final class Reminders {
         // a sitting recorded, taken back, put back, or the log cleared (the log), and a book marked finished (the
         // library): a day read has no reminder, and a plan is said from where the book has got to, or not at all once
         // it is finished. Posted rather than called, so no UIKit file is reached from the pure ones the Linux checks
-        // compile. Both come through `refresh`, so a sitting that lands with a plan set a moment before it cannot be missed.
+        // compile. A sitting is the only one that may have just taken the day to its goal (`sittingRecorded`).
         let center = NotificationCenter.default
-        for name in [ReadingLog.changed, LibraryStore.plansChanged] {
-            center.addObserver(forName: name, object: nil, queue: .main) { _ in
-                Task { @MainActor in await Reminders.shared.refresh() }
-            }
+        center.addObserver(forName: ReadingLog.changed, object: nil, queue: .main) { _ in
+            Task { @MainActor in await Reminders.shared.sittingRecorded() }
+        }
+        center.addObserver(forName: LibraryStore.plansChanged, object: nil, queue: .main) { _ in
+            Task { @MainActor in await Reminders.shared.refresh() }
         }
     }
 
@@ -54,6 +56,29 @@ final class Reminders {
     func refresh() async {
         await refreshNights()
         await refreshPlans()
+    }
+
+    /// The log changed — a sitting recorded, taken back or put back (`ReadingLog.changed`): the nights and the
+    /// mornings are made again, and a sitting that has just taken the day to its goal says so (`noteGoal`).
+    func sittingRecorded() async {
+        await noteGoal()
+        await refresh()
+    }
+
+    /// Goal Reached, once a day: a sitting that has just taken the day's minutes to the goal (`GoalNotice.reached`)
+    /// is told through the one door (`NoticePost`, `NoticeKind.goal`), named for its day so a second one replaces the
+    /// first. Nothing is said when the switch is off, when stats are off, or over an open book — the Reading tab's
+    /// confetti already says it there (`NoticeKind.showsInFront`).
+    private func noteGoal() async {
+        guard AppPrefs.noticeOn(.goal), AppPrefs.statsTracking else { return }
+        let now = Date()
+        guard let minutes = GoalNotice.reached(ReadingLog.shared.sessions, goal: AppPrefs.dailyGoalMinutes, now: now)
+        else { return }
+        let day = Calendar.current.startOfDay(for: now)
+        if await NoticePost.now(.goal, body: GoalNotice.body(minutes: minutes),
+                                id: GoalNotice.identifier(for: day)) {
+            Log.event("goal", "reached: \(Int(minutes.rounded())) min today")
+        }
     }
 
     // MARK: The reminder to read

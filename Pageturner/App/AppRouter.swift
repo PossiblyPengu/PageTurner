@@ -37,7 +37,6 @@ final class AppRouter {
     var detail: Book?
     var editing: Book?
     var showSettings = false
-    var showImporter = false
     /// The Google Drive browser, for adding books from the Drive.
     var showDrive = false
     /// BookMaster's sign-in sheet (the Together and Stats prompts open it directly).
@@ -112,7 +111,7 @@ final class AppRouter {
     /// Close whatever sheet is up, so a request from outside lands on screen.
     /// Something is up over the tabs that a book opening by itself would close (an edit, Settings, the chat…).
     var presenting: Bool {
-        detail != nil || editing != nil || shelfTarget != nil || showSettings || showLink || showImporter || showDrive
+        detail != nil || editing != nil || shelfTarget != nil || showSettings || showLink || showDrive
             || showChat || browser != nil || resumePrompt != nil || finished != nil
     }
 
@@ -178,7 +177,6 @@ final class AppRouter {
         shelfTarget = nil
         showSettings = false
         showLink = false
-        showImporter = false
         showDrive = false
         showChat = false
         browser = nil

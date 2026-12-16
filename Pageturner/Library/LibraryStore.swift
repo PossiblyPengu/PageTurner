@@ -306,6 +306,53 @@ extension Highlight {
     }
 }
 
+/// A highlight's note changed without opening its book — the Highlights screen's sheet: what its row offers, what the
+/// note field keeps, and the highlight with its note saved. A note emptied removes it, so a highlight with no note has
+/// none at all. Pure, so `Checks` runs it.
+enum HighlightNote {
+    /// What a highlight's row offers: **Edit Note** for one with a note, **Add Note** for one without.
+    static func label(_ note: String?) -> String {
+        kept(note) == nil ? "Add Note" : "Edit Note"
+    }
+
+    /// The field's words as they are kept: spaces and new lines at the edges dropped, and nil when nothing is left.
+    static func kept(_ note: String?) -> String? {
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The highlight with its note as the sheet's Done saves it: the words kept, or no note at all when the field
+    /// was emptied. Everything else about the highlight stays as it was.
+    static func saving(_ note: String?, on highlight: Highlight) -> Highlight {
+        var saved = highlight
+        saved.note = kept(note)
+        return saved
+    }
+}
+
+/// A highlight as the Highlights screen copies it, without opening its book: the passage, with its note under it when
+/// it has one — and the note alone for a highlight with no text. Nothing to copy for a highlight with neither. Pure,
+/// so `Checks` runs it.
+enum HighlightCopy {
+    /// Whether there is something to copy: a highlight with no text and no note has nothing — its row is not offered
+    /// **Copy**.
+    static func offers(_ highlight: Highlight) -> Bool {
+        words(highlight) != nil
+    }
+
+    /// What the pasteboard is given: the passage, a blank line and its note under it when it has one, or the note
+    /// alone when the highlight has no text. Nil when there is nothing to copy. Spaces and new lines at the edges of
+    /// either are dropped, as the note's own are kept (`HighlightNote.kept`).
+    static func words(_ highlight: Highlight) -> String? {
+        let passage = highlight.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = HighlightNote.kept(highlight.note) ?? ""
+        if passage.isEmpty, note.isEmpty { return nil }
+        if passage.isEmpty { return note }
+        if note.isEmpty { return passage }
+        return passage + "\n\n" + note
+    }
+}
+
 extension Book {
     /// Older library.json files predate `bookmarks`/`fileNames`/`audioPosition`
     /// — decode leniently so the catalogue keeps loading on the missing keys.
@@ -466,6 +513,19 @@ final class LibraryStore: ObservableObject {
         }
     }
     @Published private(set) var undoable: Removal?
+
+    /// A finish that can still be put back: the book as it was before it was finished — its place, locator, audio
+    /// position, plan, set-aside and the BookMaster percent and status it had. Undo (`undoFinished`) puts it back and
+    /// pushes that place to BookMaster, so the shelf says reading again rather than read (`RemovalUndoHost`).
+    struct FinishedRestore: Identifiable {
+        let id = UUID()
+        let book: Book
+
+        /// "“Dune” marked finished".
+        var line: String { "“\(book.title)” marked finished" }
+    }
+    /// The finish the Undo note at the top of the shell offers, for the few seconds it is up.
+    @Published private(set) var finishedUndo: FinishedRestore?
 
     nonisolated static var heldFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -943,8 +1003,10 @@ final class LibraryStore: ObservableObject {
     }
 
     /// A picked folder means its contents — folders and all. Files inside it
-    /// keep their folders, so the audio grouping below still applies. The
-    /// folder's security scope stays open (`scopedRoots`) until the batch ends.
+    /// keep their folders, so the audio grouping below still applies. A picked
+    /// file's or folder's security scope stays open (`scopedRoots`) until the
+    /// batch ends: the import starts it again for itself (counted) and stops
+    /// that one, and the batch's end lets the picked one go.
     private func expanded(_ urls: [URL]) -> [URL] {
         var out: [URL] = []
         for url in urls {
@@ -960,9 +1022,7 @@ final class LibraryStore: ObservableObject {
                     out.append(file)
                 }
             }
-            if scoped {
-                if isDir { scopedRoots.append(url) } else { url.stopAccessingSecurityScopedResource() }
-            }
+            if scoped { scopedRoots.append(url) }
             if !isDir { out.append(url) }
         }
         return out
@@ -1653,8 +1713,14 @@ final class LibraryStore: ObservableObject {
     func mutate(_ id: UUID, _ change: (inout Book) -> Void) {
         guard let i = books.firstIndex(where: { $0.id == id }) else { return }
         var book = books[i]
+        let before = book
         change(&book)
         guard book != books[i] else { return }
+        // taken to its end by a sitting — read or heard — it is finished, as Mark as Finished makes it: the record
+        // before the finish is kept for Undo (`noteFinished`)
+        if (book.progression ?? 0) >= BulkStatus.finishedMargin, (before.progression ?? 0) < BulkStatus.finishedMargin {
+            noteFinished(before)
+        }
         books[i] = book
         save()
     }
@@ -1834,6 +1900,7 @@ final class LibraryStore: ObservableObject {
             Log.event("library", "file of “\(book.title)” removed, the book kept")
         }
         undoable = Removal(entries: entries, fileOnly: true, held: held)
+        finishedUndo = nil   // another undo took the note: a finish it was offering stands
     }
 
     /// Finished books whose files are on this device, with the bytes each would free — what the
@@ -1928,8 +1995,10 @@ final class LibraryStore: ObservableObject {
     /// The position is left alone, so reopening still lands where they stopped.
     func markFinished(_ id: UUID) {
         guard let i = books.firstIndex(where: { $0.id == id }) else { return }
+        let before = books[i]
         books[i].progression = 1
         SetAside.clear(&books[i])
+        noteFinished(before)
         save()
         // a finished book's plan is done with: its morning is taken back (`FinishPlan.isStale`). Posted, not called, so
         // this file needs nothing of UIKit — `Reminders` listens
@@ -1990,6 +2059,49 @@ final class LibraryStore: ObservableObject {
         mutate(id) { SetAside.pickUp(&$0) }
     }
 
+    /// A book has just been finished — Mark as Finished, a page read to its end or a voice heard to its end: the
+    /// record as it was before the finish is kept for Undo (`FinishedRestore`). A book finished already keeps nothing —
+    /// there is nothing to put back.
+    private func noteFinished(_ before: Book) {
+        guard (before.progression ?? 0) < BulkStatus.finishedMargin else { return }
+        finishedUndo = FinishedRestore(book: before)
+    }
+
+    /// Undo a finish: the book back as it was before — its place, locator and audio position, its plan, whether it
+    /// was set aside, and the BookMaster percent and status it had — and that place pushed back to BookMaster, so the
+    /// shelf says reading again rather than read. The plan it had is lined up again (`Reminders`).
+    func undoFinished() {
+        guard let finished = finishedUndo else { return }
+        finishedUndo = nil
+        guard let i = books.firstIndex(where: { $0.id == finished.book.id }) else { return }
+        let before = finished.book
+        books[i].progression = before.progression
+        books[i].locatorJSON = before.locatorJSON
+        books[i].audioPosition = before.audioPosition
+        books[i].planDue = before.planDue
+        books[i].setAside = before.setAside
+        books[i].bmRemotePercent = before.bmRemotePercent
+        books[i].bmStatus = before.bmStatus
+        save()
+        // the plan it had is said again: its morning is lined up as it was before the finish
+        NotificationCenter.default.post(name: Self.plansChanged, object: nil)
+        // the place it had goes back to BookMaster, below the finished margin so the shelf says reading again
+        let book = books[i]
+        let key = book.id.uuidString
+        let ref = book.bookMasterRef
+        let audio = book.isAudio
+        let percent = min(max(before.progression ?? 0, (before.bmRemotePercent ?? 0) / 100), 0.99)
+        Task { [weak self] in
+            await BookMaster.shared.syncProgress(
+                bookKey: key, ref: ref, percent: percent, isAudio: audio, force: true,
+                pinned: { [weak self] pin in self?.updateBookMaster(book.id) { $0.bookmasterId = pin } })
+        }
+        Log.event("library", "finish of “\(before.title)” undone")
+    }
+
+    /// The moment for Undo has gone, or another undo took the note: the finish stands.
+    func finishFinishedUndo() { finishedUndo = nil }
+
     /// Forget every BookMaster tie — after unlinking, or on a restored library.
     func clearBookMasterFields() {
         for i in books.indices {
@@ -2025,6 +2137,7 @@ final class LibraryStore: ObservableObject {
         coverThumbs.removeAllObjects()
         save()
         undoable = Removal(entries: entries, fileOnly: false, held: held)
+        finishedUndo = nil   // another undo took the note: a finish it was offering stands
         Log.event("library", "removed \(entries.count) book(s), Undo offered")
     }
 

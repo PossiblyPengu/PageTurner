@@ -272,8 +272,56 @@ func runLogic() {
     check("the file name drops what a file system dislikes",
           HighlightExport.fileName(showing: [.init(title: "A/B: C?", author: "", highlights: [hl("x", 0.2)])]) == "A B C — highlights.md")
     check("the single-book export is as it was", HighlightExport.markdown(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)]).hasPrefix("# Dune\n\n*Frank Herbert*\n\n---\n\n> x\n\n*20%*\n"))
+
+    // the screen's Group by Book: the same grouping the shared Markdown writes, kept per book
+    let grouped = HighlightExport.grouped(shownParts)
+    check("a group for each book with something shown, and no other",
+          grouped.map(\.title) == ["Dune", "Piranesi"], "\(grouped.map(\.title))")
+    check("the book whose newest highlight is newest comes first, its highlights newest first",
+          grouped.first?.highlights.map(\.text) == ["Newest overall", "Older in Dune"],
+          "\(grouped.first?.highlights.map(\.text) ?? [])")
+    check("a group keeps its book's id and its author",
+          grouped.first?.id == shownParts[0].id && grouped.first?.author == "Frank Herbert")
+    check("a book with only a blank highlight has no group",
+          HighlightExport.grouped([.init(title: "T", author: "", highlights: [hl("   ", nil)])]).isEmpty)
+    check("the groups write the same Markdown as the parts do",
+          HighlightExport.shown(grouped) == HighlightExport.shown(shownParts))
     check("colours: unknown falls back to yellow", HighlightColor(saved: "mauve") == .yellow && HighlightColor(saved: nil) == .yellow)
     check("colours: saved ones come back", HighlightColor(saved: "pink") == .pink && HighlightColor.allCases.count == 5)
+
+    section("A highlight's note")
+    let noted = hl("War is peace", 0.4, note: "  the party's slogan  ")
+    check("a highlight with a note offers Edit Note, one without Add Note",
+          HighlightNote.label(noted.note) == "Edit Note" && HighlightNote.label(nil) == "Add Note"
+              && HighlightNote.label("   \n ") == "Add Note", HighlightNote.label(noted.note))
+    check("the note is kept without the spaces round it",
+          HighlightNote.kept("  two lines\nkept  ") == "two lines\nkept", HighlightNote.kept("  two lines\nkept  ") ?? "nil")
+    check("a note emptied keeps nothing",
+          HighlightNote.kept("") == nil && HighlightNote.kept("  \n ") == nil && HighlightNote.kept(nil) == nil)
+    check("saving keeps the note on the highlight, and nothing else about it changes", {
+        let saved = HighlightNote.saving("  remember this  ", on: noted)
+        return saved.note == "remember this" && saved.id == noted.id && saved.text == noted.text
+            && saved.createdAt == noted.createdAt && saved.color == noted.color && saved.progression == noted.progression
+    }(), HighlightNote.saving("  remember this  ", on: noted).note ?? "nil")
+    check("saving the empty field removes the note", HighlightNote.saving("   ", on: noted).note == nil)
+    check("a highlight with no note gains one",
+          HighlightNote.saving("noted at last", on: hl("No note yet", 0.1, note: nil)).note == "noted at last")
+
+    section("Copying a highlight")
+    check("the passage goes on the pasteboard, its note under it when it has one",
+          HighlightCopy.words(hl("  War is peace  ", 0.4, note: "  the party's slogan  ")) == "War is peace\n\nthe party's slogan",
+          HighlightCopy.words(hl("  War is peace  ", 0.4, note: "  the party's slogan  ")) ?? "nil")
+    check("the passage alone when it has no note",
+          HighlightCopy.words(hl("War is peace", 0.4)) == "War is peace")
+    check("a highlight with no text copies its note alone",
+          HighlightCopy.words(hl("   ", 0.2, note: "  just a note  ")) == "just a note",
+          HighlightCopy.words(hl("   ", 0.2, note: "  just a note  ")) ?? "nil")
+    check("a highlight with no text and no note has nothing to copy",
+          HighlightCopy.words(hl("  \n ", 0.2, note: "   ")) == nil
+              && HighlightCopy.words(hl("", 0.2, note: nil)) == nil)
+    check("Copy is offered for a highlight with a passage or a note, not one with neither",
+          HighlightCopy.offers(hl("x", 0.1)) && HighlightCopy.offers(hl("", 0.1, note: "n"))
+              && !HighlightCopy.offers(hl("", 0.1, note: nil)) && !HighlightCopy.offers(hl("  ", 0.1, note: "  ")))
 
     section("Dates on bookmarks and highlights")
     let nowDate = Date()

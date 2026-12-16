@@ -8,6 +8,8 @@ func readingCalendarChecks() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
     calendar.firstWeekday = 1
+    // the month's name is the calendar's own words — English here, as the reader's locale gives them on the phone
+    calendar.locale = Locale(identifier: "en_US_POSIX")
 
     // a day is its start, as the calendar keeps it — midnight, not noon
     func at(_ month: Int, _ day: Int, _ year: Int) -> Date {
@@ -59,4 +61,43 @@ func readingCalendarChecks() {
     check("a sitting with no minutes is not a day of reading",
           months.first { $0.date == at(2, 1, 2026) }?
               .days.compactMap { $0 }.first { $0.date == at(2, 2, 2026) }?.sessions.isEmpty == true)
+
+    section("A month to share")
+    if let march {
+        let report = ReadingMonth.of(march, calendar: calendar)
+        check("its name, its minutes and the part listened to",
+              report.name == "March" && report.minutes == 65 && report.listenMinutes == 35,
+              "\(report.name) \(report.minutes) \(report.listenMinutes)")
+        check("the days read", report.daysRead == 2 && report.booksFinished == 0)
+        check("the longest streak, and the day read most",
+              report.longestStreak == 1 && report.busiest?.date == at(3, 5, 2026),
+              "\(report.longestStreak) \(String(describing: report.busiest?.date))")
+        check("a month something was read in is worth drawing", report.worthDrawing)
+    } else {
+        check("March is in the calendar, to be drawn", false)
+    }
+    if let quiet = months.first {
+        let empty = ReadingMonth.of(quiet, calendar: calendar)
+        check("a month nothing was read in is not worth drawing, and has no busiest day",
+              !empty.worthDrawing && empty.busiest == nil && empty.minutes == 0 && empty.daysRead == 0,
+              "\(empty.minutes) \(empty.daysRead)")
+    }
+
+    // a month made by hand: a book finished over two days, with a day off between the runs
+    let dune = UUID()
+    func day(_ number: Int, _ minutes: Double, finish: Bool = false) -> ReadingCalendar.Day {
+        let date = at(4, number, 2026)
+        let sitting = ReadingSession(bookID: dune, title: "Dune", end: date, minutes: minutes,
+                                     progressStart: 0.9, progressEnd: finish ? 1 : 0.95, audio: false)
+        return ReadingCalendar.Day(date: date, minutes: minutes, sessions: [sitting])
+    }
+    let april = ReadingCalendar.Month(
+        date: at(4, 1, 2026),
+        days: [day(1, 30, finish: true), day(2, 20, finish: true), nil, day(4, 15), day(5, 10)],
+        minutes: 75)
+    let aprilReport = ReadingMonth.of(april, calendar: calendar)
+    check("a book finished is counted once, and a day off breaks the streak",
+          aprilReport.booksFinished == 1 && aprilReport.longestStreak == 2 && aprilReport.daysRead == 4,
+          "books \(aprilReport.booksFinished), streak \(aprilReport.longestStreak), days \(aprilReport.daysRead)")
+    check("the day read most is the calendar's own", aprilReport.busiest?.date == at(4, 1, 2026))
 }

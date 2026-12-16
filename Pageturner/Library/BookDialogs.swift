@@ -83,9 +83,10 @@ struct BookCellDialogs: ViewModifier {
     }
 }
 
-/// "Removed “Dune” · Undo" at the top of the app for a few seconds after a removal (`LibraryStore.undoable`), and the
-/// same note for a sitting taken out of the reading log (`ReadingLog.undoable`); when it goes, what was set aside is
-/// deleted. It is laid over the whole shell, so it is seen wherever the removal was made — a cover, Book Info, the
+/// "Removed “Dune” · Undo" at the top of the app for a few seconds after a removal (`LibraryStore.undoable`), the
+/// same note for a sitting taken out of the reading log (`ReadingLog.undoable`), and "“Dune” marked finished · Undo"
+/// for a finish (`LibraryStore.finishedUndo`); when it goes, what was set aside is deleted and the finish stands. It
+/// is laid over the whole shell, so it is seen wherever the removal or the finish was made — a cover, Book Info, the
 /// select bar, the finish sheet, Reading Stats.
 struct RemovalUndoHost: View {
     @EnvironmentObject private var library: LibraryStore
@@ -112,9 +113,24 @@ struct RemovalUndoHost: View {
                         guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
                         if log.undoable?.id == removal.id { log.finishRemoval() }
                     }
+            } else if let finished = library.finishedUndo {
+                // a book just marked finished — or read or heard to its end: this note puts it back
+                UndoNote(symbol: "arrow.uturn.backward", line: finished.line) { library.undoFinished() }
+                    .id(finished.id)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: finished.id) {
+                        AccessibilityNotification.Announcement("\(finished.line). Undo is available.").post()
+                        guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+                        if library.finishedUndo?.id == finished.id { library.finishFinishedUndo() }
+                    }
             }
         }
-        .ptAnimation(.smooth(duration: 0.3), value: library.undoable?.id ?? log.undoable?.id)
+        .ptAnimation(.smooth(duration: 0.3),
+                     value: library.undoable?.id ?? log.undoable?.id ?? library.finishedUndo?.id)
+        .onChange(of: log.undoable?.id) { _, id in
+            // a sitting taken back out of the log takes the note from a finish: the finish stands
+            if id != nil { library.finishFinishedUndo() }
+        }
     }
 }
 

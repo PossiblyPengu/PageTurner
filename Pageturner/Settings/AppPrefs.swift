@@ -106,6 +106,7 @@ enum AppPrefs {
         case .plan: return "notify-plan"
         case .download: return "notify-download"
         case .downloadFailed: return "notify-download-failed"
+        case .goal: return "notify-goal"
         case .together, .pushTest, .timer: return ""
         }
     }

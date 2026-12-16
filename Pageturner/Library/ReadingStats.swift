@@ -112,6 +112,53 @@ struct ReadingStats: Equatable {
     }
 }
 
+/// A notice of its own when a sitting takes the day to its goal: Goal Reached — “20 min today — goal met”. Pure, like
+/// `ReadingStats` — the sittings and "now" come in — and `Reminders` (`Notifications/Reminders.swift`) posts what it
+/// says through `NoticePost` (`NoticeKind.goal`) as a sitting is recorded (`ReadingLog.changed`).
+///
+/// It is named for its day, so one notice a day: a second one replaces the first. It says nothing when stats are off
+/// (`AppPrefs.statsTracking`), and it is never shown over an open book (`NoticeKind.showsInFront`).
+enum GoalNotice {
+    /// What its notification is called in iOS's list — the day's, so a second notice for one day replaces the first,
+    /// and every day's are told apart.
+    static let prefix = "goal-reached-"
+
+    static func identifier(for day: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return prefix + String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// The day's minutes when its latest sitting has just taken the day to the goal: under it before the sitting, at
+    /// or above it after — nil otherwise. A goal of none (`goal` 0) says nothing, and a day already at its goal before
+    /// its latest sitting is not reached again by it.
+    static func reached(
+        _ sessions: [ReadingSession], goal: Int, now: Date = Date(), calendar: Calendar = .current
+    ) -> Double? {
+        guard goal > 0 else { return nil }
+        let today = calendar.startOfDay(for: now)
+        let day = sessions.filter {
+            calendar.isDate($0.end, inSameDayAs: today) && $0.minutes.isFinite && $0.minutes > 0
+        }
+        guard let latest = day.max(by: { $0.end < $1.end }) else { return nil }
+        let after = day.reduce(0) { $0 + $1.minutes }
+        let before = after - latest.minutes
+        return before < Double(goal) && after >= Double(goal) ? after : nil
+    }
+
+    /// What it says: “20 min today — goal met” — the day's minutes, with hours past the first one ("2 h 15 min").
+    static func body(minutes: Double) -> String {
+        "\(amount(minutes)) today — goal met"
+    }
+
+    /// "20 min", "1 h", "2 h 15 min".
+    private static func amount(_ minutes: Double) -> String {
+        let total = max(0, Int((minutes.isFinite ? minutes : 0).rounded()))
+        guard total >= 60 else { return "\(total) min" }
+        let hours = total / 60, rest = total % 60
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+}
+
 /// A finish-date forecast from the same sittings. Pure, like `ReadingStats`: a `Calendar` and "now" come in so the day
 /// boundaries can be checked.
 enum ReadingTrends {
@@ -223,6 +270,61 @@ struct ReadingCalendar: Equatable {
             .filter { $0.minutes > 0 && $0.minutes.isFinite && calendar.isDate($0.end, inSameDayAs: date) }
             .sorted { $0.end < $1.end }
         return Day(date: calendar.startOfDay(for: date), minutes: taken.reduce(0) { $0 + $1.minutes }, sessions: taken)
+    }
+}
+
+/// A month of reading, as one picture: the month's name, every minute read in it and the part listened to, the days
+/// read, the books finished, the longest streak and the day read most — what Share This Month… draws with the year in
+/// books' card. Pure, like `ReadingCalendar`: a month it holds comes in, so which day was busiest is the calendar's
+/// own, and whether it is worth drawing is `worthDrawing` — a month nothing was read in is not offered.
+struct ReadingMonth: Equatable {
+    /// The month's name — "March".
+    var name: String
+    /// Every minute read and listened to in it.
+    var minutes = 0.0
+    /// The part of it that was listened to.
+    var listenMinutes = 0.0
+    /// The days something was read on.
+    var daysRead = 0
+    /// The books a sitting in it reached the end of (`progressEnd` ≥ 0.995).
+    var booksFinished = 0
+    /// The longest run of days that count for a streak, run as `ReadingStats` runs them.
+    var longestStreak = 0
+    /// The day read most — nil for a month nothing was read in.
+    var busiest: ReadingCalendar.Day?
+
+    /// Whether it is worth drawing: a month nothing was read in has nothing to say.
+    var worthDrawing: Bool { minutes > 0 && daysRead > 0 }
+
+    /// The month `month` holds — its days already made by `ReadingCalendar`, so the busiest of them is the
+    /// calendar's own.
+    static func of(_ month: ReadingCalendar.Month, calendar: Calendar = .current) -> ReadingMonth {
+        let symbols = calendar.monthSymbols
+        let number = calendar.component(.month, from: month.date)
+        var report = ReadingMonth(name: symbols.indices.contains(number - 1) ? symbols[number - 1] : "\(number)")
+        var finished: Set<UUID> = []
+        var run = 0
+        for day in month.days {
+            guard let day, day.minutes.isFinite, day.minutes > 0 else {
+                run = 0
+                continue
+            }
+            report.minutes += day.minutes
+            report.daysRead += 1
+            for sitting in day.sessions {
+                if sitting.audio { report.listenMinutes += sitting.minutes }
+                if sitting.progressEnd >= 0.995 { finished.insert(sitting.bookID) }
+            }
+            if day.minutes >= ReadingStats.streakMinutes {
+                run += 1
+                report.longestStreak = max(report.longestStreak, run)
+            } else {
+                run = 0
+            }
+            if report.busiest.map({ day.minutes > $0.minutes }) ?? true { report.busiest = day }
+        }
+        report.booksFinished = finished.count
+        return report
     }
 }
 

@@ -29,6 +29,40 @@ enum LibrarySearch {
     /// no answer. The first books looked through fill the list — those most recently opened come first.
     static let perBook = 3
     static let total = 60
+
+    /// A highlight or note the query's words are in: the highlight, and the book it is on — what the library lists
+    /// under the books, beside the passages.
+    struct Found: Equatable, Identifiable {
+        let bookID: UUID
+        let title: String
+        let highlight: Highlight
+        /// A highlight is one result: its own id.
+        var id: UUID { highlight.id }
+    }
+
+    /// The most highlights and notes a query lists: ten, a list longer than that is no answer.
+    static let foundLimit = 10
+
+    /// The highlights and notes the query's words are in, across the library: each whose words or note holds every
+    /// one of the query's words (`localizedStandardContains`, as the Highlights screen's search words do), newest
+    /// first, at most `limit`. A query shorter than two letters finds nothing (`looksThrough`), and so does no limit.
+    static func found(in books: [Book], query: String, limit: Int = foundLimit) -> [Found] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard looksThrough(trimmed), limit > 0 else { return [] }
+        let tokens = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+        return books
+            .flatMap { book in
+                book.highlights.filter { highlight in
+                    tokens.allSatisfy { token in
+                        highlight.text.localizedStandardContains(token)
+                            || (highlight.note ?? "").localizedStandardContains(token)
+                    }
+                }.map { Found(bookID: book.id, title: book.title, highlight: $0) }
+            }
+            .sorted { $0.highlight.createdAt > $1.highlight.createdAt }
+            .prefix(limit)
+            .map { $0 }
+    }
     /// How much either side of a match is shown.
     static let beforeLimit = 48
     static let afterLimit = 96

@@ -27,11 +27,14 @@ struct SavedWordsView: View {
             .sorted { $0.word.createdAt > $1.word.createdAt }
     }
 
+    /// The words shown: every word typed is in the word, the meaning the reader wrote, its line of context or its
+    /// book's title — never the definition Wiktionary gave it.
     private var shown: [Entry] {
         let tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
         return all.filter { entry in
             tokens.allSatisfy { token in
                 entry.word.word.localizedStandardContains(token)
+                    || (entry.word.meaning ?? "").localizedStandardContains(token)
                     || (entry.word.context ?? "").localizedStandardContains(token)
                     || entry.book.title.localizedStandardContains(token)
             }

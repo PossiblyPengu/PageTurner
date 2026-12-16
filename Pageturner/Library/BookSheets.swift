@@ -44,6 +44,8 @@ struct BookDetailSheet: View {
     @State private var choosingShelves = false
     /// Every sitting this book has had on this phone, newest first.
     @State private var showingHistory = false
+    /// The book's own highlights, alone — the Highlights screen narrowed to it.
+    @State private var showingHighlights = false
     /// The field for a page number (`GoToPageSheet`) — a book that gives its print pages, never another.
     @State private var showPage = false
     /// The date the reader means to finish the book by (`FinishBySheet`).
@@ -599,6 +601,12 @@ struct BookDetailSheet: View {
                     }
                     // what this book has taken out of this phone's own log, a sitting at a time
                     Button("Your History") { showingHistory = true }
+                    // the highlights and notes kept on this book, alone — the Highlights screen narrowed to it
+                    if !book.highlights.isEmpty {
+                        Button { showingHighlights = true } label: {
+                            LabeledContent("Highlights", value: "\(book.highlights.count)")
+                        }
+                    }
                     if let onTextVersion, book.ext == "pdf", cloud == nil {
                         textVersionRow(onTextVersion)
                     }
@@ -643,6 +651,7 @@ struct BookDetailSheet: View {
         // sheets, the share button and the alerts: a chain of their own, so the
         // type checker never faces the whole page at once
         .sheet(isPresented: $showingHistory) { ReadingHistorySheet(book: book) }
+        .sheet(isPresented: $showingHighlights) { HighlightsHubView(bookID: book.id) }
         .sheet(isPresented: $showPlan) { FinishBySheet(book: book) }
         .sheet(isPresented: $showPage) {
             GoToPageSheet(

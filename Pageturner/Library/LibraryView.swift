@@ -349,6 +349,8 @@ struct LibraryView: View {
                 booksColumn(books)
                 // the words in the books themselves, under the shelf's own matches
                 if searchingText { passages.padding(.horizontal, 18) }
+                // the highlights and notes whose words match, under the passages
+                if searchingText { notesFound.padding(.horizontal, 18) }
             }
             .padding(.bottom, 24)
             // a download starting, a book that is in, or one that stopped eases rather than snapping the wall
@@ -409,7 +411,7 @@ struct LibraryView: View {
             if filtered {
                 Button("Show All Books") { showAll() }
             } else {
-                Button { router.showImporter = true } label: {
+                Button { BookFilePicker.shared.present { addFiles($0) } } label: {
                     Label("Add Books", systemImage: "plus")
                 }
             }
@@ -511,6 +513,71 @@ struct LibraryView: View {
         router.open(book, library: library)
     }
 
+    // MARK: The highlights and notes
+
+    /// The highlights and notes the query's words are in, under the passages: each its words, its note and its book,
+    /// newest first, at most ten (`LibrarySearch.found`). A tap opens the book at the highlight; clearing the field
+    /// takes the section away, as it does the passages'.
+    @ViewBuilder
+    private var notesFound: some View {
+        let found = LibrarySearch.found(in: library.books, query: query)
+        if !found.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                PTRunningHead(title: "Highlights & notes", folio: "\(found.count)")
+                ForEach(found) { item in
+                    Button { open(item) } label: { foundRow(item) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// One highlight or note found: its words, its note, and the book it is on.
+    private func foundRow(_ item: LibrarySearch.Found) -> some View {
+        let highlight = item.highlight
+        let text = highlight.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return VStack(alignment: .leading, spacing: 5) {
+            if !text.isEmpty {
+                Text(text)
+                    .font(.subheadline)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .padding(.leading, 10)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(HighlightColor(saved: highlight.color).color).frame(width: 4)
+                    }
+            }
+            if !note.isEmpty {
+                Text(note)
+                    .font(.footnote.italic())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+            }
+            Text(item.title)
+                .font(.caption)
+                .foregroundStyle(Color.ptMuted)
+                .lineLimit(1)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ptCard(cornerRadius: 14)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the book at this highlight")
+    }
+
+    /// Open the highlight's book at it — the search cleared with it, as a passage's tap does.
+    private func open(_ item: LibrarySearch.Found) {
+        guard let book = library.books.first(where: { $0.id == item.bookID }) else { return }
+        OpenAt.request(item.highlight.locatorJSON, for: book.id)
+        query = ""
+        // a book already open is closed first, so the reader that opens reads the request
+        if router.reading?.id == book.id { router.reading = nil }
+        router.open(book, library: library)
+    }
+
     /// What a shelf chip's number counts.
     private static func countNoun(_ key: String) -> String { key == seriesKey ? "series" : "books" }
 
@@ -557,6 +624,11 @@ struct LibraryView: View {
     private func showAll() {
         shelfKey = Self.allKey
         authorFilter = nil
+    }
+
+    /// Files picked in Files, in the library: added, and the library says what came in (`AppRouter.justAdded`).
+    private func addFiles(_ urls: [URL]) {
+        Task { router.showAdded(await library.add(urls)) }
     }
 
     /// The shelves, as a strip of chips across the top of the wall: each one's word and its count, the shelf being shown
@@ -785,7 +857,7 @@ struct LibraryView: View {
             if library.importing {
                 ProgressView("Adding books…")
             } else {
-                Button { router.showImporter = true } label: {
+                Button { BookFilePicker.shared.present { addFiles($0) } } label: {
                     Label("Add Books", systemImage: "plus")
                 }
                 .ptButtonStyle(prominent: true)
@@ -863,7 +935,7 @@ struct LibraryView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { router.showImporter = true } label: { Label("From Files…", systemImage: "folder") }
+                    Button { BookFilePicker.shared.present { addFiles($0) } } label: { Label("From Files…", systemImage: "folder") }
                     Button { showLink = true } label: { Label("From a Link…", systemImage: "link") }
                     Button { router.showDrive = true } label: { Label("From Google Drive…", systemImage: "externaldrive") }
                     Button { showCatalogs = true } label: { Label("From an Online Catalog…", systemImage: "network") }

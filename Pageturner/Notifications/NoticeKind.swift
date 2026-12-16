@@ -21,6 +21,8 @@ enum NoticeKind: String, CaseIterable {
     /// A reading timer, when it runs out — the reader asked for it, so it shows even over a book (`ReaderModel`,
     /// `ReadingTimer`).
     case timer
+    /// The day's goal reached, as a sitting takes the day to it (`Reminders`, `GoalNotice`).
+    case goal
     /// Settings → Diagnostics' test of a push (`Push.test`): the reader asked to see one.
     case pushTest
 
@@ -36,6 +38,7 @@ enum NoticeKind: String, CaseIterable {
         case .download: return ["drive-"]
         case .downloadFailed: return ["download-failed-"]
         case .timer: return ["read-timer-"]
+        case .goal: return ["goal-reached-"]
         case .pushTest: return [PushToken.testPrefix]
         }
     }
@@ -70,6 +73,7 @@ enum NoticeKind: String, CaseIterable {
         case .download: return "Downloaded"
         case .downloadFailed: return "Download Stopped"
         case .timer: return "Time’s Up"
+        case .goal: return "Goal Reached"
         case .pushTest: return "A Test Push"
         }
     }
@@ -83,6 +87,7 @@ enum NoticeKind: String, CaseIterable {
         case .plan: return "plan-due"
         case .download, .downloadFailed: return "downloads"
         case .timer: return "read-timer"
+        case .goal: return "goal-reached"
         case .pushTest: return "push-test"
         }
     }
@@ -90,7 +95,7 @@ enum NoticeKind: String, CaseIterable {
     /// The ones Settings → Notifications lists with a switch each — the app's own, in the order it makes them. The
     /// test is a diagnostic, on Settings → Diagnostics' page; a timer is the reader's own while they read; a suggestion
     /// is shown when the app is behind another and has no switch of its own.
-    static let listed: [NoticeKind] = [.read, .plan, .download, .downloadFailed]
+    static let listed: [NoticeKind] = [.read, .plan, .download, .downloadFailed, .goal]
 
     /// What its switch says. Not its bold line: a notification reads "Time to Read", and the switch that turns it
     /// off should say what it does.
@@ -100,6 +105,7 @@ enum NoticeKind: String, CaseIterable {
         case .plan: return "A plan is running out"
         case .download: return "Downloaded books"
         case .downloadFailed: return "Downloads that stop"
+        case .goal: return "Daily goal reached"
         case .together, .pushTest, .timer: return title
         }
     }
@@ -137,7 +143,7 @@ enum NoticeKind: String, CaseIterable {
             return info[bookKey].flatMap(UUID.init(uuidString:)).map(Destination.book) ?? .together
         case .together:
             return info[itemKey].map(Destination.item) ?? .together
-        case .pushTest:
+        case .goal, .pushTest:
             return .together
         }
     }
@@ -146,13 +152,15 @@ enum NoticeKind: String, CaseIterable {
 
     /// Whether one may be shown while the app is in front. A suggestion is not: the banner and the Together tab
     /// already say what it would, and the banner is the app's own. A reminder waits for a day not yet read and a
-    /// book not open; a plan for a book not open and a plan not gone. A download — and the test the reader asked
+    /// book not open; a plan for a book not open and a plan not gone; a day's goal is said in the app by the
+    /// Reading tab's confetti, so it waits for a book that is not open. A download — and the test the reader asked
     /// for, and their reading timer — is shown either way: the shelf only says it quietly.
     static func showsInFront(_ kind: NoticeKind, bookOpen: Bool, dayRead: Bool, planLive: Bool) -> Bool {
         switch kind {
         case .together: return false
         case .read: return !bookOpen && !dayRead
         case .plan: return !bookOpen && planLive
+        case .goal: return !bookOpen
         case .download, .downloadFailed, .pushTest, .timer: return true
         }
     }

@@ -357,3 +357,82 @@ struct YearInBooksCard: View {
         return symbols.indices.contains(month - 1) ? symbols[month - 1] : "\(month)"
     }
 }
+
+/// A month of reading as one picture to share: the month's name and its minutes on the poured surface, then the days
+/// read, the books finished, the longest streak and the day read most — on the app's paper, in the year in books'
+/// card's look. Rendered at 360 × 640, three times its size for the sharing.
+struct MonthInBooksCard: View {
+    let report: ReadingMonth
+
+    /// The page's ink: the paper theme's text at its lightest, so the picture reads the same everywhere.
+    private var ink: Color { Color(rgb: 0x1D1A14) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            hero
+            HStack(spacing: 10) {
+                figure("Days read", YearInBooksCard.days(report.daysRead))
+                figure("Books finished", "\(report.booksFinished)")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Longest streak").font(.system(size: 12)).foregroundStyle(Color(rgb: 0x6B6258))
+                Spacer(minLength: 0)
+                Text(YearInBooksCard.days(report.longestStreak))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ink)
+            }
+            if let day = report.busiest {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Busiest day").font(.system(size: 12)).foregroundStyle(Color(rgb: 0x6B6258))
+                    Spacer(minLength: 0)
+                    Text("\(Self.day(day.date)) · \(ReadingStats.duration(minutes: day.minutes))")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(ink)
+                }
+            }
+            Spacer(minLength: 0)
+            Text("Pageturner")
+                .font(.system(size: 10, weight: .medium))
+                .tracking(1.2)
+                .textCase(.uppercase)
+                .foregroundStyle(Color(rgb: 0x6B6258))
+        }
+        .padding(24)
+        .frame(width: 360, height: 640, alignment: .topLeading)
+        .background(Color(rgb: 0xF8F4ED))
+        .environment(\.colorScheme, .light)
+    }
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            PTEyebrow("This Month", colour: .white.opacity(0.92))
+            Text(report.name)
+                .font(.system(size: 52, weight: .bold, design: .serif))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text("\(ReadingStats.duration(minutes: report.minutes)) read · \(ReadingStats.duration(minutes: report.listenMinutes)) listened to")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(22)
+        .ptHero(cornerRadius: 26)
+    }
+
+    private func figure(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 11)).foregroundStyle(Color(rgb: 0x6B6258))
+            Text(value).font(.system(size: 22, weight: .bold, design: .serif)).foregroundStyle(ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(rgb: 0xFFFDFA), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// "17 March" — the day's own name in the calendar's words.
+    static func day(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.wide).day())
+    }
+}

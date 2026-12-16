@@ -137,6 +137,7 @@ struct NotificationsSettingsPage: View {
     @AppStorage("notify-plan") private var planNotices = true
     @AppStorage("notify-download") private var downloadNotices = true
     @AppStorage("notify-download-failed") private var failedNotices = true
+    @AppStorage("notify-goal") private var goalNotices = true
     private let notifier = Notifier.shared
     private let inbox = BMInboxStore.shared
 
@@ -170,8 +171,10 @@ struct NotificationsSettingsPage: View {
         .onChange(of: readReminder) { _, on in Task { await asked(readReminder: on) } }
         .onChange(of: planNotices) { _, on in Task { await asked(planNotices: on) } }
         .onChange(of: reminderMinutes) { _, _ in Task { await Reminders.shared.refresh() } }
-        // a download's switches have nothing lined up ahead of time — they are read as each one is posted (`AppPrefs.noticeOn`)
+        // a download's switches and the day's goal have nothing lined up ahead of time — they are read as each one is
+        // posted (`AppPrefs.noticeOn`)
         .onChange(of: downloadNotices) { _, _ in Task { _ = await NoticePost.ask() } }
+        .onChange(of: goalNotices) { _, _ in Task { _ = await NoticePost.ask() } }
     }
 
     /// A switch was turned on: iOS is asked for permission the first time, and then everything is made again — the
@@ -257,12 +260,14 @@ struct NotificationsSettingsPage: View {
             Toggle(NoticeKind.plan.switchLabel, isOn: $planNotices)
             Toggle(NoticeKind.download.switchLabel, isOn: $downloadNotices)
             Toggle(NoticeKind.downloadFailed.switchLabel, isOn: $failedNotices)
+            Toggle(NoticeKind.goal.switchLabel, isOn: $goalNotices)
         } header: {
             Text("Pageturner’s own")
         } footer: {
             Text("“Dune” is waiting — the book you are in, or your shelf when nothing is. Never on a day you have "
                 + "already read, or while a book is open. A plan is said two mornings before its date, with what a day "
-                + "holds; a book that has come down and one that stopped each say so, and open where they are about.")
+                + "holds; a book that has come down and one that stopped each say so, and open where they are about. "
+                + "The day’s goal is said when a sitting reaches it, and never while a book is open.")
         }
     }
 

@@ -17,6 +17,8 @@ struct ReadingStatsSheet: View {
     @State private var shownDay: ReadingCalendar.Day?
     /// The year behind these numbers, on a screen of its own.
     @State private var showYear = false
+    /// The month so far, drawn as one picture for the share sheet.
+    @State private var shared: SharedImage?
 
     var body: some View {
         NavigationStack {
@@ -36,15 +38,25 @@ struct ReadingStatsSheet: View {
             .ptPage()
             .sheet(item: $shownDay) { day in daySheet(day) }
             .sheet(isPresented: $showYear) { YearInBooksView() }
+            .sheet(item: $shared) { ShareSheet(items: [$0.image]) }
             .navigationTitle("Reading Stats")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: shareText) {
-                        Image(systemName: "square.and.arrow.up")
+                    Menu {
+                        ShareLink(item: shareText) {
+                            Label("Share Your Stats", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(stats.sessionCount == 0)
+                        // the month so far as one picture — not offered when nothing has been read in it this month
+                        Button { shareMonth() } label: {
+                            Label("Share This Month…", systemImage: "photo")
+                        }
+                        .disabled(month == nil)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("Share your reading stats")
-                    .disabled(stats.sessionCount == 0)
+                    .accessibilityLabel("More")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -451,5 +463,23 @@ struct ReadingStatsSheet: View {
             })
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The month so far, as one picture — nil when nothing has been read in it this month, when Share This Month… is
+    /// not offered. Which day was busiest is `ReadingCalendar`'s own (`ReadingMonth.of`).
+    private var month: ReadingMonth? {
+        guard let current = ReadingCalendar.months(log.sessions, ending: Date(), count: 1).last else { return nil }
+        let report = ReadingMonth.of(current)
+        return report.worthDrawing ? report : nil
+    }
+
+    /// Draw the month so far as one picture — the app's paper and terracotta, in the year in books' look — and hand
+    /// it to the share sheet.
+    private func shareMonth() {
+        guard let month else { return }
+        let renderer = ImageRenderer(content: MonthInBooksCard(report: month).environment(\.colorScheme, .light))
+        renderer.scale = 3
+        guard let image = renderer.uiImage else { return }
+        shared = SharedImage(image: image)
     }
 }

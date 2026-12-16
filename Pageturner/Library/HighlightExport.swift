@@ -35,27 +35,47 @@ enum HighlightExport {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// One book's part of the Highlights screen's export: its title and author, and the highlights of its that are shown.
-    struct Part {
+    /// One book's part of the Highlights screen and its export: the book, its title and author, and the highlights of
+    /// its that are shown.
+    struct Part: Identifiable {
+        /// The book's id — the screen's own, so two books of one title stand apart.
+        let id: UUID
         var title: String
         var author: String
         var highlights: [Highlight]
+
+        init(id: UUID = UUID(), title: String, author: String, highlights: [Highlight]) {
+            self.id = id
+            self.title = title
+            self.author = author
+            self.highlights = highlights
+        }
+    }
+
+    /// The highlights shown on the Highlights screen, grouped under their books as the shared Markdown writes them and as
+    /// the screen draws them with Group by Book on: each book's highlights newest first, a book kept only while one of its
+    /// highlights is shown (`block`), and the book whose newest highlight is newest first. `parts` are one a book, their
+    /// highlights whatever the screen's search words and colour filter let through. Pure, so `Checks` runs it; the screen
+    /// draws these parts and `shown(_:)` writes them.
+    static func grouped(_ parts: [Part]) -> [Part] {
+        parts
+            .map { part in
+                var part = part
+                part.highlights = part.highlights
+                    .filter { !block($0).isEmpty }
+                    .sorted { $0.createdAt > $1.createdAt }
+                return part
+            }
+            .filter { !$0.highlights.isEmpty }
+            .sorted { ($0.highlights[0].createdAt) > ($1.highlights[0].createdAt) }
     }
 
     /// The Highlights screen's export: the highlights shown there, across books, as Markdown. A heading for each book —
     /// its title, then its author — and under it each highlight and its note, newest first; the book whose newest
-    /// highlight is newest comes first. Only the parts handed over are written (what the screen's search words and
-    /// colour filter let through); a book with nothing in it has no heading, and nothing shown writes nothing.
+    /// highlight is newest comes first (`grouped`). Only the parts handed over are written (what the screen's search words
+    /// and colour filter let through); a book with nothing in it has no heading, and nothing shown writes nothing.
     static func shown(_ parts: [Part]) -> String {
-        let written = parts
-            .map { part in
-                Part(title: part.title, author: part.author,
-                     highlights: part.highlights
-                         .filter { !block($0).isEmpty }
-                         .sorted { $0.createdAt > $1.createdAt })
-            }
-            .filter { !$0.highlights.isEmpty }
-            .sorted { ($0.highlights[0].createdAt) > ($1.highlights[0].createdAt) }
+        let written = grouped(parts)
         var lines: [String] = []
         for part in written {
             if !lines.isEmpty { lines.append("") }
@@ -104,7 +124,7 @@ enum HighlightExport {
     /// The file name for the Highlights screen's export: the one book's title when every highlight shown is its own
     /// ("Dune — highlights.md"), else the app's own ("Pageturner — highlights.md"); cleaned as `fileName(for:)` does.
     static func fileName(showing parts: [Part]) -> String {
-        let named = parts.filter { part in part.highlights.contains { !block($0).isEmpty } }
+        let named = grouped(parts)
         let title = named.count == 1 ? (named.first?.title ?? "") : "Pageturner"
         return "\(cleaned(title)) — highlights.md"
     }

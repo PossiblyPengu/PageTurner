@@ -469,9 +469,28 @@ day early in the US), and the update feeds are read too, so a build the source m
   Share button (`HighlightsHubView.share`): exactly the highlights shown there (its search words and colour filter
   respected), a heading for each book with its title and author, then each highlight and its note newest first, shared
   as a file named for the one book (“Dune — highlights.md”) or for the app (“Pageturner — highlights.md”), offered only
-  while something is shown. A highlight on the Highlights screen with words to draw is shared as a picture too — held
+  while something is shown. **Group by Book** (a switch in the bar's filter menu, `groupedByBook`) lists the same
+  grouping the Markdown writes (`HighlightExport.grouped`, Linux-checked): each book's highlights under a heading with its
+  title, author and count — the book with the newest highlight first, its highlights newest first — the Revisit card and
+  Saved Words row staying where they are, a book with nothing shown having no heading, and the flat list one tap back.
+  A highlight on the Highlights screen with words to draw is shared as a picture too — held
   for its menu or swiped for **Share as Image** (`HighlightsHubView.shareImage`): the reader's quote card (`QuoteCard`)
-  in the book's own look theme, or the shared one, handed to the share sheet; one with no text is not offered it. A highlight or bookmark taken away in the reader — the swipe on Contents ▸ Highlights or
+  in the book's own look theme, or the shared one, handed to the share sheet; one with no text is not offered it.
+  A highlight's note is changed there too, without opening its book: a swipe from the leading edge — or a hold, the
+  Revisit card's included — offers **Edit Note** when it has a note and **Add Note** when it has none
+  (`HighlightNote.label`), opening a small sheet (`HighlightNoteSheet`) — the passage in a quote block at the top
+  with its colour down the leading edge, the note field under it, Cancel and Done in its bar. Done keeps the note
+  trimmed on the book in the catalogue — a note emptied removes it (`HighlightNote.saving`, Linux-checked) — and
+  the reader paints it when the book is next opened; Cancel leaves the note as it was.
+  A highlight with something to copy — its passage, or its note alone when it has no text — is offered **Copy** in
+  its hold menu and on the leading swipe (`HighlightsHubView.copy`): the pasteboard is given the passage with
+  its note under it, a blank line between (`HighlightCopy.words`, Linux-checked), or the note alone; one with no
+  text and no note is not offered it, and the row goes on opening the book at the highlight either way.
+  Book Info's **Highlights** row (under Your History, with how many highlights the book has — no row for a book with
+  none) opens the screen narrowed to that book (`HighlightsHubView(bookID:)`): its title reads the book's name, only its
+  highlights are listed — flat or grouped by the switch, the Saved Words row left out — and the search words, colour
+  filter, Markdown share and Share as Image work within them; Done or the ✕ goes back to every book's highlights
+  (`narrowed`). A highlight or bookmark taken away in the reader — the swipe on Contents ▸ Highlights or
   Bookmarks, Delete in a highlight's sheet, or the bookmark button switching the page's off — is undoable for eight
   seconds (`ReaderModel.undoable`, a `Removal` holding what was removed; `offerUndo` announces it once to VoiceOver):
   the shell's glass `UndoNote` is drawn at the top of the page and inside the Contents sheet (`ReaderUndoNote` in
@@ -689,9 +708,14 @@ day early in the US), and the update feeds are read too, so a build the source m
   is) and a tap on it takes the timer back; its notification (`NoticeKind.timer`, `read-timer-<book>`) is lined up at the deadline through
   `NoticePost.schedule` and shows even over a book, since the reader asked for it (Time’s Up — “Dune” · 30 minutes read). Leaving the
   reader clears it with its notification; coming back to one that ran out while the app was away clears it without lining anything up
-  again (`ReaderModel.timerShown`, `ReadingTimer.moment(until:from:)`), and the sitting goes into the log as any other. **Settings →
+  again (`ReaderModel.timerShown`, `ReadingTimer.moment(until:from:)`), and the sitting goes into the log as any other. **The
+  day’s goal reached** — as the log changes (`ReadingLog.changed`, through `Reminders.sittingRecorded`), a sitting that has
+  just taken the day's minutes to the goal (`GoalNotice.reached`, in `Library/ReadingStats.swift` and Linux-checked: under it
+  before the sitting, at or above it after) says so (`NoticeKind.goal`, `NoticePost.now`), once a day, named for its day so a
+  second one replaces the first — Goal Reached, “20 min today — goal met”. It is never shown over an open book (the Reading
+  tab's confetti already says it there) and says nothing when stats are off. **Settings →
   Notifications** lists them all, one switch each (`NoticeKind.listed`, `AppPrefs.noticeOn`): the reminder, a plan running out, a book
-  that has come down, a download that stopped. A BookMaster suggestion or chat message has no switch of its own — it is only ever shown
+  that has come down, a download that stopped, the day's goal. A BookMaster suggestion or chat message has no switch of its own — it is only ever shown
   with the app behind another — nor has the reading timer, and the test push lives on Settings → Diagnostics.
 - Siri/Shortcuts (`Intents/`) and Spotlight (`Library/SpotlightIndexer.swift`) hand requests to the shell
   through `IntentRouter`, which holds them until the first screen exists. What the index is keyed on is
@@ -833,7 +857,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   User-Agent; "" marks "looked, none", nil "not asked yet", so a failure offline is retried when the list next opens).
   In the reader the definition goes onto the reader's own `book` copy, or its next save would undo it. Review: boxes of
   1/3/7/16/35/90 days (`WordStudy.graded`), a word not known comes round again in the same review. A swipe adds the
-  reader's own meaning.
+  reader's own meaning. The search finds a word by the word, the meaning saved with it, its line of context and its
+  book's title — not by the definition Wiktionary gave it.
 - Series (`Library/SeriesShelf.swift`, Linux-checked): the library's "Series" shelf chip shows each series under its
   name with "2 of 5 read" and a Next button, counted by volume (the ebook and audiobook of one number are one volume,
   read when either is). The finished-book sheet offers `SeriesShelf.next(after:)` — the next unread volume, the same
@@ -859,7 +884,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   only said when the archive carried them (`RestoreResult.settings`). Both buttons pick the file with `BackupFilePicker`
   (UIKit's document picker, a copy of the zip in tmp, removed after) — not SwiftUI's `.fileImporter`, which on iOS 26 left
   the picker up with a tapped backup never coming back; a presentation modifier hung on a form `Section` is repeated on
-  each of its rows, so keep sheets and pickers on the page.
+  each of its rows, so keep sheets and pickers on the page. Adding books picks with `BookFilePicker` the same way (in
+  place, security-scoped, several at once and a folder too), for the same reason.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with Pageturner's own **iOS-type client ID, built in**
@@ -939,6 +965,12 @@ day early in the US), and the update feeds are read too, so a build the source m
   passed in) most time first, and the minutes of the year before for the comparison. `ReadingYear.years` is what the picker reaches
   back through, oldest first. Share draws `YearInBooksCard` at 360 × 640, three times its size, in the light room's paper and
   terracotta (`ImageRenderer`, as `QuoteCard` does); the sheet opens from Reading Stats' "Year in Books" row.
+- The month in share (`ReadingMonth` in `Library/ReadingStats.swift`, Linux-checked; `MonthInBooksCard` in
+  `Library/YearInBooksView.swift`): Reading Stats' ⋯ menu gains **Share This Month…** (`ReadingStatsSheet.shareMonth`,
+  which draws the month so far with the year in books' card — the month's name, its minutes and the part listened to, the
+  days read, the books finished, the longest streak and the day read most (`busiest`, the calendar's own) — at 360 × 640,
+  three times its size, in the light room's paper and terracotta, and hands it to the share sheet. A month nothing was read
+  in is not worth drawing (`worthDrawing`) and the item is not offered; the text share is in the menu too.
 - When a book is finished (`Reader/BookEnding.swift`, Linux-checked): the place a page reports is where it *starts*, so the
   last page saved 99% and the book never finished. Readium's viewport (`navigator(_:viewportDidChange:)`, the bottom of what is
   on screen) is what counts: its upper bound at the end of the story (`BookEnding.showsEnd`) — the book's end, or the start of
@@ -959,6 +991,15 @@ day early in the US), and the update feeds are read too, so a build the source m
   `86-finished-marked`: `-PTDebugScreen finished`) by the Debug-only `PTFinishedAsked` line. The sheet leads with the rating (always —
   kept with the book, sent to BookMaster when linked) and the file, then what to read next. Settings' "Clear files without asking" (`auto-clear-finished`) clears on leaving instead — reading the library's
   record, not the reader's opening copy, which never looked finished.
+- Undoing a finish (`LibraryStore.finishedUndo`, `FinishedRestore`, in the library so it is offered wherever the finish
+  was made): marking a book finished — Book Info's Status, a cover's hold menu, the select bar — or reading or hearing it
+  to its end (`saveReading`, `mutate`) keeps the record as it was before, and `RemovalUndoHost` puts up the shell's glass
+  `UndoNote` — “Dune” marked finished · Undo — for eight seconds. Undo (`undoFinished`) puts the book back as it was — its
+  place, locator, audio position, plan, set-aside and the BookMaster percent and status it had — pushes that place back to
+  BookMaster (below the finished margin) so the shelf says reading again rather than read, and lines the plan's morning up
+  again (`plansChanged`). When the note goes (`finishFinishedUndo`), or another undo takes the note — a removal's or a
+  sitting taken back out of the log's — the finish stands. A book finished by reading to its end and one marked finished
+  are the same.
 - A book set aside (`SetAside` in `Library/BulkStatus.swift`, Linux-checked; `Book.setAside`, kept in the catalogue and never
   sent to BookMaster): one the reader has stopped reading, without finishing it. Book Info's Status ▸, a cover's hold menu and
   the select bar's Status ▸ offer Set Aside, and Pick It Up Again clears it; finishing the book, starting it over or reaching its
@@ -984,7 +1025,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   Screen's Add Books, "read next", a PDF's text version) waits until nothing of ours is up, then for its slide; a sheet chained from
   a sheet of the same view opens from the first one's `onDismiss` (the reader's highlight editor from Contents); and Book Info opens
   Edit Details and the shelves over itself and comes back to them. Leaving a book goes back to the tab it was opened from
-  (`AppRouter.openedFrom`). Books the reader adds (the picker, "Open in") are shown: the library's filters go off and "Added …" with
+  (`AppRouter.openedFrom`). Books the reader adds (the picker — `BookFilePicker`, iOS's own document picker at the files
+  where they are, security-scoped, let go once their batch ends — and "Open in") are shown: the library's filters go off and "Added …" with
   Open says what came in (`AppRouter.justAdded`). An error says what was being done (`LibraryStore.report(_:title:)`), not "Import
   problem" for everything. The import holds its files for 800 ms so a multi-part delivery lands as one, and every call
   carries a ticket (`Library/ImportQueue.swift`, Linux-checked): the batch that takes a call's files answers the ticket, so a
@@ -1032,6 +1074,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   opening a book; a book added or removed stamps it stale and the walk runs once more. Nothing is indexed between launches
   except those answers — opening every book still costs a few seconds on a large library on a new query, and the list fills
   as it goes ("Found in 3 of 12 books so far"). Audio-only books are skipped (no text to find).
+  The same query finds **highlights and notes** too (`LibrarySearch.found`, `Found`, Linux-checked): a section under the
+  passages lists each highlight whose words or note hold every word of the query (two letters or more, its words, its note
+  and its book), newest first, at most `LibrarySearch.foundLimit` (ten), a tap opening the book at the highlight
+  (`OpenAt.request`) with the search cleared — its row carries the highlight's colour down the side, its words, its note and
+  its book's name. The search words and clearing them work as the passages' section does.
 - **Reading goals** (`Settings/AppPrefs.swift`, `Library/ReadingExtras.swift`, `ReadingStatsSheet`): a daily goal
   (`daily-goal-min`, the Reading tab's ring) and, when the reader sets one, a week's (`weekly-goal-min`, 0 for off) — "2 h 10
   min of 3 h this week" under the ring and in the stats sheet, which also says it when shared. The goal menu offers both.
