@@ -178,6 +178,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   with PDFKit's class — write `PDFKit.PDFDocument`. `Link` and `Color` clash with SwiftUI's: write
   `ReadiumShared.Link`; keep Readium's `Color` in files that don't import SwiftUI.
 - `tabViewBottomAccessory(isEnabled:)` is iOS 26.1; the plain `tabViewBottomAccessory` is 26.0.
+  Switching it on in the same transaction as a tab change (the player's chevron) sometimes left the strip missing,
+  most after a book was reopened from the Library: `RootView` turns it off at once but on only 350 ms after
+  `showMiniPlayer` does (`accessoryReady`). Don't tie its `isEnabled` straight to a tab change.
 - `.backgroundTask` is a *Scene* modifier, not a View one.
 - iOS 26 draws a `confirmationDialog` as a popover over the view the modifier is attached to. One attached to a whole
   grid or the root floated in the middle of the screen, over some other book. Attach a dialog about one thing to that

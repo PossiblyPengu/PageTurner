@@ -9,6 +9,9 @@ struct RootView: View {
     @AppStorage("app-appearance") private var appAppearance = "system"
     @AppStorage("bm-badge") private var bmBadge = true
     @State private var router = AppRouter()
+    /// Whether the docked strip may be switched on yet (`accessoryReady`): it comes up a beat after `showMiniPlayer`
+    /// does, never before — see `modernShell`.
+    @State private var accessoryReady = false
     /// A cover and the book's page opened from it are matched in this, so the page grows out of the cover (iOS 18).
     @Namespace private var zoom
     private let playback = PlaybackCoordinator.shared
@@ -388,8 +391,21 @@ struct RootView: View {
             .badge(bmBadge ? inbox.unreadCount : 0)
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory(isEnabled: showMiniPlayer) { miniPlayer }
+        .tabViewBottomAccessory(isEnabled: showMiniPlayer && accessoryReady) { miniPlayer }
+        // Closing the player with its chevron changes the tab, the player's colour scheme and `showMiniPlayer` in one
+        // transaction, and a bottom accessory switched on in the middle of that sometimes never shows: the strip is
+        // missing until something else moves it. Off goes at once; on waits for the tab change to settle.
+        .task(id: showMiniPlayer) {
+            guard showMiniPlayer else { accessoryReady = false; return }
+            guard !accessoryReady else { return }
+            try? await Task.sleep(for: .milliseconds(Self.accessoryDelay))
+            if !Task.isCancelled { accessoryReady = true }
+        }
     }
+
+    /// How long the strip waits after the tab change that brings it back (milliseconds): past the player's sink and the
+    /// tab bar's cross-fade, short enough to read as part of the same move.
+    private static let accessoryDelay = 350
 
     private var classicShell: some View {
         @Bindable var r = router
