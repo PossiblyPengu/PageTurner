@@ -17,10 +17,10 @@ read-aloud / audio internals.
 
 These are the checks CI actually runs. Run the ones for the trees you touched.
 
-- `npm test` — Vitest suites for the functions and the release scripts.
-- `npm run lint` — ESLint over `functions/`, `tests/`, `scripts/` and `Tools/`.
+- `npm test` — Vitest suites for the functions, the release scripts and the iOS workflows' path lists.
+- `npm run lint` — ESLint over `functions/`, `tests/`, `scripts/` and `Tools/`, and `Tools/check-actor-constants.py` (a plain constant on a main-actor type must be `nonisolated`).
 - `npm run version:check` — fails if any generated version file has drifted.
-- `Checks/bookmaster/run.sh data` — ~1,400 pure-logic Swift checks, run by CI's `native-logic` job on Linux (a Swift 6 toolchain is needed; no Mac required).
+- `Checks/bookmaster/run.sh data` — ~2,200 pure-logic Swift checks, run by CI's `native-logic` job on Linux (a Swift 6 toolchain is needed; no Mac required).
 - The Cloudflare Pages deploy is gated on green CI (`workflow_run`), so a lint or test failure never ships. iOS builds and releases run on GitHub Actions macOS runners — there is no local Mac.
 
 ## Version numbers

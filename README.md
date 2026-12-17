@@ -122,8 +122,8 @@ Cloudflare Pages, because the app or its installs depend on it:
 
 ```bash
 npm install          # install dev dependencies
-npm test             # unit tests (vitest): the functions and the release scripts
-npm run lint         # ESLint
+npm test             # unit tests (vitest): the functions, the release scripts, the iOS workflows' path lists
+npm run lint         # ESLint, and the main-actor constant guard (Tools/check-actor-constants.py)
 npm run verify       # lint + version check + tests (the JavaScript gates CI runs)
 npm run version      # rewrite the version into every file that carries it
 ```

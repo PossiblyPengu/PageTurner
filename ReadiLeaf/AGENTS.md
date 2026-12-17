@@ -153,7 +153,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   models, the `Book` model, text→EPUB converter, chapters, audiobook grouping, resume offer, notification plan, jump
   history, highlight export, reading stats, voice lists, neural voice conversion, word timings, the playhead clock, the page-curl geometry, the standing book's, the chapter cache's stamp and the update rule's) on Linux or macOS with a Swift 6 toolchain and runs them: against a
   live local BookMaster (`run.sh`, needs a BookMaster checkout, `wrangler`, `python3`) or alone
-  (`run.sh data`, ~1,400 checks, no servers). Anything that can be written without UIKit/Readium should
+  (`run.sh data`, ~2,200 checks, no servers). Anything that can be written without UIKit/Readium should
   be, so it can be checked there; `assemble.sh` lists the files it copies. `run.sh` stops if the target fails to
   build (it used to run the previous binary and report green).
   The live run (`BOOKMASTER_REPO=<checkout> run.sh`) starts two wrangler servers and can take minutes before the first check: run it in
