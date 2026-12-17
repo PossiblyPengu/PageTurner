@@ -630,6 +630,15 @@ day early in the US), and the update feeds are read too, so a build the source m
   at a time. A jacket a lookup finds is a fallback, not a choice: `MetadataLookup.applyCover(onlyIfMissing:)` asks whether a cover is
   there inside the write itself (`CoverWrite.mayWrite`, Linux-checked), because the download takes seconds — the old check,
   made before it started, let a fetched cover land on one the reader picked while it ran.
+- **Every cover is the physical book's: a jacket, never an album's square art.** `CoverFinder.portraitCovers` (after every import
+  batch for the new books, and on every return to the app for the whole shelf, forty a go, three at a time) gives a book that wears square
+  art the reader did not pick (`PortraitCover.wants`, Linux-checked) its print edition's jacket: the same book's ebook on the shelf
+  first (`Companion.match`), else the catalogues' — `sureMatch(physical: true)`, which asks the print search (no Audible, not the audio
+  ISBN) — landing as `found` through `offerCover`, so the rule has it replace square art and never a pick; a book the lookup could not place
+  is not asked again for three days (`portrait-cover-tries`). A lookup never brings square art in: `applyCover(portraitOnly:)` skips an
+  image that is not jacket-shaped (`PortraitCover.isJacket`) for the next link in the chain. What no jacket could be found for is shown
+  whole on a blurred copy of itself (`BoardArt`), never cropped. BookMaster's own shelf cover does not replace square file art on the phone
+  (`CoverRule.move` keeps a file's art against anything but a pick) — the lookup does, and goes up at the next sync.
 - Linking: `BookMasterLinkSheet` (a `WKWebView` on the shared default data store, so the sign-in it ends with is also the one BookMaster's tabs use) opens
   bookmaster.pages.dev/link/readileaf?from=https://readileaf.pages.dev; BookMaster signs the user in and
   sends the browser to `readileaf.pages.dev/?bm-link=<code>`, which the sheet's navigation delegate cancels,

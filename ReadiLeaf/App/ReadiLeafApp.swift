@@ -205,6 +205,8 @@ struct ReadiLeafApp: App {
                     // Drive off mid-upload; on its own it carries on with the time iOS lends it (`BackupTimeGrant`),
                     // and `running` keeps a second one from starting on the next return
                     Task { await AutoBackup.shared.runIfDue(library: library) }
+                    // an audiobook's square art gives way to the physical book's jacket; in its own task, as the backup is
+                    Task { await CoverFinder.portraitCovers(library: library) }
                 }
         }
         // iOS's own background refresh (a scene modifier): look for new

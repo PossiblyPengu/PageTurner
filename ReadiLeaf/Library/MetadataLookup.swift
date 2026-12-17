@@ -568,11 +568,26 @@ enum MetadataLookup {
     /// choices pass false and replace whatever is there.
     @discardableResult
     static func applyCover(from urls: [URL], to book: Book, library: LibraryStore, source: CoverSource,
-                           onlyIfMissing: Bool = false) async -> Bool {
-        guard let image = await CoverFetch.firstImage(in: urls),
-              let jpeg = image.jpegData(compressionQuality: 0.85)
+                           onlyIfMissing: Bool = false, portraitOnly: Bool = false) async -> Bool {
+        // `portraitOnly`: the physical book's jacket and nothing else — a square (an audiobook's art, Audible's) is
+        // passed over for the next link in the chain, and what lands goes through the rule (`offerCover`), so it
+        // replaces square art but never a pick
+        var chosen: UIImage?
+        for url in urls where !Task.isCancelled {
+            guard let image = await CoverFetch.image(from: url) else { continue }
+            if portraitOnly, !PortraitCover.isJacket(width: Double(image.size.width), height: Double(image.size.height)) {
+                continue
+            }
+            chosen = image
+            break
+        }
+        guard let image = chosen, let jpeg = image.jpegData(compressionQuality: 0.85)
         else { return false }
         return await MainActor.run {
+            if portraitOnly {
+                guard CoverWrite.mayWrite(to: library.coverURL(for: book).path, onlyIfMissing: onlyIfMissing) else { return false }
+                return library.offerCover(jpeg, to: book.id, source: source)
+            }
             // asked here, in the same step as the write: the download took seconds, so an answer from before it is
             // stale — and a cover the reader picked meanwhile has landed since
             guard CoverWrite.mayWrite(to: library.coverURL(for: book).path, onlyIfMissing: onlyIfMissing) else { return false }
@@ -601,10 +616,13 @@ enum MetadataLookup {
     /// The first online match that really is this book — what is applied without being looked at (`autoApply`, and
     /// `CoverFinder`'s jacket for a book added without one). Nil when nothing agrees.
     @MainActor
-    static func sureMatch(for book: Book, title: String? = nil, author: String? = nil) async -> MetadataCandidate? {
+    static func sureMatch(for book: Book, title: String? = nil, author: String? = nil,
+                          physical: Bool = false) async -> MetadataCandidate? {
         let askTitle = title ?? book.title, askAuthor = author ?? book.author
         let (left, right) = askAuthor.isEmpty ? splitName(askTitle) : (askTitle, "")
-        let ownISBN = book.isbn.flatMap(ISBN.normalize)
+        // `physical`: the physical book's edition is wanted (its jacket), even of an audiobook — whose own ISBN names the
+        // audio edition, and which Audible's catalogue answers with its square art
+        let ownISBN = physical ? nil : book.isbn.flatMap(ISBN.normalize)
         // the details are filled in without being looked at, so a match has to be the book: its ISBN, or the title
         // with an author that agrees. A name with an author in it ("Dune - Frank Herbert") is held to that author,
         // either way round; a book with no author at all takes only a match that names one.
@@ -625,8 +643,8 @@ enum MetadataLookup {
             return fits(askTitle, askAuthor, c)
         }
         // the first source to name the book is enough: the others need not be waited for
-        let results = await search(title: askTitle, author: askAuthor, isbn: book.isbn,
-                                   interactive: false, audio: book.isAudio,
+        let results = await search(title: askTitle, author: askAuthor, isbn: physical ? nil : book.isbn,
+                                   interactive: false, audio: book.isAudio && !physical,
                                    stopWhen: { $0.contains(where: agrees) })
         return results.first(where: agrees)
     }
@@ -652,7 +670,8 @@ enum MetadataLookup {
             changed = true
         }
         if !FileManager.default.fileExists(atPath: library.coverURL(for: book).path), !match.coverURLs.isEmpty,
-           await applyCover(from: match.coverURLs, to: book, library: library, source: .found, onlyIfMissing: true) {
+           await applyCover(from: match.coverURLs, to: book, library: library, source: .found, onlyIfMissing: true,
+                            portraitOnly: true) {
             changed = true
         }
         return changed
