@@ -3,8 +3,9 @@ import Foundation
 /// The floating chat button: when it is shown, and where it rests. Pure, so the rules can be checked
 /// off-device; `BMChatButtonLayer` draws it.
 enum BMChatButton {
-    /// Shown for a linked reader who has not turned it off — and never while a book is being read, nor
-    /// over a screen that is itself the chat or a web page (those say so with `hiders`).
+    /// Shown for a linked reader who has not turned it off — and never while a book fills the screen (`readerOpen`:
+    /// the reader, or the audiobook's full player), nor over a screen that is itself the chat or a web page (those say
+    /// so with `hiders`).
     static func isShown(linked: Bool, enabled: Bool, readerOpen: Bool, hiders: Int) -> Bool {
         linked && enabled && !readerOpen && hiders == 0
     }

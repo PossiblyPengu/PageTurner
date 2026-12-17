@@ -65,8 +65,9 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   title are **eyebrows** — spaced capitals in the seal (`PTRunningHead`, `PTEyebrow`). Small figures are `ptFolio`.
 - **Covers stay the loudest thing** on a screen that has them, and every cover is a **book**, drawn as BookMaster draws
   its own (`.book` in its `src/styles/app.css`): `ptBound` (`Design/BookBinding.swift`) gives it nearly square corners
-  (`BookShape`, a hair softer at the fore-edge), the spine's roll and the hinge groove, the light from the top leading
-  corner and the page block past the fore-edge with the boards' edges in its cloth — `BookCoverView` on the shelf, the
+  (`BookShape`, a hair softer at the fore-edge), a breath of light from the top leading corner, the spine as a strip of
+  cloth beside the board and the page block past the fore-edge with the boards' edges in its cloth — **the art is the
+  front board alone**: whole, edge to edge, with no spine roll or hinge groove drawn over it — `BookCoverView` on the shelf, the
   catalogue's and OPDS's covers alike. A book with no art gets a jacket from BookMaster's twelve cloths. The one big cover
   on a screen (Book Info, the Reading tab's hero, the reader's opening cover) **stands**: `BookSolidView`, BookMaster's
   `solid` cover — turned -30° on its spine and seen from above, so the fore-edge, the head of the pages, the boards' edges
@@ -77,7 +78,9 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   hero's gradient, glow, shade and light, straight down) in the cover's average colour — or its jacket's — deepened by
   `PlayerPour` (`Audio/PlayerPour.swift`, Linux-checked) until white small text keeps 4.5:1 under the glow, hue kept,
   saturation held between mud and neon. Everything on it is white, as on any pour; the play button is the one solid
-  thing, a white disc with its symbol in the pour's deep end. On the Read tab the player asks for the dark room
+  thing, a white disc with its symbol in the pour's deep end. Every group keeps its own room (a spacer that never
+  closes below its minimum between each), the cover giving up space first on a short screen, and the floating chat
+  button steps aside over it. On the Read tab the player asks for the dark room
   (`preferredColorScheme`), so the status bar, the tab bar and its sheets take light ink over it.
 - **Motion** — springs, never linear, and all of it in `Design/Motion.swift`: a screen asks for motion by name and never
   writes its own `withAnimation` or `#available` for it. Reduce Motion is honoured there (entrances fade, nothing moves

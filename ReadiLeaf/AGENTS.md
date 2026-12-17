@@ -241,7 +241,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
   `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured leaf green is white** — small
   text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are books, as BookMaster draws them: `BookCoverView` bound by `ptBound` (`Design/BookBinding.swift`:
-  near-square corners, spine, hinge, the page block past the fore-edge — never a `corner` of the call site's), and the one big
+  near-square corners, the spine as a strip beside the board and the page block past the fore-edge, the art itself the
+  front board and nothing else — nothing is drawn across it but a breath of light, so no crease bends the lettering —
+  never a `corner` of the call site's), and the one big
   cover on a screen standing turned on its spine (`BookSolidView`, geometry in `Library/BookSolid.swift`, Linux-checked) —
   with a jacket in one of twelve cloths where there is no art (`Library/BookJacket.swift`, the same
   hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in
@@ -670,9 +672,10 @@ day early in the US), and the update feeds are read too, so a build the source m
   is left here: the feed's `bookmaster:chat:<id>` notice that says a message waits (`BMChat.unreadNotice`), which the dot on the button shows and
   opening the chat clears (`Notifier.chatUnread` / `noteChatOpened`, also called while the chat is open so a message that arrives is read as it
   comes). Unlinking, or signing out of the web apps, clears the web sign-ins (`BMWebPages.clearSignIns`), Quest Log's unlocked room among them.
-  The chat is also one tap from anywhere but the reader: `BMChatButtonLayer` (`BMChatButtonView.swift`) is a draggable round button laid
+  The chat is also one tap from anywhere but the reader and the audiobook's full player: `BMChatButtonLayer` (`BMChatButtonView.swift`) is a draggable round button laid
   over the whole shell in `RootView`, opening the chat as a full-screen page (`router.showChat`, `.fullScreenCover`) — a sheet read as a pop-up. When it shows and where it rests are pure
-  (`BMChatButton`, Linux-checked); it steps aside over the reader (`router.readerOpen`) and over any screen marked `.hidesChatButton()`;
+  (`BMChatButton`, Linux-checked); it steps aside over the reader (`router.readerOpen`), over the full player (`router.playerOpen`, whose tools sit where it
+  rests) and over any screen marked `.hidesChatButton()`;
   Settings → Chat & web apps turns it off. Gestures and accessibility go on the small face *before* `.position`, or they stand over the whole screen.
 - Settings (`Settings/SettingsView.swift`) is a short list of topics, each its own page (`SettingsDestination`), not one long form.
   At the top is the account card (`SettingsAccountRow`: who is linked and whether it syncs, or what linking gives) opening the

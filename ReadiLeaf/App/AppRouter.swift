@@ -69,6 +69,10 @@ final class AppRouter {
     /// An ebook is open in the Reading tab and that tab is up: the reader, where nothing floats.
     var readerOpen: Bool { tab == .reading && reading != nil }
 
+    /// The audiobook's full player fills the Reading tab and that tab is up. It is the screen's own, poured edge to
+    /// edge, with its tools at the bottom: nothing floats over it either.
+    var playerOpen: Bool { tab == .reading && reading == nil && PlaybackCoordinator.shared.player != nil }
+
     /// Which of BookMaster's pages its tab shows, and what has been opened below it (a book, a series…).
     var bmPage: BMPage = .today
     var bmPath: [BMDestination] = []

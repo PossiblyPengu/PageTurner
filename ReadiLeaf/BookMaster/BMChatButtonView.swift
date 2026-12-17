@@ -21,7 +21,7 @@ struct BMChatButtonLayer: View {
     private var shown: Bool {
         BMChatButton.isShown(
             linked: bookMaster.isLinked, enabled: enabled,
-            readerOpen: router.readerOpen, hiders: router.chatButtonHiders.count)
+            readerOpen: router.readerOpen || router.playerOpen, hiders: router.chatButtonHiders.count)
     }
 
     private var spot: BMChatButton.Spot { BMChatButton.Spot(stored: storedSpot) ?? .standard }

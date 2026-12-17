@@ -3,11 +3,13 @@ import SwiftUI
 /// A cover is a book, not a picture — the same book BookMaster draws (`.book` in its src/styles/app.css).
 ///
 /// The corners of a bound book are nearly square, a hair softer at the fore-edge than at the spine, so the shape is
-/// the book's and never the call site's. Across the board: the spine rolling away at the leading edge, the hinge
-/// groove a little in from it, light from the top leading corner. Past the fore-edge the book is turned a few degrees
-/// on its spine, so its thickness shows: the edge of the front board, the page block (its leaves running top to
-/// bottom) and the edge of the back board, narrowing as they go away. Everything is in the book's own width, so a
-/// thumbnail is the same book as a tile.
+/// the book's and never the call site's. **The art is the front board and nothing else**: all of it shows, edge to
+/// edge, with nothing laid across it but a breath of light from the top leading corner. The rest of the book is
+/// built round it — the spine, a strip of cloth beside the leading edge, and past the fore-edge the book's thickness:
+/// the edge of the front board, the page block (its leaves running top to bottom) and the edge of the back board,
+/// narrowing as they go away. (The spine's roll and the hinge groove used to be drawn over the art's first tenth, which
+/// put a crease through the lettering.) Everything is in the book's own width, so a thumbnail is the same book as a
+/// tile.
 struct BookShape: Shape {
     func path(in rect: CGRect) -> Path {
         let w = rect.width
@@ -19,33 +21,46 @@ struct BookShape: Shape {
     }
 }
 
-/// The spine, the hinge groove, the light — laid over the art or the jacket.
-private struct BindingSheen: View {
+/// The light on the front board, laid over the art or the jacket: from the top leading corner, and no lines — nothing
+/// bends the art.
+private struct BindingLight: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.3), location: 0),
-                    .init(color: .black.opacity(0.1), location: 0.014),
-                    .init(color: .white.opacity(0.1), location: 0.025),
-                    .init(color: .white.opacity(0), location: 0.036),
-                    .init(color: .black.opacity(0.14), location: 0.046),
-                    .init(color: .black.opacity(0.2), location: 0.053),
-                    .init(color: .black.opacity(0), location: 0.063),
-                    .init(color: .white.opacity(0.12), location: 0.07),
-                    .init(color: .white.opacity(0), location: 0.11),
-                ],
-                startPoint: .leading, endPoint: .trailing)
-            LinearGradient(
-                stops: [
-                    .init(color: .white.opacity(0.14), location: 0),
-                    .init(color: .clear, location: 0.38),
-                    .init(color: .clear, location: 0.68),
-                    .init(color: .black.opacity(0.16), location: 1),
-                ],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
+        LinearGradient(
+            stops: [
+                .init(color: .white.opacity(0.10), location: 0),
+                .init(color: .clear, location: 0.38),
+                .init(color: .clear, location: 0.7),
+                .init(color: .black.opacity(0.12), location: 1),
+            ],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
         .allowsHitTesting(false)
+    }
+}
+
+/// The spine, beside the front board and never over it: a strip of the cloth, rolling away from the board, standing a
+/// hair taller than the pages' head and foot do on the other side.
+struct SpineEdge: View {
+    let bookWidth: CGFloat
+    /// The cloth the book is bound in (0xRRGGBB).
+    let cloth: Int
+
+    static func width(for bookWidth: CGFloat) -> CGFloat { max(2, bookWidth * 0.03) + 1 }
+
+    var body: some View {
+        let radius = max(1, bookWidth * 0.008)
+        UnevenRoundedRectangle(cornerRadii: .init(topLeading: radius, bottomLeading: radius), style: .continuous)
+            .fill(Color(rgb: BookJacket.boardEdge(cloth)))
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.4), location: 0),
+                        .init(color: .white.opacity(0.14), location: 0.42),
+                        .init(color: .black.opacity(0.1), location: 0.8),
+                        .init(color: .black.opacity(0.35), location: 1),
+                    ],
+                    startPoint: .leading, endPoint: .trailing)
+            }
+            .allowsHitTesting(false)
     }
 }
 
@@ -105,7 +120,7 @@ private struct BookBinding: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay { BindingSheen() }
+            .overlay { BindingLight() }
             .clipShape(BookShape())
             // pale art (a white PDF page) still has an edge
             .overlay { BookShape().stroke(Color.black.opacity(0.22), lineWidth: 1).clipShape(BookShape()) }
@@ -113,6 +128,12 @@ private struct BookBinding: ViewModifier {
                 if pages {
                     GeometryReader { proxy in
                         let edge = PageEdge.width(for: proxy.size.width)
+                        let spine = SpineEdge.width(for: proxy.size.width)
+                        // the thickness, built round the front board: the spine on its leading side, the pages on its
+                        // trailing one — the board itself is all art
+                        SpineEdge(bookWidth: proxy.size.width, cloth: cloth)
+                            .frame(width: spine, height: proxy.size.height)
+                            .offset(x: -spine + 1)
                         PageEdge(bookWidth: proxy.size.width, cloth: cloth)
                             .frame(width: edge, height: proxy.size.height)
                             .offset(x: proxy.size.width - 1)

@@ -153,7 +153,7 @@ struct NowPlayingView: View {
                 ScrollView { stack }.scrollBounceBehavior(.basedOnSize)
             }
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, 14)
         .ptReadableWidth(560)
         // a pour's ink: white words, and whatever the system draws (menus' labels, a spinner, glass) in the dark room's
         .foregroundStyle(.white)
@@ -168,7 +168,7 @@ struct NowPlayingView: View {
             HStack(spacing: 28) {
                 artwork
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                VStack(spacing: 14) {
+                VStack(spacing: 20) {
                     titles
                     scrubber
                     transport
@@ -179,23 +179,27 @@ struct NowPlayingView: View {
             .padding(.horizontal, 24)
             .padding(.top, 4)
         } else {
+            // Room is kept between every group, not only round the book: each gap is a spacer that never closes below
+            // its minimum, so a tall screen shares what is left among them all and a short one gives it up in the book
+            // first (asked its ideal, `ViewThatFits`, the book says a small one, so an SE's screen holds the player
+            // unscrolled where it can, and scrolls where it can't).
             VStack(spacing: 0) {
-                // the book takes the room the rest leaves, up to its own size, and stands in the middle of it; asked
-                // its ideal (`ViewThatFits`) it says a small one, so an SE's screen still holds the player unscrolled
+                Spacer(minLength: 0)
                 artwork
-                    .padding(.horizontal, 40)
-                    .padding(.vertical, 14)
-                    .frame(minHeight: 120, idealHeight: 160, maxHeight: .infinity)
+                    .padding(.horizontal, 44)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: 120, idealHeight: 150, maxHeight: 360)
+                Spacer(minLength: 20)
                 titles
                     .padding(.horizontal, 28)
+                Spacer(minLength: 28)
                 scrubber
                     .padding(.horizontal, 28)
-                    .padding(.top, 22)
+                Spacer(minLength: 22)
                 transport
-                    .padding(.top, 8)
+                Spacer(minLength: 28)
                 dock
                     .padding(.horizontal, 20)
-                    .padding(.top, 8)
             }
         }
     }
@@ -308,7 +312,7 @@ struct NowPlayingView: View {
                 BookCoverView(book: player.record, cover: nil, showsBadges: false)
             }
         }
-        .frame(maxWidth: 320, maxHeight: 320)
+        .frame(maxWidth: 300, maxHeight: 300)
         // resting on the pour: a long soft shadow, deeper while it plays
         .shadow(color: .black.opacity(0.34), radius: player.isPlaying ? 30 : 16, y: player.isPlaying ? 18 : 8)
         // paused, the book settles back a little; playing, it comes forward
@@ -346,7 +350,7 @@ struct NowPlayingView: View {
     private var scrubber: some View {
         let span = barSpan
         let chapters = player.chapters.count > 1
-        return VStack(spacing: 10) {
+        return VStack(spacing: 12) {
             if chapters { chapterRow }
             PlayerBar(
                 fraction: span.fraction(of: shownPosition),
@@ -581,8 +585,8 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Read from here")
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
         .ptGlass(in: Capsule())
         .frame(maxWidth: 420)
     }
