@@ -120,7 +120,7 @@ Not done: cover-tinted backdrops for the reader. A device pass is still owed —
 (`.github/workflows/ios-sim.yml`) photographs every screen from a Debug build, by hand, which is the nearest thing to
 looking at it, but it is not a device.
 
-- **A** `Design/Glass.swift` helpers; SDK probe confirms the API names.
+- **A** `Design/Glass.swift` helpers, written against the SDK's own API names (the build probed them then).
 - **B** App shell: `TabView`, Settings sheet, playback hoisted out of the full-screen
   view so audio survives leaving the player (needed for the mini player).
 - **C** Library and book detail.

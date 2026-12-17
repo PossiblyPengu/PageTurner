@@ -355,8 +355,12 @@ struct ReaderSettings: Codable, Equatable {
 enum BookLooks {
     private static let key = "reader-looks"
 
-    /// The look this book keeps, nil when it follows the shared one.
-    static func look(for id: UUID) -> ReaderSettings? { all()[id.uuidString] }
+    /// The look this book keeps, nil when it follows the shared one (or keeps one this build can't read: a newer
+    /// build's, with a setting this one doesn't know — left as it is in `stored`, not lost). Only its own entry is
+    /// decoded, not every book's.
+    static func look(for id: UUID) -> ReaderSettings? {
+        stored(only: id.uuidString)[id.uuidString].flatMap { try? JSONDecoder().decode(ReaderSettings.self, from: $0) }
+    }
 
     /// What the book is read with: its own look, or the shared one — what the reader opens it in, so what is said of
     /// it outside the reader (the read-aloud time left, the opening's page) is the same.
@@ -392,17 +396,12 @@ enum BookLooks {
         if changed { save(entries) }
     }
 
-    /// The looks this build can read. Each is read on its own: one it can't (a newer build's, with a setting this one
-    /// doesn't know) is left out here and kept as it is in `stored`, rather than every book losing its look.
-    private static func all() -> [String: ReaderSettings] {
-        stored().compactMapValues { try? JSONDecoder().decode(ReaderSettings.self, from: $0) }
-    }
-
-    /// Each book's entry as it is kept, read or not.
-    private static func stored() -> [String: Data] {
+    /// Each book's entry as it is kept, read or not — or, with `only`, that book's entry alone.
+    private static func stored(only id: String? = nil) -> [String: Data] {
         guard let data = UserDefaults.standard.data(forKey: key),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+              var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return [:] }
+        if let id { object = object[id].map { [id: $0] } ?? [:] }
         return object.compactMapValues { try? JSONSerialization.data(withJSONObject: $0) }
     }
 

@@ -140,7 +140,6 @@ final class AudioPlayer: ObservableObject {
             }
     }
 
-    var trackCount: Int { urls.count }
     var bookTitle: String { book.title }
     var bookAuthor: String { book.author }
 
@@ -640,11 +639,6 @@ final class AudioPlayer: ObservableObject {
     var currentChapterIndex: Int? { AudioChapters.index(at: position, in: chapters) }
 
     var currentChapter: AudioChapter? { currentChapterIndex.map { chapters[$0] } }
-
-    /// Seconds left in the chapter being played.
-    var chapterRemaining: TimeInterval? {
-        currentChapter.map { max($0.end - position, 0) }
-    }
 
     func goToChapter(_ index: Int) {
         guard chapters.indices.contains(index) else { return }

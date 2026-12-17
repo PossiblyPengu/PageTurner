@@ -63,15 +63,17 @@ enum ISBN {
 
 /// Descriptions arrive as HTML in EPUB metadata and from catalogues.
 enum BookText {
+    // made once: a whole book's chapters go through `plain` for a recap
+    private static let paragraphEnds = try? NSRegularExpression(pattern: "(?i)<\\s*/(p|div|h[1-6])\\s*>", options: [])
+    private static let lineBreaks = try? NSRegularExpression(pattern: "(?i)<\\s*(br\\s*/?|/li)\\s*>", options: [])
+    private static let tags = try? NSRegularExpression(pattern: "<[^>]+>", options: [])
+
     /// Tags removed, paragraph and line breaks kept as newlines, entities decoded.
     static func plain(fromHTML html: String) -> String {
         var s = html
         // paragraphs and headings end with a blank line; a <br> or list item with a line break
-        let paragraphs = try? NSRegularExpression(pattern: "(?i)<\\s*/(p|div|h[1-6])\\s*>", options: [])
-        s = paragraphs?.stringByReplacingMatches(in: s, options: [], range: NSRange(s.startIndex..., in: s), withTemplate: "\n\n") ?? s
-        let breaks = try? NSRegularExpression(pattern: "(?i)<\\s*(br\\s*/?|/li)\\s*>", options: [])
-        s = breaks?.stringByReplacingMatches(in: s, options: [], range: NSRange(s.startIndex..., in: s), withTemplate: "\n") ?? s
-        let tags = try? NSRegularExpression(pattern: "<[^>]+>", options: [])
+        s = paragraphEnds?.stringByReplacingMatches(in: s, options: [], range: NSRange(s.startIndex..., in: s), withTemplate: "\n\n") ?? s
+        s = lineBreaks?.stringByReplacingMatches(in: s, options: [], range: NSRange(s.startIndex..., in: s), withTemplate: "\n") ?? s
         s = tags?.stringByReplacingMatches(in: s, options: [], range: NSRange(s.startIndex..., in: s), withTemplate: "") ?? s
         s = TextBook.decodeEntities(s)
         // collapse runs of spaces, keep paragraph breaks

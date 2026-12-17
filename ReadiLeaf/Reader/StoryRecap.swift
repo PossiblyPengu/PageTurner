@@ -707,13 +707,17 @@ enum StoryRecap {
 
         var firstPerson: Bool { words > 0 && selves * 100 >= words }
 
+        // made once, not for every chapter read
+        private static let speech = try? NSRegularExpression(pattern: #"“[^”]*”|"[^"]*""#)
+        private static let vocative = try? NSRegularExpression(pattern: #"(?:^[“"]|,\s)(\p{Lu}\p{Ll}+)(?=[,.!?…])"#)
+        private static let given = try? NSRegularExpression(
+            pattern: #"\b(?:[Mm]y name is|[Cc]all me) (\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+)?)"#)
+
         init(_ text: String) {
             self.text = text
             let ns = text as NSString
             var outside = ""
-            guard let speech = try? NSRegularExpression(pattern: #"“[^”]*”|"[^"]*""#),
-                  let vocative = try? NSRegularExpression(pattern: #"(?:^[“"]|,\s)(\p{Lu}\p{Ll}+)(?=[,.!?…])"#),
-                  let given = try? NSRegularExpression(pattern: #"\b(?:[Mm]y name is|[Cc]all me) (\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+)?)"#)
+            guard let speech = Self.speech, let vocative = Self.vocative, let given = Self.given
             else { self.outside = text; return }
             var at = 0
             var called: [String: Int] = [:]

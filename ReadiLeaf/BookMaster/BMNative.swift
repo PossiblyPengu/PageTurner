@@ -1129,11 +1129,31 @@ enum BMUpNext {
 
 /// Numbers as the pages print them.
 enum BMNumber {
-    static func grouped(_ n: Int) -> String {
+    // made once: a formatter is slow to make, and the BookMaster pages print dozens of numbers and dates each time they
+    // draw (formatting with one is safe from any thread)
+    private static let decimal: NumberFormatter = {
         let format = NumberFormatter()
         format.numberStyle = .decimal
         format.locale = Locale(identifier: "en_US")
-        return format.string(from: NSNumber(value: n)) ?? String(n)
+        return format
+    }()
+    private static let parseDay: DateFormatter = {
+        let parse = DateFormatter()
+        parse.locale = Locale(identifier: "en_US_POSIX")
+        parse.timeZone = TimeZone(identifier: "UTC")
+        parse.dateFormat = "yyyy-MM-dd"
+        return parse
+    }()
+    private static let showDay: DateFormatter = {
+        let show = DateFormatter()
+        show.locale = Locale(identifier: "en_GB")
+        show.timeZone = TimeZone(identifier: "UTC")
+        show.dateFormat = "d MMM yyyy"
+        return show
+    }()
+
+    static func grouped(_ n: Int) -> String {
+        decimal.string(from: NSNumber(value: n)) ?? String(n)
     }
 
     /// A month by its number: 3 is "March"; one out of range is its number.
@@ -1147,15 +1167,7 @@ enum BMNumber {
     /// A BookMaster date ("2026-03-14" or "2026-03-14 09:30:00") as "14 Mar 2026"; anything else as it came.
     static func day(_ text: String?) -> String? {
         guard let text, text.count >= 10 else { return text }
-        let parse = DateFormatter()
-        parse.locale = Locale(identifier: "en_US_POSIX")
-        parse.timeZone = TimeZone(identifier: "UTC")
-        parse.dateFormat = "yyyy-MM-dd"
-        guard let date = parse.date(from: String(text.prefix(10))) else { return text }
-        let show = DateFormatter()
-        show.locale = Locale(identifier: "en_GB")
-        show.timeZone = TimeZone(identifier: "UTC")
-        show.dateFormat = "d MMM yyyy"
-        return show.string(from: date)
+        guard let date = parseDay.date(from: String(text.prefix(10))) else { return text }
+        return showDay.string(from: date)
     }
 }

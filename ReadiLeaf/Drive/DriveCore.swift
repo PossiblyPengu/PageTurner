@@ -117,15 +117,22 @@ enum GoogleDrive {
         }
     }
 
-    /// RFC 3339, with or without fractional seconds: "2026-10-18T19:03:51.123Z".
+    /// RFC 3339, with or without fractional seconds: "2026-10-18T19:03:51.123Z". Read for every file in a listing, so
+    /// the formatters are made once.
     static func date(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: text) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: text)
+        fractionalStamp.date(from: text) ?? plainStamp.date(from: text)
     }
+
+    private static let fractionalStamp: ISO8601DateFormatter = {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return format
+    }()
+    private static let plainStamp: ISO8601DateFormatter = {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime]
+        return format
+    }()
 
     /// What a book file is called when it can be imported: the same set the Files picker offers.
     static func isImportableName(_ name: String) -> Bool {

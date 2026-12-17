@@ -31,9 +31,11 @@ enum BookRank {
     /// is, when the author field says someone else ("Easy Reads"), a knock-off
     /// riding on the real book. Two or more capitalised words after "by", so
     /// "Death by Chocolate" and "Stand By Me" are left alone.
+    private static let byAuthor = try? NSRegularExpression(pattern: #"\bby\s+((?:[A-Z][\w.'-]*\s*){2,})$"#)
+
     private static func namesAnotherAuthor(_ title: String, _ author: String) -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
-        guard let re = try? NSRegularExpression(pattern: #"\bby\s+((?:[A-Z][\w.'-]*\s*){2,})$"#),
+        guard let re = byAuthor,
               let m = re.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
               let r = Range(m.range(at: 1), in: trimmed)
         else { return false }
