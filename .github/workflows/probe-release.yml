@@ -1,6 +1,6 @@
 name: Probe the release API
 
-# One-off: runs the publish's release creation with throwaway files. Remove this file after it runs.
+# One-off: bisects what the publish's release creation trips over. Remove this file after it runs.
 on:
   push:
     branches: [main]
@@ -17,26 +17,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: create v2.20.524 as the publish does
+      - name: bisect
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p out
-          echo x > out/ReadiLeaf.ipa
-          echo '{}' > out/update.json
-          echo '{}' > out/altstore.json
+          echo x > probe.txt
           cat > notes.md <<'MD'
           ReadiLeaf 2.20.524 from [run 1](https://github.com/PossiblyPengu/ReadiLeaf/actions/runs/1), commit [0f597cf](https://github.com/PossiblyPengu/ReadiLeaf/commit/0f597cf). Unsigned: install it with FlareStore (the source https://readileaf.pages.dev/flarestore.json), or with Sideloadly from a computer.
 
           **This release's IPA:** https://github.com/PossiblyPengu/ReadiLeaf/releases/download/v2.20.524/ReadiLeaf.ipa
           MD
-          set +e
-          out=$(gh release create v2.20.524 out/ReadiLeaf.ipa out/update.json out/altstore.json \
-            --repo "$GITHUB_REPOSITORY" --title "ReadiLeaf 2.20.524" --notes-file notes.md --draft \
-            --target "0f597cf2940a721432b49f64038cba8eef86513a" 2>&1)
-          code=$?
-          set -e
-          echo "gh exit: $code"
-          echo "$out"
-          gh release delete v2.20.524 --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          try() {
+            tag=$1; shift
+            set +e
+            out=$(gh release create "$tag" "$@" --repo "$GITHUB_REPOSITORY" 2>&1)
+            code=$?
+            set -e
+            echo "== $tag ($*) -> exit $code: $(echo "$out" | head -2)"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          }
+          try v2.20.524 probe.txt --draft --notes probe
+          try probe-a probe.txt --draft --notes probe --target 0f597cf2940a721432b49f64038cba8eef86513a
+          try probe-b probe.txt --draft --notes-file notes.md
+          try probe-c probe.txt --draft --notes probe --title "ReadiLeaf 2.20.524"
+          try probe-d probe.txt --draft --notes probe --target 0f597cf2940a721432b49f64038cba8eef86513a --title "ReadiLeaf 2.20.524"
