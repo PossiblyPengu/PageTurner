@@ -13,6 +13,7 @@
   main { max-width: 42rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
   h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
   h2 { font-size: 1.15rem; margin: 2.2rem 0 .4rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1rem; margin: 1.4rem 0 .3rem; }
   p, li { margin: .5rem 0; }
   a { color: var(--accent); }
   .muted { color: var(--muted); }
@@ -45,12 +46,23 @@
     <li><code>drive.readonly</code> — to show your Drive's folders and files, and to download the book files you pick (or the files in a folder you choose to watch for new books).</li>
     <li><code>drive.file</code> — to create one folder named “ReadiLeaf Backups” in your Drive and to store, and later delete, only the backup files that ReadiLeaf itself put there. It does not let ReadiLeaf change anything else in your Drive.</li>
   </ul>
-  <p>What ReadiLeaf does with it:</p>
+  <h3>What ReadiLeaf collects from Google</h3>
+  <p>From your Google Account, ReadiLeaf receives only what those two permissions cover, and only for as long as you are using it:</p>
   <ul>
-    <li>Files you pick are downloaded to your phone and added to your library. Nothing is uploaded anywhere but to your own Drive.</li>
-    <li>Backups are a zip of your library, sent to your own Drive and nowhere else.</li>
-    <li>The sign-in token that keeps you signed in is stored in the iPhone Keychain, on that device only. ReadiLeaf has no server that receives your Google data, and the developer cannot see it.</li>
+    <li><strong>Your Google Account's email address</strong>, once you sign in, so Settings can say which account is connected.</li>
+    <li><strong>Drive file names, sizes, dates and folder structure</strong> — the listing the Drive browser shows you, and for the folder you choose to watch, the files it finds there.</li>
+    <li><strong>The contents of the book files you choose</strong>, downloaded to your phone so they can be read, and <strong>the backup files ReadiLeaf itself wrote</strong>, read back only when you ask to restore one.</li>
   </ul>
+  <p>ReadiLeaf does not collect your Gmail, contacts, calendar, photos or anything else in your Google Account, and does not read Drive files you have not picked or put in a watched folder.</p>
+  <h3>How ReadiLeaf uses it</h3>
+  <ul>
+    <li>Files you pick are downloaded to your phone and added to your library. Nothing is uploaded anywhere but to your own Drive: a book file stays on your phone and is never sent to the developer or to anyone else.</li>
+    <li>Backups are a zip of your library, sent to your own Drive and nowhere else, so you can restore one on a new phone. Nothing in a backup is sent anywhere else.</li>
+    <li>Backups contain the information described above about your books (titles, authors, covers, your reading positions, bookmarks, highlights, notes and reading statistics), and they are your own copy — ReadiLeaf does not read them back unless you choose Restore.</li>
+    <li>The information is used only to provide these features. ReadiLeaf has no server that receives your Google data, and the developer cannot see it. Deleting the app, or choosing Sign Out, removes the token; the book files copied to your phone and any backups you made stay on your phone and in your Drive until you delete them.</li>
+  </ul>
+  <h3>Sharing and retention</h3>
+  <p>None of this information is shared with anyone. There is no advertising, no analytics and no tracking, and it is never sold. ReadiLeaf does not use Google user data to train or develop models. Nothing is kept on a server of ReadiLeaf's, because there is no such server: what leaves your phone goes only to Google Drive under your own account.</p>
   <p>ReadiLeaf's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. ReadiLeaf does not use Google user data for advertising, does not sell it, and does not let people read it.</p>
   <p>To stop: choose Sign Out in ReadiLeaf → Settings → Google Drive, and you can also remove ReadiLeaf at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Your backup folder stays in your Drive until you delete it.</p>
 
