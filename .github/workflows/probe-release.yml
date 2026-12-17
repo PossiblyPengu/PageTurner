@@ -1,6 +1,7 @@
 name: Probe the release API
 
-# One-off: shows what POST /releases answers from a workflow's GITHUB_TOKEN. Remove this file after it runs.
+# One-off: shows what POST /releases and gh release create answer from a workflow's GITHUB_TOKEN.
+# Remove this file after it runs.
 on:
   push:
     branches: [main]
@@ -15,21 +16,30 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: POST /releases
+      - uses: actions/checkout@v4
+
+      - name: gh release create
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cat > body.json <<'JSON'
-          {"tag_name":"probe-readileaf","name":"probe","draft":true,"prerelease":true}
-          JSON
-          code=$(curl -sS -o res.json -w '%{http_code}' -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" \
-            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" --data @body.json)
-          echo "POST /releases: $code"
-          cat res.json; echo
-          id=$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync("res.json","utf8")).id||"")}catch{console.log("")}')
-          if [ -n "$id" ]; then
-            curl -sS -o /dev/null -w 'DELETE probe: %{http_code}\n' -X DELETE \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$id" -H "Authorization: Bearer $GH_TOKEN"
-          fi
+          gh --version
+          echo hello > probe.txt
+          set +e
+          out=$(gh release create probe-gh-1 probe.txt --repo "$GITHUB_REPOSITORY" --title "probe" --notes "probe" --draft --target "$GITHUB_SHA" 2>&1)
+          code=$?
+          set -e
+          echo "gh exit: $code"
+          echo "$out"
+          gh release delete probe-gh-1 --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+
+      - name: gh release view a missing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          out=$(gh release view no-such-tag-xyz --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)
+          code=$?
+          set -e
+          echo "view exit: $code"
+          echo "$out"
