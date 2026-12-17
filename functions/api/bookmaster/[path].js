@@ -51,6 +51,8 @@ const ROUTES = new Set([
   "export",
   "profile",
   "import",
+  // one-off: runs the database's rename to ReadiLeaf, then goes
+  "migrate",
 ]);
 
 // A bridge answer is one reader's — a shelf, a chat, their progress — so nothing may cache it: a GET carries
