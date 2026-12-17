@@ -1,0 +1,35 @@
+name: Probe the release API
+
+# One-off: shows what POST /releases answers from a workflow's GITHUB_TOKEN. Remove this file after it runs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/probe-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST /releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > body.json <<'JSON'
+          {"tag_name":"probe-readileaf","name":"probe","draft":true,"prerelease":true}
+          JSON
+          code=$(curl -sS -o res.json -w '%{http_code}' -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" --data @body.json)
+          echo "POST /releases: $code"
+          cat res.json; echo
+          id=$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync("res.json","utf8")).id||"")}catch{console.log("")}')
+          if [ -n "$id" ]; then
+            curl -sS -o /dev/null -w 'DELETE probe: %{http_code}\n' -X DELETE \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$id" -H "Authorization: Bearer $GH_TOKEN"
+          fi
