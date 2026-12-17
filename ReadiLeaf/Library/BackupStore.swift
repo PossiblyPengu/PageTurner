@@ -78,7 +78,7 @@ final class BackupStore {
 
     /// The `app` values this build reads: its own, and the Pageturner backups made before the app was renamed (the same
     /// v1 container, so they restore like any other).
-    static let ownApps: Set<String> = ["readileaf", "pageturner"]
+    nonisolated static let ownApps: Set<String> = ["readileaf", "pageturner"]
 
     static var includesFiles: Bool { UserDefaults.standard.bool(forKey: includeFilesKey) }
 
