@@ -29,7 +29,7 @@ final class LibraryTextSearch {
     /// makes them stale — its count is in the key.
     private var cached: [String: [LibrarySearch.Hit]] = [:]
     private var cachedOrder: [String] = []
-    private static let cachedQueries = 4
+    private nonisolated static let cachedQueries = 4
 
     private var task: Task<Void, Never>?
 

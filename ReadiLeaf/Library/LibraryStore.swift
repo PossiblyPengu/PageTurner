@@ -478,7 +478,7 @@ final class LibraryStore: ObservableObject {
     /// Posted when a book is marked finished: its plan is done with and the notification about it is taken back
     /// (`Reminders` listens). Posted rather than called, so nothing of UIKit is reached from a file the pure checks
     /// compile.
-    static let plansChanged = Notification.Name("io.github.possiblypengu.readileaf.plans-changed")
+    nonisolated static let plansChanged = Notification.Name("io.github.possiblypengu.readileaf.plans-changed")
 
     @Published private(set) var books: [Book] = []
     /// Shelves (BookMaster calls them collections) in the order they were made.
@@ -900,7 +900,7 @@ final class LibraryStore: ObservableObject {
 
     /// What a zip may carry: books (an `.fbz` is a zipped FB2). HTML and text are left out on purpose — a zip of
     /// a website or a folder of notes shouldn't become hundreds of "books".
-    private static let archiveExtensions = Set(["epub", "pdf", "cbz", "fb2"]).union(Book.audioExtensions)
+    private nonisolated static let archiveExtensions = Set(["epub", "pdf", "cbz", "fb2"]).union(Book.audioExtensions)
 
 
     /// Only the wait is ever cancelled; a batch that has started always finishes,

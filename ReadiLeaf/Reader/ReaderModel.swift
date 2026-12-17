@@ -164,8 +164,8 @@ final class ReaderModel: ObservableObject {
     /// Set while "Back" is navigating, so returning isn't recorded as a jump.
     private var returning = false
     private var chromeHideTask: Task<Void, Never>?
-    static let highlightGroup = "user-highlights"
-    static let searchHitGroup = "search-hit"
+    nonisolated static let highlightGroup = "user-highlights"
+    nonisolated static let searchHitGroup = "search-hit"
     private var searchHitGeneration = 0
 
     /// The book's record as the library last had it, as far as this reader knows. A save writes only what the

@@ -14,7 +14,7 @@
     "verify": "npm run lint && npm run version:check && npm test",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint functions/ tests/ scripts/ Tools/*.mjs",
+    "lint": "eslint functions/ tests/ scripts/ Tools/*.mjs && python3 Tools/check-actor-constants.py",
     "lint:fix": "eslint functions/ tests/ scripts/ Tools/*.mjs --fix",
     "version": "node scripts/version.js",
     "version:check": "node scripts/version.js --check",

@@ -195,7 +195,7 @@ final class StoryTeller: ObservableObject {
     private var task: Task<Void, Never>?
 
     /// How many of the latest chapters are recapped by default; the rest only when kept from before, or on asking.
-    static let recent = 3
+    nonisolated static let recent = 3
 
     init(bookID: UUID, bookTitle: String) {
         self.bookID = bookID

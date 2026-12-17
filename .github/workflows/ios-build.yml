@@ -25,6 +25,11 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      # in seconds, before the build: the warning that has stopped it most is a plain constant on a main-actor type
+      # read off the main actor, which the warnings step below only finds ten minutes in
+      - name: Main-actor constants are nonisolated
+        run: python3 Tools/check-actor-constants.py
+
       - name: iOS build environment
         uses: ./.github/actions/ios-env
 

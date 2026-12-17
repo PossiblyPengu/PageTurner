@@ -31,7 +31,7 @@ struct DriveError: LocalizedError {
 final class GoogleAuth {
     static let shared = GoogleAuth()
 
-    private static let accountKey = "drive-account"
+    private nonisolated static let accountKey = "drive-account"
 
     /// The client ID this build signs in with.
     var clientID: String { GoogleDrive.defaultClientID }

@@ -12,7 +12,7 @@ import Foundation
 enum CoverFinder {
     /// A big folder adds hundreds: the first forty are looked up now (the catalogues limit how often they may be
     /// asked); the rest are left for Find Details.
-    static let most = 40
+    nonisolated static let most = 40
 
     static func run(_ ids: [UUID], library: LibraryStore) async {
         guard !ids.isEmpty else { return }

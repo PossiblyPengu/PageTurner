@@ -21,7 +21,7 @@ final class AudioPlayer: ObservableObject {
 
     /// Whether one speed is set for every book, rather than kept book by book — the speed menu's own switch. On, a book
     /// opens at the speed last set and a change is no longer written onto the book it was made in.
-    static let rateForEveryBookKey = "audio-rate-every-book"
+    nonisolated static let rateForEveryBookKey = "audio-rate-every-book"
 
     static var rateForEveryBook: Bool {
         get { UserDefaults.standard.bool(forKey: rateForEveryBookKey) }

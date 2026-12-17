@@ -74,7 +74,7 @@ final class BackupStore {
 
     /// Whether a backup carries the book files too (Settings → Backup). Off: they are the big part of a library, they
     /// are already in Files or Google Drive, and a backup is small and quick without them.
-    static let includeFilesKey = "backup-include-files"
+    nonisolated static let includeFilesKey = "backup-include-files"
 
     /// The `app` values this build reads: its own, and the Pageturner backups made before the app was renamed (the same
     /// v1 container, so they restore like any other).

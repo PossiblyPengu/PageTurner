@@ -29,12 +29,12 @@ final class Updater: ObservableObject {
     static let shared = Updater()
 
     /// The one feed: every release, newest first. `docs/_redirects` points it at the rolling release.
-    private static let feed = "https://readileaf.pages.dev/update.json"
+    private nonisolated static let feed = "https://readileaf.pages.dev/update.json"
 
     /// The last build the reader would rather not hear about again.
-    static let skippedKey = "updater-skip-build"
+    nonisolated static let skippedKey = "updater-skip-build"
     /// The channel an install chose when there were two (stable and nightly): there is one now, so it is forgotten.
-    private static let retiredChannelKey = "updater-channel"
+    private nonisolated static let retiredChannelKey = "updater-channel"
 
     /// A build the reader skipped: it stops being offered, and the ones after it do not.
     @Published private(set) var skipped: Int

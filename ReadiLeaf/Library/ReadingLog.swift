@@ -22,17 +22,17 @@ final class ReadingLog: ObservableObject {
     /// Posted when a sitting is recorded, taken back or put back. The app's own notifications are made again from the
     /// log (`Reminders` listens), and it is posted rather than called so this file needs nothing of UIKit — the pure
     /// checks compile it.
-    static let changed = Notification.Name("io.github.possiblypengu.readileaf.reading-log-changed")
+    nonisolated static let changed = Notification.Name("io.github.possiblypengu.readileaf.reading-log-changed")
     /// In `changed`'s `userInfo`, true when it was a sitting just recorded — the only change that can take the day to
     /// its goal. A sitting taken back, put back, a backup merged or the log cleared leaves the day where it was, and
     /// must not say Goal Reached again (`Reminders.logChanged`).
     nonisolated static let recordedKey = "recorded"
 
     /// Sittings older than this are dropped when the log is saved.
-    private static let keepDays = 800
+    private nonisolated static let keepDays = 800
     /// A sitting is wall-clock time with the book open; a book left open on the
     /// nightstand shouldn't count for the night.
-    private static let longestSession = 6.0 * 60
+    private nonisolated static let longestSession = 6.0 * 60
 
     private let url: URL
 

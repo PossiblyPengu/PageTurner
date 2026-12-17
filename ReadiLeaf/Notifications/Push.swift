@@ -27,8 +27,8 @@ final class Push {
     /// What the last test came of, for the page that asked (`test`).
     private(set) var tested: String?
 
-    private static let tokenKey = "push-token"
-    private static let accountKey = "push-token-account"
+    private nonisolated static let tokenKey = "push-token"
+    private nonisolated static let accountKey = "push-token-account"
 
     private init() {
         token = UserDefaults.standard.string(forKey: Self.tokenKey)

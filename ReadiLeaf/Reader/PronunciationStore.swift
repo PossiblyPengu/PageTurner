@@ -9,7 +9,7 @@ final class PronunciationStore: ObservableObject {
     @Published private(set) var entries: [Pronunciation] = []
     /// The book the voice is reading, whose own entries win over every book's.
     private var book: UUID?
-    private static let key = "speech-pronunciations"
+    private nonisolated static let key = "speech-pronunciations"
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.key),

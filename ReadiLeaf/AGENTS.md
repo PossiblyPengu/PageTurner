@@ -46,6 +46,21 @@ design rules.
   project differs from what xcodegen makes, and uploads the project it made as the `xcodeproj-generated` artifact —
   commit that. XcodeGen is installed at one exact version (`XCODEGEN_VERSION` in `.github/actions/ios-env`, from
   its GitHub release, not brew), so the gate is always strict; raising the version means committing its project too.
+- **What has stopped the build** (Dec 2026, nearly every red run), so write it right the first time — the app is
+  Swift 5 mode with concurrency warnings, and each of these is a warning the gate fails on, ten minutes in:
+  - A plain constant (`static let key = "…"`, a number, a URL, a `Notification.Name`, a set of strings) on a
+    `@MainActor` type, read from a background closure, a detached task, a delegate callback or a `Sendable` closure
+    (an observer's block). Write it `nonisolated static let`. `Tools/check-actor-constants.py` finds a plain one that
+    isn't, in seconds — it is part of `npm run lint` and `Checks/bookmaster/run.sh`, and the first step of the build.
+    A constant built from main-actor state (`LibraryView.pickerTypes`) can't be nonisolated: read it on the main actor.
+  - A `var` captured and changed inside `Task.detached` or a concurrent closure: give the closure a small
+    lock-guarded box (as `BackupStore.Bytes`) or return the value instead.
+  - `try` or `await` in front of a call that doesn't throw or suspend, and a `switch` case a pattern above already
+    covers: the compiler warns on each.
+  - In an `init`, reading `self` (a property, a method) before every stored property is set — an error, not a
+    warning: work the value out in a local first, then assign it.
+  - The Xcode project out of step with `project.yml` (the drift gate above): after editing `project.yml`, commit the
+    project xcodegen makes. Files added under `ReadiLeaf/` need nothing (a synchronized folder).
 - **Xcode:** CI builds on GitHub's `xcode-27` runner image (macOS 27) with Xcode **27.2**, pinned to the minor
   (`xcode-version: "27.2"` in `ios-env`). It was pinned to the major ("27") until Dec 2026, when the image's default
   moved to 27.3 and every build failed resolving sherpa-onnx (`failed extracting onnxruntime-macos-shared…xcframework:

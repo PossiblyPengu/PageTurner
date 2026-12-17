@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class BookMasterLinker {
     static let shared = BookMasterLinker()
-    static let scheme = BMLinkURL.scheme
+    nonisolated static let scheme = BMLinkURL.scheme
 
     /// True only while the link sheet is up. A `readileaf://link` URL that
     /// arrives any other time — say from a web page — didn't come from a link the

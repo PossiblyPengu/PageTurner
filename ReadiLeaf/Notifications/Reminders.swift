@@ -18,7 +18,7 @@ final class Reminders {
     static let shared = Reminders()
 
     /// The nights kept scheduled: a week, enough that a couple of days read still leave the rest covered.
-    static let ahead = 7
+    nonisolated static let ahead = 7
 
     /// A book is open in front — the reader, or the audiobook's player. A reminder never comes over one: the one that
     /// arrives then is dropped (`NoticeKind.showsInFront`), and with the app behind another it cannot be asked.

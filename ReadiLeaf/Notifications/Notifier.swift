@@ -15,7 +15,7 @@ import UserNotifications
 @MainActor
 final class Notifier {
     static let shared = Notifier()
-    static let refreshTaskID = "io.github.possiblypengu.readileaf.refresh"
+    nonisolated static let refreshTaskID = "io.github.possiblypengu.readileaf.refresh"
 
     /// Suggestions waiting on the reader — the Together tab's badge.
     private(set) var pendingCount = 0

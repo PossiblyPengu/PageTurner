@@ -13,8 +13,8 @@ import Observation
 final class BookMaster {
     static let shared = BookMaster()
 
-    static let bridge = URL(string: "https://readileaf.pages.dev/api/bookmaster")!
-    static let queueMax = 50
+    nonisolated static let bridge = URL(string: "https://readileaf.pages.dev/api/bookmaster")!
+    nonisolated static let queueMax = 50
 
     private(set) var user: BMUser?
     /// One-line message for the UI to show once (achievements, a dead link).

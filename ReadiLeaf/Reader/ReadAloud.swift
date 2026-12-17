@@ -580,7 +580,7 @@ final class ReadAloud: NSObject, ObservableObject {
     /// The ask `firstOnScreen` is waiting on, woken without an answer when the page is left.
     private var askingPage: PendingBox<Locator?>?
     /// How long a page in front is given to say where its first sentence is.
-    private static let askLimit: Double = 12
+    private nonisolated static let askLimit: Double = 12
 
     /// The first sentence the page has on screen — asked only of a page in front, and given up on when the reader is
     /// left (or the phone locked) while the page has not answered. Readium waits for the page to finish loading and
@@ -1040,7 +1040,7 @@ final class ReadAloud: NSObject, ObservableObject {
 
     /// The first mark the voice has painted (the line's band, else the word's, else the sentence's), and whether it is
     /// inside the page's width: the page of a paginated chapter is a column, and the ones beyond it lie off to a side.
-    private static let markScript = """
+    private nonisolated static let markScript = """
     (function() {
       var el = document.querySelector('[data-group="tts-word"] [data-writing-mode]')
             || document.querySelector('[data-group="tts"] [data-writing-mode]');

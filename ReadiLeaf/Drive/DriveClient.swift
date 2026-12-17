@@ -9,7 +9,7 @@ final class DriveClient {
 
     private let auth = GoogleAuth.shared
     private let session: URLSession
-    private static let backupFolderKey = "drive-backup-folder"
+    private nonisolated static let backupFolderKey = "drive-backup-folder"
 
     private init() {
         let config = URLSessionConfiguration.default

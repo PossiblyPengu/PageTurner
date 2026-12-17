@@ -6,6 +6,8 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"
 command -v swift >/dev/null || { echo "swift not found — install a Swift 6 toolchain (swift.org/install)"; exit 2; }
+# the app's own code, before the Linux checks: what would stop the iOS build ten minutes in, found in seconds
+python3 ../../Tools/check-actor-constants.py ../../ReadiLeaf
 ./assemble.sh
 # a failed build must stop the run — otherwise the previous binary would be run and report green
 if ! swift build > .build.log 2>&1; then grep -E "error:" .build.log | head -30; echo "build failed"; exit 1; fi

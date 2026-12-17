@@ -46,7 +46,7 @@ enum OPDSKeychain {
 /// The catalogues the reader has added.
 @MainActor
 final class OPDSCatalogs: ObservableObject {
-    private static let key = "opds-catalogs"
+    private nonisolated static let key = "opds-catalogs"
     @Published private(set) var catalogs: [OPDSCatalog] = []
 
     init() {

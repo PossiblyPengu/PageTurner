@@ -62,13 +62,13 @@ final class DriveDownloads {
     /// Books waiting their turn, first asked for first.
     @ObservationIgnored private var queue: [UUID] = []
 
-    static let cellularKey = "drive-cellular"
+    nonisolated static let cellularKey = "drive-cellular"
     /// Whether a book downloaded from its own page opens when the last part is in (on unless turned off).
-    static let openKey = "drive-open-when-downloaded"
-    static let identifier = "io.github.possiblypengu.readileaf.drive-downloads"
-    private static let maxAttempts = 3
+    nonisolated static let openKey = "drive-open-when-downloaded"
+    nonisolated static let identifier = "io.github.possiblypengu.readileaf.drive-downloads"
+    private nonisolated static let maxAttempts = 3
     /// How many books come down at once — a couple, not the whole of a folder.
-    private static let maxRunning = 2
+    private nonisolated static let maxRunning = 2
 
     private init() {
         let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)

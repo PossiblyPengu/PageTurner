@@ -77,7 +77,7 @@ final class VolumeButtonPager {
     }
 
     /// One press of a volume button moves the volume a sixteenth.
-    private static let step: Float = 1.0 / 16
+    private nonisolated static let step: Float = 1.0 / 16
 
     private func changed(from old: Float, to new: Float) {
         guard isListening else { return }

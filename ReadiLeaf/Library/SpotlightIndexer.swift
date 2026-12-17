@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class SpotlightIndexer {
     static let shared = SpotlightIndexer()
-    static let enabledKey = "spotlight-enabled"
+    nonisolated static let enabledKey = "spotlight-enabled"
 
     private let defaults = UserDefaults.standard
     private let indexedKey = "spotlight-indexed"

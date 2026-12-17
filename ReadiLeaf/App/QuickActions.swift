@@ -5,11 +5,11 @@ import UIKit
 /// them too), refreshed whenever the app goes to the background, which is when the Home Screen can show them.
 @MainActor
 enum QuickActions {
-    private static let prefix = "io.github.possiblypengu.readileaf."
-    private static let continueType = prefix + "continue"
-    private static let openType = prefix + "open"
-    private static let importType = prefix + "import"
-    private static let bookKey = "book"
+    private nonisolated static let prefix = "io.github.possiblypengu.readileaf."
+    private nonisolated static let continueType = prefix + "continue"
+    private nonisolated static let openType = prefix + "open"
+    private nonisolated static let importType = prefix + "import"
+    private nonisolated static let bookKey = "book"
 
     /// Set the menu from the library as it is now.
     static func update(_ library: LibraryStore) {

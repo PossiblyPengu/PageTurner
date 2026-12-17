@@ -18,7 +18,7 @@ final class RecapNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     /// The paragraph being said (`StoryListen.Block.id`), which the sheet lights.
     @Published private(set) var speakingID: String?
 
-    private static let owner = "story-recap"
+    private nonisolated static let owner = "story-recap"
 
     private let synthesizer = AVSpeechSynthesizer()
     /// What a device voice has been given and has not finished, each with its block. Held, so that a late callback

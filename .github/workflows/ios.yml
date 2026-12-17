@@ -17,6 +17,7 @@ on:
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
       - ".github/actions/ios-keep-packages/**"
+      - "Tools/check-actor-constants.py"
   # Run workflow, on any branch: a build to try out, never published (only a push to main publishes)
   workflow_dispatch:
   # a pull request is built too (never published), unless it comes from an agent's branch, built on each push already
@@ -31,6 +32,7 @@ on:
       - ".github/workflows/ios-build.yml"
       - ".github/actions/ios-env/**"
       - ".github/actions/ios-keep-packages/**"
+      - "Tools/check-actor-constants.py"
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -67,7 +69,8 @@ jobs:
         run: |
           # what the build reads: the push paths above
           reads=(ReadiLeaf ':(exclude,glob)ReadiLeaf/**/*.md' ReadiLeaf.xcodeproj Resources project.yml
-                 .github/workflows/ios.yml .github/workflows/ios-build.yml .github/actions/ios-env .github/actions/ios-keep-packages)
+                 .github/workflows/ios.yml .github/workflows/ios-build.yml .github/actions/ios-env .github/actions/ios-keep-packages
+                 Tools/check-actor-constants.py)
           # builds_as <commit>: an ancestor of this commit, with nothing the build reads changed since
           builds_as() {
             git merge-base --is-ancestor "$1" "$SHA" 2>/dev/null &&
