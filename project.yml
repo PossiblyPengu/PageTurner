@@ -60,7 +60,9 @@ targets:
         HardcoverToken: $(HARDCOVER_API)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        # the paper the app opens onto (`Color.ptPage`), so launch is not a flash of white
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
