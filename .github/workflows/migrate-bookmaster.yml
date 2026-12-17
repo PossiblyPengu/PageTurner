@@ -1,0 +1,60 @@
+name: Rename the BookMaster database
+
+# One-off: applies migration 0036 (the last Pageturner names -> ReadiLeaf) to the live BookMaster
+# database once the deploy carrying the one-off /api/__migrate door is up: it polls for the door, sets
+# MIGRATE_KEY on the BookMaster Pages project for the call, then takes it away again. Start it before
+# the rename lands. Remove this file after it runs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/migrate-bookmaster.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Set the one-off key and run the migration
+        run: |
+          set -euo pipefail
+          key=$(openssl rand -hex 32)
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/bookmaster"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          cat > patch.json <<JSON
+          {"deployment_configs":{"production":{"env_vars":{"MIGRATE_KEY":{"value":"$key","type":"plain_text"}}}}}
+          JSON
+          code=$(curl -sS -o res.json -w '%{http_code}' -X PATCH "$api" "${auth[@]}" -H 'Content-Type: application/json' --data @patch.json)
+          echo "PATCH bookmaster (MIGRATE_KEY): $code"
+          [ "$code" = 200 ] || { head -c 400 res.json; echo; exit 1; }
+          # the one-off route arrives with the rename's deploy: poll until it answers
+          url="https://bookmaster.pages.dev/api/__migrate"
+          deadline=$((SECONDS + 25 * 60))
+          while :; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$url" || true)
+            echo "poll: $code"
+            [ "$code" = 403 ] && break
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::the one-off route never appeared"
+              exit 1
+            fi
+            sleep 5
+          done
+          # the migration, once, with the key
+          code=$(curl -sS -o migrate.json -w '%{http_code}' -X POST "$url" -H "x-migrate-key: $key")
+          echo "POST __migrate: $code"
+          head -c 1500 migrate.json; echo
+          [ "$code" = 200 ] || exit 1
+          # nothing keeps the key now
+          cat > patch.json <<'JSON'
+          {"deployment_configs":{"production":{"env_vars":{"MIGRATE_KEY":null}}}}
+          JSON
+          code=$(curl -sS -o res.json -w '%{http_code}' -X PATCH "$api" "${auth[@]}" -H 'Content-Type: application/json' --data @patch.json)
+          echo "PATCH bookmaster (drop MIGRATE_KEY): $code"
+          [ "$code" = 200 ] || { head -c 400 res.json; echo; exit 1; }
