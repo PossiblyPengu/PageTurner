@@ -299,31 +299,18 @@ struct NowPlayingView: View {
     // MARK: The book
 
     private var artwork: some View {
-        Group {
-            if let cover = player.coverImage {
-                // the art's own shape — m4b art is often square, fetched covers 2:3 — bound as a book, as every
-                // cover in the app is
-                Image(uiImage: cover)
-                    .resizable()
-                    .scaledToFit()
-                    .ptBound(wrap: cover)
-            } else {
-                // no art: the book's own jacket, as on the shelf
-                BookCoverView(book: player.record, cover: nil, showsBadges: false)
-            }
-        }
-        .frame(maxWidth: 300, maxHeight: 300)
-        // resting on the pour: a long soft shadow, deeper while it plays
-        .shadow(color: .black.opacity(0.34), radius: player.isPlaying ? 30 : 16, y: player.isPlaying ? 18 : 8)
-        // paused, the book settles back a little; playing, it comes forward
-        .scaleEffect(player.isPlaying ? 1 : 0.94)
-        .ptAnimation(.spring(duration: 0.6, bounce: 0.12), value: player.isPlaying)
-        // it opens turning on its spine to face you, and while it plays it is never quite still
-        .ptTiltIn(delay: 0.15)
-        .ptFloat(lift: 4, tilt: 2, period: 7, active: player.isPlaying)
-        .contentShape(Rectangle())
-        .onTapGesture { player.togglePlay() }
-        .accessibilityHidden(true)
+        // the same book the Reading tab stands (`BookSolidView`) — its front board, the pages' edge, the spine in the
+        // cover's colour — but facing you; a finger tilts it on its spine and leans it, far enough to show both
+        BookSolidView(book: player.record, cover: player.coverImage, delay: 0.15, rest: 0, maxTilt: 56, maxLean: 16)
+            .frame(maxWidth: 300, maxHeight: 380)
+            // paused, the book settles back a little; playing, it comes forward
+            .scaleEffect(player.isPlaying ? 1 : 0.94)
+            .ptAnimation(.spring(duration: 0.6, bounce: 0.12), value: player.isPlaying)
+            // while it plays it is never quite still
+            .ptFloat(lift: 4, tilt: 1, period: 7, active: player.isPlaying)
+            .contentShape(Rectangle())
+            .onTapGesture { player.togglePlay() }
+            .accessibilityHidden(true)
     }
 
     private var titles: some View {

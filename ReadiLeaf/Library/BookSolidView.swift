@@ -6,25 +6,35 @@ import SwiftUI
 /// above. `BookSolid` is the geometry; each face here is drawn flat and mapped onto its place. It turns
 /// in on its spine as it shows (not under Reduce Motion) and comes to rest where BookMaster's does.
 ///
-/// A finger on the book tilts it on its spine toward the touch, and holding it down presses it slightly — so the
-/// standing book answers a hand instead of only being looked at.
+/// A finger on the book tilts it on its spine toward the touch — and, where the caller asks, leans it toward the touch
+/// top to bottom — and holding it down presses it slightly, so the standing book answers a hand instead of only being
+/// looked at. The heroes stand turned as BookMaster's do; the player's book faces you (`rest: 0`) and tilts further.
 ///
-/// For the one big cover on a screen (Book Info, the Reading tab's hero); covers in a grid or a list are
+/// For the one big cover on a screen (Book Info, the Reading tab's hero, the player); covers in a grid or a list are
 /// `BookCoverView`, bound but flat.
 struct BookSolidView: View {
     let book: Book
     let cover: UIImage?
     /// Seconds before it turns in.
     var delay: Double = 0.15
+    /// The turn it comes to rest at: BookMaster's `--spin`, or 0 to face you.
+    var rest: Double = BookSolidView.standing
+    /// How far apart a finger at the left edge and one at the right edge turn the book, in degrees, and how far the
+    /// top and the bottom lean it (0: not at all).
+    var maxTilt: Double = BookSolidView.defaultTilt
+    var maxLean: Double = 0
 
-    /// Where it comes to rest — BookMaster's `--spin` — and where it turns in from.
-    static let rest = -30.0
-    static let from = -70.0
+    /// Where the heroes stand — BookMaster's `--spin` — and how far from rest a book turns in.
+    nonisolated static let standing = -30.0
+    nonisolated static let turnIn = 40.0
     /// How far a finger at either edge turns the book on its spine.
-    static let maxTilt = 14.0
+    nonisolated static let defaultTilt = 14.0
+    /// The lean at rest (BookMaster's `-3°`).
+    nonisolated static let restingLean = -3.0
 
-    /// Where the finger is on the book, as a share of its width (0 = left edge, 1 = right edge), nil untouched.
-    @State private var finger: Double?
+    /// Where the finger is on the book, as shares of its width and height (0 = left edge / top, 1 = right / bottom),
+    /// nil untouched.
+    @State private var finger: CGPoint?
     /// The finger is holding the book down.
     @State private var pressed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,11 +44,13 @@ struct BookSolidView: View {
             .aspectRatio(2 / 3, contentMode: .fit)
             .overlay {
                 GeometryReader { geo in
-                    let width = max(geo.size.width, 1)
+                    let width = max(geo.size.width, 1), height = max(geo.size.height, 1)
                     PTArrival(delay: delay) { arrived in
-                        let base = arrived ? Self.rest : Self.from
-                        let tilt = finger.map { ($0 - 0.5) * Self.maxTilt } ?? 0
-                        SolidBook(book: book, cover: cover, spin: base + tilt)
+                        let base = arrived ? rest : rest - Self.turnIn
+                        let tilt = finger.map { ($0.x - 0.5) * maxTilt } ?? 0
+                        // a finger at the top leans the top away; at the bottom, the bottom
+                        let lean = Self.restingLean + (finger.map { (0.5 - $0.y) * maxLean } ?? 0)
+                        SolidBook(book: book, cover: cover, spin: base + tilt, lean: lean, rest: rest)
                             .opacity(arrived ? 1 : 0)
                     }
                     // a cover is artwork with a fixed shape: its lettering doesn't grow with the text size
@@ -57,7 +69,8 @@ struct BookSolidView: View {
                         DragGesture(minimumDistance: 1)
                             .onChanged { value in
                                 guard !reduceMotion else { return }
-                                finger = min(max(value.location.x / width, 0), 1)
+                                finger = CGPoint(x: min(max(value.location.x / width, 0), 1),
+                                                 y: min(max(value.location.y / height, 0), 1))
                                 pressed = true
                             }
                             .onEnded { _ in
@@ -79,21 +92,34 @@ private struct SolidBook: View, Animatable {
     let book: Book
     let cover: UIImage?
     var spin: Double
+    var lean: Double
+    /// Where the book comes to rest (the box it is fitted in is the resting book's).
+    let rest: Double
 
-    var animatableData: Double {
-        get { spin }
-        set { spin = newValue }
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(spin, lean) }
+        set { spin = newValue.first; lean = newValue.second }
     }
 
     /// The cloth of the spine, and of the back board and the boards' edges (darker: they face away from the light) —
-    /// the jacket's own for a book with no art, as BookMaster's `--cloth`; its fallbacks for a book with art.
-    private var spineCloth: Int { cover == nil ? BookJacket.colour(title: book.title, author: book.author) : 0x3A2C23 }
-    private var backCloth: Int { cover == nil ? BookJacket.colour(title: book.title, author: book.author) : 0x2A2019 }
+    /// the jacket's own for a book with no art, as BookMaster's `--cloth`; for a book with art the colour of the art's
+    /// own edge, so the book goes round its spine in one colour (as `ptBound`'s flat covers do), the boards' edges a
+    /// shade darker.
+    private var spineCloth: Int {
+        guard let cover else { return BookJacket.colour(title: book.title, author: book.author) }
+        // the front board is 2:3: art that is not near it is shown whole on its own dimmed copy (`BoardArt`)
+        let fills = CoverFit.fills(artWidth: Double(cover.size.width), artHeight: Double(cover.size.height),
+                                   boardWidth: 2, boardHeight: 3)
+        return (fills ? SpineTone.edge(of: cover) : SpineTone.shown(whole: cover)) ?? 0x3A2C23
+    }
+    private var backCloth: Int {
+        cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.boardEdge(spineCloth)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let placed = BookSolid.fitted(boxWidth: proxy.size.width, boxHeight: proxy.size.height, spin: spin,
-                                          rest: BookSolidView.rest)
+                                          rest: rest, lean: lean)
             let solid = placed.solid
             ZStack(alignment: .topLeading) {
                 tableShadow(solid, dx: placed.dx, dy: placed.dy)

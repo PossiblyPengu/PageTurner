@@ -257,7 +257,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   white with a soft shadow, never a block over it (`BookGrid.coverName`). The standing book answers a hand: a finger
   tilts it on its spine toward the touch and holds it down slightly (`BookSolidView`'s simultaneous drag, on a
   `contentShape` because `SolidBook` itself is hit-test free). A tap still reaches whatever the book sits in, so Book
-  Info's cover picker and the Reading tab's card are unaffected. An ebook tapped on the shelf **opens from its cover**
+  Info's cover picker and the Reading tab's card are unaffected. Now Playing stands the same book facing you
+  (`rest: 0`, a finger across it turns it ±28° and top to bottom leans it ±8° — `maxTilt`/`maxLean`; `BookSolid.fitted`'s `lean`
+  moves nothing in the box, Linux-checked), its spine and boards' edges in the cover's own edge colour (`SpineTone`). An ebook tapped on the shelf **opens from its cover**
   (`Design/BookOpeningLayer.swift`, over the whole shell): the cover comes off the shelf and grows to fill the screen while
   it swings open on its spine — the flip turn's projection, hinged on the leading edge — over a page in the reader's own
   colour, and the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked;

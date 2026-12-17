@@ -165,9 +165,10 @@ struct BookSolid: Equatable {
     /// The book that stands in a `boxWidth` × `boxHeight` box, turned `spin` degrees, and how far its faces move to
     /// sit there. The face is a 2:3 cover as big as the box allows, made smaller only as far as the book turned to rest
     /// needs, and that resting book is what is centred — so a book turning in (`spin` away from the rest) turns in
-    /// place, neither growing nor sliding as it goes.
+    /// place, neither growing nor sliding as it goes. `lean` is how far it leans on the horizontal axis (the resting
+    /// book's is BookMaster's -3°); a finger leaning it does not move it in the box either.
     static func fitted(boxWidth: Double, boxHeight: Double, spin: Double,
-                       rest: Double = -30) -> (solid: BookSolid, dx: Double, dy: Double) {
+                       rest: Double = -30, lean: Double = -3) -> (solid: BookSolid, dx: Double, dy: Double) {
         guard boxWidth > 0, boxHeight > 0 else { return (BookSolid(width: 0, height: 0, spin: spin), 0, 0) }
         var w = min(boxWidth, boxHeight * 2 / 3)
         let first = BookSolid(width: w, height: w * 1.5, spin: rest).bounds
@@ -176,6 +177,7 @@ struct BookSolid: Equatable {
         let b = resting.bounds
         var solid = resting
         solid.spin = spin
+        solid.lean = lean
         return (solid, (boxWidth - (b.maxX - b.minX)) / 2 - b.minX, (boxHeight - (b.maxY - b.minY)) / 2 - b.minY)
     }
 }

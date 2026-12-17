@@ -147,6 +147,23 @@ func runBookSolidChecks() {
         check("…the same size and place while it turns in", near(turning.solid.width, placed.solid.width)
               && near(turning.dx, placed.dx) && near(turning.dy, placed.dy) && turning.solid.spin == -80)
     }
+    // the player's book faces you (rest 0) and a finger tilts and leans it: it stays where it stands in its box
+    for (w, h) in [(200.0, 300.0), (240, 360), (166.7, 250)] {
+        let still = BookSolid.fitted(boxWidth: w, boxHeight: h, spin: 0, rest: 0)
+        let tilted = BookSolid.fitted(boxWidth: w, boxHeight: h, spin: 28, rest: 0, lean: 12)
+        check("a book facing you is a 2:3 cover standing in its \(Int(w))×\(Int(h)) box",
+              near(still.solid.height, still.solid.width * 1.5) && still.solid.spin == 0)
+        check("…tilting and leaning it does not move it in its box",
+              near(tilted.solid.width, still.solid.width) && near(tilted.dx, still.dx) && near(tilted.dy, still.dy)
+                  && tilted.solid.spin == 28 && tilted.solid.lean == 12)
+        let facing = shows(still.solid)
+        check("…facing you it shows its front and the head of its pages, not its spine or fore-edge",
+              facing.contains(.front) && !facing.contains(.spine) && !facing.contains(.pages), "\(facing)")
+        check("…turned toward the spine shows the spine",
+              shows(BookSolid.fitted(boxWidth: w, boxHeight: h, spin: 28, rest: 0).solid).contains(.spine))
+        check("…turned toward the fore-edge shows the pages",
+              shows(BookSolid.fitted(boxWidth: w, boxHeight: h, spin: -28, rest: 0).solid).contains(.pages))
+    }
     let roomy = BookSolid.fitted(boxWidth: 200, boxHeight: 300, spin: -30)
     check("in a cover's own box the book is most of its width", roomy.solid.width > 170 && roomy.solid.width <= 200,
           "\(roomy.solid.width)")

@@ -119,8 +119,9 @@ TabView                       (iOS 26: minimises on scroll; the mini player floa
 └─ Search       role: .search — library search, books and audiobooks
 Mini player:  (audiobook or read-aloud) with a soft bar for its place → Now Playing; a floating glass capsule in a bottom
   safe-area inset of each tab — not the system's bottom accessory, which widens the tab bar while it is up
-Now Playing:   the book's colour poured over the screen: the book's percent and time left over everything, the cover
-               bound as a book in the middle, the title and author, the chapter (a tap lists them) over a bar that spans
+Now Playing:   the book's colour poured over the screen: the book's percent and time left over everything, the book
+               standing in the middle facing you — the same solid the Read tab stands (`BookSolidView`) — and tilting on its spine
+               and leaning under a finger, the title and author, the chapter (a tap lists them) over a bar that spans
                it — or the whole book, by its Chapter / Book switch — white skips round a white play button, and one
                glass dock: Speed, Sleep, Mark and, with the ebook in the library, Read
 Settings:  gear in the Library toolbar → sheet: the account card (BookMaster), then General (Appearance, Notifications),
@@ -136,7 +137,7 @@ Settings:  gear in the Library toolbar → sheet: the account card (BookMaster),
 | Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title |
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
-| Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the cover centred, bound; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |
+| Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the book (`BookSolidView`, the Read tab's solid) standing centred, facing you, tilting under a finger; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |
 | Mini player | A floating glass capsule above the tab bar (`RootView.withMiniPlayer`): art, title, play/pause, skip, with a soft bar along its bottom edge |
 | Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
 
