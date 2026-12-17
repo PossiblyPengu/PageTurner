@@ -940,22 +940,25 @@ day early in the US), and the update feeds are read too, so a build the source m
   page says it in one line under the button. `Restore Backup…` (and `Restore a Backup…` on Settings → Updates) reads the
   archive first (`contents(of:)`: books, `filesIncluded`, the settings, when it was made) and shows `RestorePreviewSheet`;
   its own Restore is what puts it back, so picking a file is never half a restore already. The result's settings line is
-  only said when the archive carried them (`RestoreResult.settings`). Both buttons pick the file with `BackupFilePicker`
-  (UIKit's document picker, a copy of the zip in tmp, removed after) — not SwiftUI's `.fileImporter`, which on iOS 26 left
-  the picker up with a tapped backup never coming back; a presentation modifier hung on a form `Section` is repeated on
-  each of its rows, so keep sheets and pickers on the page. Adding books picks with `BookFilePicker` the same way, for the
-  same reason, and as a copy too (several at once, no folder): opened in place, the FlareStore install was never given
-  the file (Dec 2026: the picker's Open did nothing, no error, nothing in the log), as "Open in" from Files wasn't.
-  The copies are in tmp and go once their books are in (`BookFilePicker.discard`). `present` waits a few seconds for a
-  scene in front with a screen in its window (the Home Screen's Add Books on a cold launch asks before there is one, and a
-  picker presented then was refused without a word). "Open in ReadiLeaf" from Files
-  copies too: `LSSupportsOpeningDocumentsInPlace` is false, so iOS puts a copy in `Documents/Inbox` (removed after its
-  batch) — in place, the app came up and nothing came in. It costs the app's folder in the Files app, which needs that key.
-  A folder — the one Auto-import watches (Settings → Library & import → Watch a Folder…), the one automatic backups go
-  to — is picked with `FolderPicker`, UIKit's picker again (`.fileImporter` did nothing there either, Dec 2026). A
-  folder can't be a copy, so it is the one pick still made in place, the way the books' picker failed on the FlareStore
-  install; every step is logged under "folders" (put up, gave, cancelled, the bookmark, a scan without its scope), so a
-  pick iOS never hands back shows as a picker put up with nothing after it.
+  only said when the archive carried them (`RestoreResult.settings`). Both pages run this one flow, `BackupByHand`
+  (`Settings/BackupByHand.swift`: export, pick, preview, restore, Drive restore), and put its sheets up with
+  `.backupByHand(_:library:)` on the page — a presentation modifier hung on a form `Section` is repeated on each of its
+  rows, so keep sheets and pickers on the page.
+- **Picking in Files** is always `DocumentPicker` (`Library/DocumentPicker.swift`), UIKit's document picker put up over
+  whatever is on screen, wrapped once for each kind of pick: `BookFilePicker` (books, several at once, no folder),
+  `BackupFilePicker` (one zip), `FontFilePicker` (one font) and `FolderPicker`. Never SwiftUI's `.fileImporter`: on iOS 26
+  a file tapped in a picker put up that way never came back, and it did nothing for a folder either (Dec 2026). Files come
+  back **as copies** in tmp (`asCopy`), which `DocumentPicker.discard` removes once they are used: opened in place, the
+  FlareStore install was never given the file (Dec 2026: the picker's Open did nothing, no error, nothing in the log), as
+  "Open in" from Files wasn't. `present` waits a few seconds for a scene in front with a screen in its window (the Home
+  Screen's Add Books on a cold launch asks before there is one, and a picker presented then was refused without a word),
+  and hands the pick back only once the picker has gone. Every step is logged (put up, gave, cancelled), so a pick iOS
+  never hands back shows as a picker put up with nothing after it. "Open in ReadiLeaf" from Files copies too:
+  `LSSupportsOpeningDocumentsInPlace` is false, so iOS puts a copy in `Documents/Inbox` (removed after its batch) — in
+  place, the app came up and nothing came in. It costs the app's folder in the Files app, which needs that key. A folder —
+  the one Auto-import watches (Settings → Library & import → Watch a Folder…), the one automatic backups go to — can't be
+  a copy, so `FolderPicker` is the one pick still made in place, the way the books' picker failed on the FlareStore
+  install; its steps are logged under "folders", with the bookmark and any scan without its scope after them.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with ReadiLeaf's own **iOS-type client ID, built in**

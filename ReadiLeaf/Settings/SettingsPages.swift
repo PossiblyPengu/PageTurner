@@ -160,7 +160,7 @@ struct LibrarySettingsPage: View {
                 Button("Stop Watching", role: .destructive) { watcher.stop() }
             } else {
                 Button {
-                    FolderPicker.shared.present(for: "watch") { url in
+                    FolderPicker.present(for: "watch") { url in
                         Task { await watcher.watch(url, library: library) }
                     }
                 } label: {
@@ -233,19 +233,12 @@ struct LibrarySettingsPage: View {
     }
 }
 
-/// Settings → Backup: scheduled backups, and a backup made or restored by hand.
+/// Settings → Backup: scheduled backups, and a backup made or restored by hand (`BackupByHand`).
 struct BackupSettingsPage: View {
     @EnvironmentObject private var library: LibraryStore
-    @State private var shareItem: ShareItem?
-    @State private var message: String?
+    @StateObject private var backup = BackupByHand()
     @State private var showDriveBackups = false
     @State private var driveRestore: GoogleDrive.File?
-    @State private var backupBusy = false
-    /// What the last backup taken holds, said under the button that made it.
-    @State private var exportLine: String?
-    /// The backup picked in Files, and what it holds — put back only by the sheet that says so.
-    @State private var picked: URL?
-    @State private var contents: BackupStore.Contents?
     /// Off: a backup is small and quick — the books, covers, places, notes and settings, without their files.
     @AppStorage(BackupStore.includeFilesKey) private var includeFiles = false
 
@@ -263,141 +256,45 @@ struct BackupSettingsPage: View {
         }
         .navigationTitle("Backup")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
         .sheet(isPresented: $showDriveBackups) { DriveBackupsView { driveRestore = $0 } }
-        // what the archive holds, before it replaces anything — on the page, not the section, which SwiftUI would
-        // repeat on each of its rows
-        .sheet(item: $contents) { contents in
-            RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
-                self.contents = nil
-                if let url = picked { restoreBackup(url) }
-                picked = nil
-            } onCancel: {
-                self.contents = nil
-                BackupFilePicker.discard(picked)
-                picked = nil
-            }
-        }
         .confirmationDialog(
             "Restore from Google Drive?", isPresented: Binding(get: { driveRestore != nil }, set: { if !$0 { driveRestore = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Restore") { if let file = driveRestore { restoreFromDrive(file) } }
+            Button("Restore") { if let file = driveRestore { backup.restoreFromDrive(file, library) } }
         } message: {
             Text("Books in “\(driveRestore?.name ?? "")” that are not already here are added. Nothing is removed.")
         }
-        .alert("Backup", isPresented: Binding(
-            get: { message != nil },
-            set: { if !$0 { message = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(message ?? "")
-        }
+        .backupByHand(backup, library: library)
     }
 
     private var byHand: some View {
         Section("By hand") {
-            Button { exportBackup() } label: {
+            Button { backup.export(library) } label: {
                 Label {
                     HStack {
                         Text("Export Library Backup")
-                        if backupBusy { Spacer(); ProgressView() }
+                        if backup.busy { Spacer(); ProgressView() }
                     }
                 } icon: {
                     Image(systemName: "square.and.arrow.up")
                 }
             }
-            .disabled(backupBusy)
-            Button { BackupFilePicker.shared.present { look(inside: $0) } } label: {
+            .disabled(backup.busy)
+            Button { backup.pick(library) } label: {
                 Label("Restore Backup…", systemImage: "square.and.arrow.down")
             }
-            .disabled(backupBusy)
+            .disabled(backup.busy)
             if GoogleAuth.shared.signedIn {
                 Button { showDriveBackups = true } label: {
                     Label("Restore from Google Drive…", systemImage: "icloud.and.arrow.down")
                 }
-                .disabled(backupBusy)
+                .disabled(backup.busy)
             }
-            if let exportLine {
-                Text(exportLine)
+            if let line = backup.exportLine {
+                Text(line)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    /// A backup picked in Files is read first: the sheet says what it holds, and only its Restore puts it back.
-    private func look(inside url: URL) {
-        message = nil
-        backupBusy = true
-        if picked != url { BackupFilePicker.discard(picked) }   // a sheet swiped away leaves its copy behind
-        Task {
-            defer { backupBusy = false }
-            do {
-                picked = url
-                contents = try await BackupStore(library: library).contents(of: url)
-            } catch {
-                picked = nil
-                BackupFilePicker.discard(url)
-                message = error.localizedDescription
-            }
-        }
-    }
-
-    private func exportBackup() {
-        message = nil
-        exportLine = nil
-        backupBusy = true
-        Task {
-            defer { backupBusy = false }
-            do {
-                let export = try await BackupStore(library: library).exportBackup()
-                shareItem = ShareItem(url: export.url)
-                exportLine = "\(export.books) book\(export.books == 1 ? "" : "s")"
-                    + (export.files ? " with their files" : " without the book files")
-                    + ", \(export.bytes.formatted(.byteCount(style: .file)))."
-            } catch {
-                message = error.localizedDescription
-                Log.error("backup", "export failed: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    /// A backup from the Drive: downloaded, then restored the way a file from Files is.
-    private func restoreFromDrive(_ file: GoogleDrive.File) {
-        message = nil
-        backupBusy = true
-        Task {
-            defer { backupBusy = false }
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("drive-restore-\(UUID().uuidString)")
-            defer { try? FileManager.default.removeItem(at: directory) }
-            do {
-                let url = try await DriveClient.shared.download(file, into: directory)
-                let r = try await BackupStore(library: library).importBackup(url)
-                message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"
-                    + (r.skipped > 0 ? " · skipped \(r.skipped)" : "")
-                    + (r.settings ? " · the settings are back too." : ".")
-            } catch {
-                message = (error as? DriveError)?.message ?? error.localizedDescription
-                Log.error("backup", "restore from Drive failed: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private func restoreBackup(_ url: URL) {
-        message = nil
-        backupBusy = true
-        Task {
-            defer { backupBusy = false; BackupFilePicker.discard(url) }
-            do {
-                let r = try await BackupStore(library: library).importBackup(url)
-                message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"
-                    + (r.skipped > 0 ? " · skipped \(r.skipped)" : "")
-                    + (r.settings ? " · the settings are back too." : ".")
-            } catch {
-                message = error.localizedDescription
-                Log.error("backup", "restore failed: \(error.localizedDescription)")
             }
         }
     }

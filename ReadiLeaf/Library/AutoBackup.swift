@@ -226,11 +226,6 @@ final class AutoBackup {
 
     // MARK: Sizes
 
-    /// What the library's files add up to — about what one backup weighs.
-    static func libraryBytes(_ library: LibraryStore) async -> Int64 {
-        await bytes(of: library.books.flatMap { library.fileURLs(for: $0) })
-    }
-
     nonisolated private static func bytes(of urls: [URL]) async -> Int64 {
         await Task.detached(priority: .utility) {
             urls.reduce(Int64(0)) { total, url in

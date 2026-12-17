@@ -165,9 +165,9 @@ struct RootView: View {
             router.tab = .library
             // the picker is put up over a sheet put away for it once that has gone
             if covered {
-                Task { if await router.whenFree(settling: true) { BookFilePicker.shared.present { await addFiles($0) } } }
+                Task { if await router.whenFree(settling: true) { BookFilePicker.present { await addFiles($0) } } }
             } else {
-                BookFilePicker.shared.present { await addFiles($0) }
+                BookFilePicker.present { await addFiles($0) }
             }
         case let .show(tab):
             router.tab = tab

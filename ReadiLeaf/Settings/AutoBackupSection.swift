@@ -70,7 +70,7 @@ struct AutoBackupSection: View {
             Button("Stop Using This Folder", role: .destructive) { backup.clearFolder() }
         } else {
             Button {
-                FolderPicker.shared.present(for: "backup") { url in
+                FolderPicker.present(for: "backup") { url in
                     error = backup.setFolder(url)
                     backup.scheduleBackground()
                 }

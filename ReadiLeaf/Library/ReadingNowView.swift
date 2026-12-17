@@ -175,7 +175,7 @@ struct ReadingNowView: View {
             Text("Open a book from your library and it waits for you here.")
         } actions: {
             Button("Open Library", action: onBrowse)
-            Button { BookFilePicker.shared.present { await addFiles($0) } } label: {
+            Button { BookFilePicker.present { await addFiles($0) } } label: {
                 Label("Add Books", systemImage: "plus")
             }
         }

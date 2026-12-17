@@ -215,7 +215,7 @@ struct CustomFontsSection: View {
             ForEach(fonts.fonts) { one in
                 row(one)
             }
-            Button { FontFilePicker.shared.present { take($0) } } label: {
+            Button { FontFilePicker.present { take($0) } } label: {
                 Label("Add a Font…", systemImage: "plus")
             }
         } header: {
@@ -274,57 +274,19 @@ struct CustomFontsSection: View {
     }
 }
 
-/// Picking a font in Files for Add a Font…: iOS's own document picker, put up over whatever is on screen, one font at
-/// a time. It was SwiftUI's `.fileImporter` hung off the Your Fonts section — which SwiftUI repeats on each of the
-/// section's rows, and on iOS 26 a file tapped in a picker put up that way never came back (the backup's Restore,
-/// `BackupFilePicker`). The font comes back as a copy in the app's temporary folder, which needs no right to the file
-/// where it sits; `CustomFonts.add` keeps its own copy, and this one goes once it is read.
+/// Picking a font in Files for Add a Font…, one font at a time (`DocumentPicker`). The font comes back as a copy in
+/// the app's temporary folder; `CustomFonts.add` keeps its own copy, and this one goes once it is read.
 @MainActor
-final class FontFilePicker: NSObject, UIDocumentPickerDelegate {
-    static let shared = FontFilePicker()
-    private var picked: ((URL) -> Void)?
+enum FontFilePicker {
+    private static let picker = DocumentPicker(log: "fonts")
 
     /// Puts the picker up over the screen showing now (Settings, or the reader's Reading sheet). `picked` gets the copy
     /// of the font chosen once the picker has gone — so a font that can't be read has the screen for its alert — and
     /// is not called if the picker is cancelled.
-    func present(_ picked: @escaping (URL) -> Void) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        var top = scenes.first { $0.activationState == .foregroundActive }?.keyWindow?.rootViewController
-        while let presented = top?.presentedViewController, !presented.isBeingDismissed { top = presented }
-        guard let top else {
-            Log.error("fonts", "no screen to put the font picker up over")
-            return
+    static func present(_ picked: @escaping (URL) -> Void) {
+        picker.present("font picker", types: [.font]) { urls in
+            if let url = urls.first { picked(url) }
+            urls.forEach { DocumentPicker.discard($0) }
         }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.font], asCopy: true)
-        picker.allowsMultipleSelection = false
-        picker.shouldShowFileExtensions = true
-        picker.delegate = self
-        self.picked = picked
-        top.present(picker, animated: true)
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        let done = picked
-        picked = nil
-        guard let url = urls.first else { return }
-        Task { @MainActor in
-            // the picker takes itself down after a pick; an alert asked for before it has gone is not shown
-            for _ in 0 ..< 40 where controller.presentingViewController != nil {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-            }
-            done?(url)
-            Self.discard(url)
-        }
-    }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        picked = nil
-    }
-
-    /// Removes the copy the picker made — only ever a file in the app's own temporary folder, never the font in Files.
-    private static func discard(_ url: URL) {
-        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/"
-        guard url.resolvingSymlinksInPath().path.hasPrefix(temporary) else { return }
-        try? FileManager.default.removeItem(at: url)
     }
 }

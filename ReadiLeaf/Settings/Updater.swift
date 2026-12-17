@@ -144,14 +144,7 @@ struct UpdatesSettingsPage: View {
     /// FlareStore did not take the link (not installed, or it opens sources another way): the source's address was
     /// copied instead, to paste under App Repositories.
     @State private var sourceCopied = false
-    @State private var shareItem: ShareItem?
-    @State private var backupBusy = false
-    @State private var message: String?
-    /// What the last backup taken holds, said under the button that made it.
-    @State private var exportLine: String?
-    /// The backup picked in Files, and what it holds — put back only by the sheet that says so.
-    @State private var picked: URL?
-    @State private var contents: BackupStore.Contents?
+    @StateObject private var backup = BackupByHand()
 
     var body: some View {
         PTForm {
@@ -235,8 +228,8 @@ struct UpdatesSettingsPage: View {
             // (moving from Sideloadly to FlareStore, say), or after the app was deleted, only a copy taken out of the app
             // comes back. Made here, it carries the books, the covers, the reading log and the settings.
             Section {
-                Button { backUp() } label: {
-                    if backupBusy {
+                Button { backup.export(library) } label: {
+                    if backup.busy {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("Making a backup…")
@@ -245,13 +238,13 @@ struct UpdatesSettingsPage: View {
                         Label("Back Up Everything First", systemImage: "externaldrive.badge.icloud")
                     }
                 }
-                .disabled(backupBusy)
-                Button { BackupFilePicker.shared.present { look(inside: $0) } } label: {
+                .disabled(backup.busy)
+                Button { backup.pick(library) } label: {
                     Label("Restore a Backup…", systemImage: "square.and.arrow.down")
                 }
-                .disabled(backupBusy)
-                if let exportLine {
-                    Text(exportLine)
+                .disabled(backup.busy)
+                if let line = backup.exportLine {
+                    Text(line)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -269,83 +262,6 @@ struct UpdatesSettingsPage: View {
             copied = false
             sourceCopied = false
         }
-        .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
-        // what the archive holds, before it replaces anything
-        .sheet(item: $contents) { contents in
-            RestorePreviewSheet(name: picked?.lastPathComponent ?? "Backup", contents: contents) {
-                self.contents = nil
-                if let url = picked { restore(url) }
-                picked = nil
-            } onCancel: {
-                self.contents = nil
-                BackupFilePicker.discard(picked)
-                picked = nil
-            }
-        }
-        .alert("Backup", isPresented: Binding(
-            get: { message != nil },
-            set: { if !$0 { message = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(message ?? "")
-        }
-    }
-
-    /// A backup of everything, handed to the share sheet to keep in Files or iCloud Drive — and what it holds said in
-    /// one line under the button.
-    private func backUp() {
-        message = nil
-        exportLine = nil
-        backupBusy = true
-        Task {
-            defer { backupBusy = false }
-            do {
-                let export = try await BackupStore(library: library).exportBackup()
-                shareItem = ShareItem(url: export.url)
-                exportLine = "\(export.books) book\(export.books == 1 ? "" : "s")"
-                    + (export.files ? " with their files" : " without the book files")
-                    + ", \(export.bytes.formatted(.byteCount(style: .file)))."
-            } catch {
-                message = error.localizedDescription
-                Log.error("backup", "export failed: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    /// A backup picked in Files is read first: the sheet says what it holds, and only its Restore puts it back.
-    private func look(inside url: URL) {
-        message = nil
-        backupBusy = true
-        if picked != url { BackupFilePicker.discard(picked) }   // a sheet swiped away leaves its copy behind
-        Task {
-            defer { backupBusy = false }
-            do {
-                picked = url
-                contents = try await BackupStore(library: library).contents(of: url)
-            } catch {
-                picked = nil
-                BackupFilePicker.discard(url)
-                message = error.localizedDescription
-            }
-        }
-    }
-
-    /// A backup from Files put back: books that are not here are added, and the settings take.
-    private func restore(_ url: URL) {
-        message = nil
-        backupBusy = true
-        Task {
-            defer { backupBusy = false; BackupFilePicker.discard(url) }
-            do {
-                let r = try await BackupStore(library: library).importBackup(url)
-                message = "Restored \(r.restored) book\(r.restored == 1 ? "" : "s")"
-                    + (r.skipped > 0 ? " · skipped \(r.skipped)" : "")
-                    + (r.settings ? " · the settings are back too." : ".")
-            } catch {
-                message = error.localizedDescription
-                Log.error("backup", "restore failed: \(error.localizedDescription)")
-            }
-        }
+        .backupByHand(backup, library: library)
     }
 }

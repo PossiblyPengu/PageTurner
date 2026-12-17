@@ -358,9 +358,6 @@ enum BookLooks {
     /// The look this book keeps, nil when it follows the shared one.
     static func look(for id: UUID) -> ReaderSettings? { all()[id.uuidString] }
 
-    /// Whether this book keeps a look of its own.
-    static func hasLook(for id: UUID) -> Bool { look(for: id) != nil }
-
     /// What the book is read with: its own look, or the shared one — what the reader opens it in, so what is said of
     /// it outside the reader (the read-aloud time left, the opening's page) is the same.
     static func settings(for id: UUID) -> ReaderSettings { look(for: id) ?? ReaderSettings.load() }
