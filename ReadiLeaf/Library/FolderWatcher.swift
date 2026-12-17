@@ -44,14 +44,18 @@ final class FolderWatcher {
     /// counts as new — they chose it to have it imported.
     func watch(_ url: URL, library: LibraryStore) async {
         let scoped = url.startAccessingSecurityScopedResource()
-        guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
-        else {
+        let data: Data
+        do {
+            data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        } catch {
             if scoped { url.stopAccessingSecurityScopedResource() }
+            Log.error("folders", "no bookmark for the watched folder (scoped \(scoped)): \(error.localizedDescription)")
             library.report("iOS wouldn’t let ReadiLeaf keep a link to that folder. Try picking it again.",
                            title: "Couldn’t Watch the Folder")
             return
         }
         if scoped { url.stopAccessingSecurityScopedResource() }
+        Log.event("folders", "watching “\(url.lastPathComponent)”" + (scoped ? "" : " (opened without its scope)"))
         UserDefaults.standard.set(data, forKey: bookmarkKey)
         UserDefaults.standard.removeObject(forKey: seenKey)
         folderName = url.lastPathComponent
@@ -75,6 +79,7 @@ final class FolderWatcher {
         defer { scanning = false }
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        if !scoped { Log.error("folders", "the watched folder “\(folder.lastPathComponent)” opened without its scope") }
 
         var seen = UserDefaults.standard.stringArray(forKey: seenKey) ?? []
         let known = Set(seen)

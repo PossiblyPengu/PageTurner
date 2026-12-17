@@ -8,7 +8,6 @@ struct AutoBackupSection: View {
     @AppStorage("backup-auto-interval") private var intervalRaw = AutoBackupPlan.Interval.weekly.rawValue
     @AppStorage("backup-auto-keep") private var keep = 3
     @AppStorage("backup-auto-dest") private var destination = "folder"
-    @State private var showPicker = false
     @State private var error: String?
     private let backup = AutoBackup.shared
 
@@ -46,13 +45,6 @@ struct AutoBackupSection: View {
         } footer: {
             Text(footer)
         }
-        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case let .success(url): error = backup.setFolder(url)
-            case let .failure(failure): error = failure.localizedDescription
-            }
-            backup.scheduleBackground()
-        }
         .onChange(of: enabled) { _, _ in backup.scheduleBackground() }
         .onChange(of: destination) { _, _ in backup.scheduleBackground() }
         .onChange(of: intervalRaw) { _, _ in backup.scheduleBackground() }
@@ -77,7 +69,12 @@ struct AutoBackupSection: View {
             LabeledContent("Folder", value: name)
             Button("Stop Using This Folder", role: .destructive) { backup.clearFolder() }
         } else {
-            Button { showPicker = true } label: {
+            Button {
+                FolderPicker.shared.present(for: "backup") { url in
+                    error = backup.setFolder(url)
+                    backup.scheduleBackground()
+                }
+            } label: {
                 Label("Choose a Folder…", systemImage: "folder.badge.plus")
             }
         }

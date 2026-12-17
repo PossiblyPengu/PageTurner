@@ -924,6 +924,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   picker presented then was refused without a word). "Open in ReadiLeaf" from Files
   copies too: `LSSupportsOpeningDocumentsInPlace` is false, so iOS puts a copy in `Documents/Inbox` (removed after its
   batch) — in place, the app came up and nothing came in. It costs the app's folder in the Files app, which needs that key.
+  A folder — the one Auto-import watches (Settings → Library & import → Watch a Folder…), the one automatic backups go
+  to — is picked with `FolderPicker`, UIKit's picker again (`.fileImporter` did nothing there either, Dec 2026). A
+  folder can't be a copy, so it is the one pick still made in place, the way the books' picker failed on the FlareStore
+  install; every step is logged under "folders" (put up, gave, cancelled, the bookmark, a scan without its scope), so a
+  pick iOS never hands back shows as a picker put up with nothing after it.
 - **Google Drive** (`Drive/`): browse and add books, watch a Drive folder, and back up to Drive. `DriveCore` is the pure part
   (Linux-checked: Drive v3 decoding, queries, sign-in URLs, sync plan, backup pruning, error wording); `GoogleAuth` is OAuth for an
   installed app — `ASWebAuthenticationSession` + PKCE with ReadiLeaf's own **iOS-type client ID, built in**

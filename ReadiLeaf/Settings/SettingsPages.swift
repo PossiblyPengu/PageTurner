@@ -66,8 +66,6 @@ struct SettingsPageForm<Content: View>: View {
 struct LibrarySettingsPage: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
-    @State private var showFolderPicker = false
-    @State private var message: String?
     @State private var confirmResetStats = false
     @State private var confirmClearFinished = false
     @State private var clearedMessage: String?
@@ -106,14 +104,6 @@ struct LibrarySettingsPage: View {
             Button("Reset Stats", role: .destructive) { ReadingLog.shared.clear() }
         } message: {
             Text("Clears the reading time and streaks on this phone.")
-        }
-        .alert("Auto-import", isPresented: Binding(
-            get: { message != nil },
-            set: { if !$0 { message = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(message ?? "")
         }
         .alert("Finished books", isPresented: Binding(
             get: { clearedMessage != nil },
@@ -169,7 +159,11 @@ struct LibrarySettingsPage: View {
                 LabeledContent("Watching", value: watcher.folderName ?? "")
                 Button("Stop Watching", role: .destructive) { watcher.stop() }
             } else {
-                Button { showFolderPicker = true } label: {
+                Button {
+                    FolderPicker.shared.present(for: "watch") { url in
+                        Task { await watcher.watch(url, library: library) }
+                    }
+                } label: {
                     Label("Watch a Folder…", systemImage: "folder.badge.plus")
                 }
             }
@@ -177,12 +171,6 @@ struct LibrarySettingsPage: View {
             Text("Auto-import")
         } footer: {
             Text("New files in the folder are added whenever ReadiLeaf opens.")
-        }
-        .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case let .success(url): Task { await watcher.watch(url, library: library) }
-            case let .failure(error): message = error.localizedDescription
-            }
         }
     }
 
