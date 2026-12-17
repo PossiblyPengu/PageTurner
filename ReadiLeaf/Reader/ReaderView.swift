@@ -12,7 +12,7 @@ struct ReaderView: View {
     @State private var editAfterContents: Highlight?
     @State private var showSettings = false
     /// The book's colour, on the glass of the controls over the page (`ptGlassTint`).
-    @State private var chromeTint: Color?
+    @State private var chromeTint: SwiftUI.Color?
     @State private var showVoices = false
     @State private var showGoTo = false
     /// The field for a page number (`GoToPageSheet`) — the footer's page, for a book that gives its print pages.
