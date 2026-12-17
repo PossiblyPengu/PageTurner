@@ -1,6 +1,7 @@
 # XcodeGen spec — `ReadiLeaf.xcodeproj` is generated from this and committed (Run and Xcode need a project).
-# CI regenerates it before every build with XcodeGen at the exact version pinned in .github/actions/ios-env and
-# fails when the committed project differs; it then uploads the project it made (artifact xcodeproj-generated).
+# CI regenerates it before every build with XcodeGen at the exact version pinned in .github/actions/ios-env, builds
+# that one, and warns when the committed project differs; it then uploads the project it made (artifact
+# xcodeproj-generated) to commit, so Run and Xcode open what CI builds.
 #   xcodegen generate     # with that same XcodeGen version, or the project comes out different
 name: ReadiLeaf
 options:

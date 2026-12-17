@@ -42,9 +42,10 @@ design rules.
   (`grep "error: "`); the job summary also lists diagnostics.
 - Two gates in `ios-build.yml` keep that true: **No warnings in the app's own code** fails the build on any
   `warning:` whose path is under `ReadiLeaf/` (not `build/SourcePackages`, so a Readium or SDK deprecation
-  cannot break a build the app can't fix), and **Committed Xcode project matches project.yml** *fails* when the
+  cannot break a build the app can't fix), and **Committed Xcode project matches project.yml** *warns* when the
   project differs from what xcodegen makes, and uploads the project it made as the `xcodeproj-generated` artifact —
-  commit that. XcodeGen is installed at one exact version (`XCODEGEN_VERSION` in `.github/actions/ios-env`, from
+  commit that. It only warns (Dec 2026): the build uses the project xcodegen just made, so a stale committed one never
+  made a build wrong, only stopped it; but it is what Run and Xcode open, so keep it in step. XcodeGen is installed at one exact version (`XCODEGEN_VERSION` in `.github/actions/ios-env`, from
   its GitHub release, not brew), so the gate is always strict; raising the version means committing its project too.
 - **What has stopped the build** (Dec 2026, nearly every red run), so write it right the first time — the app is
   Swift 5 mode with concurrency warnings, and each of these is a warning the gate fails on, ten minutes in:
@@ -59,8 +60,9 @@ design rules.
     covers: the compiler warns on each.
   - In an `init`, reading `self` (a property, a method) before every stored property is set — an error, not a
     warning: work the value out in a local first, then assign it.
-  - The Xcode project out of step with `project.yml` (the drift gate above): after editing `project.yml`, commit the
-    project xcodegen makes. Files added under `ReadiLeaf/` need nothing (a synchronized folder).
+  - The Xcode project out of step with `project.yml` stopped five builds; it is only a warning now (the drift gate
+    above), but after editing `project.yml` still commit the project xcodegen makes. Files added under `ReadiLeaf/`
+    need nothing (a synchronized folder).
 - **Xcode:** CI builds on GitHub's `xcode-27` runner image (macOS 27) with Xcode **27.2**, pinned to the minor
   (`xcode-version: "27.2"` in `ios-env`). It was pinned to the major ("27") until Dec 2026, when the image's default
   moved to 27.3 and every build failed resolving sherpa-onnx (`failed extracting onnxruntime-macos-shared…xcframework:

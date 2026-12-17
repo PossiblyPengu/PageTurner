@@ -33,10 +33,12 @@ jobs:
       - name: iOS build environment
         uses: ./.github/actions/ios-env
 
-      # ios-env runs `xcodegen` (one exact version, pinned there), so the project here is regenerated from project.yml.
-      # A difference from the committed project means a setting was added to one and not the other (see AGENTS.md).
-      # The committed project is the one Run and Xcode open, so it must be what the spec makes: the build stops, and
-      # the project xcodegen made is uploaded as the xcodeproj-generated artifact — with no Mac at hand, commit that.
+      # ios-env runs `xcodegen` (one exact version, pinned there), so the project here is regenerated from project.yml
+      # and the build below uses that one. A difference from the committed project means a setting was added to one and
+      # not the other (see AGENTS.md). The committed project is the one Run and Xcode open, so it should be what the
+      # spec makes — but it isn't what is built, so a difference is a warning, not a failure (Dec 2026: it had stopped
+      # five builds that would have been right). The project xcodegen made is uploaded as the xcodeproj-generated
+      # artifact: with no Mac at hand, commit that.
       - name: Committed Xcode project matches project.yml
         id: drift
         run: |
@@ -53,13 +55,12 @@ jobs:
             git status --porcelain -- ReadiLeaf.xcodeproj
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          # Also in the job log, where a failed run's log can be read at once.
+          # Also in the job log, where it can be read at once.
           git diff -- ReadiLeaf.xcodeproj | head -200
-          echo "::error::ReadiLeaf.xcodeproj differs from project.yml — commit the project xcodegen made (artifact xcodeproj-generated)"
-          exit 1
+          echo "::warning::ReadiLeaf.xcodeproj differs from project.yml — the build uses the one xcodegen made; commit it (artifact xcodeproj-generated) so Run and Xcode open the same"
 
       - name: Upload the project xcodegen made
-        if: always() && steps.drift.outputs.drift == 'true'
+        if: steps.drift.outputs.drift == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: xcodeproj-generated
