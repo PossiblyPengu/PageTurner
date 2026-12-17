@@ -1,0 +1,74 @@
+name: Rename to ReadiLeaf
+
+# One-off: renames Turnleaf to ReadiLeaf across the repository, regenerates the Xcode
+# project with the pinned XcodeGen, commits it to main and asks for CI. It removes
+# itself in the same commit. Every Turnleaf string becomes ReadiLeaf, every turnleaf
+# string readileaf, TURNLEAF READILEAF, and turnleaf-app readileaf (the Pages project).
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rename-readileaf.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  rename:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27"
+
+      # The same XcodeGen version ios-env pins, so the project xcodegen writes is the
+      # project the build's drift gate expects.
+      - name: Install XcodeGen
+        shell: bash
+        env:
+          XCODEGEN_VERSION: "2.49.0"
+        run: |
+          dir="$RUNNER_TEMP/xcodegen"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          rm -rf "$dir" && unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$dir"
+          bin=$(find "$dir" -type f -name xcodegen | head -1)
+          if [ -z "$bin" ]; then
+            echo "::error::the XcodeGen $XCODEGEN_VERSION release holds no xcodegen"
+            exit 1
+          fi
+          chmod +x "$bin"
+          dirname "$bin" >> "$GITHUB_PATH"
+          got=$(dirname "$bin")/xcodegen; echo "xcodegen: $("$got" --version 2>&1 | head -1)"
+
+      - name: Rename
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=$(git grep -lI -e 'turnleaf-app' -e 'TURNLEAF' -e 'Turnleaf' -e 'turnleaf' -- . ':!.github/workflows/rename-readileaf.yml' || true)
+          for f in $files; do
+            perl -pi -e 's/turnleaf-app/readileaf/g; s/TURNLEAF/READILEAF/g; s/Turnleaf/ReadiLeaf/g; s/turnleaf/readileaf/g' "$f"
+          done
+          git mv Turnleaf ReadiLeaf
+          git mv Turnleaf.xcodeproj ReadiLeaf.xcodeproj
+          git mv ReadiLeaf.xcodeproj/xcshareddata/xcschemes/Turnleaf.xcscheme ReadiLeaf.xcodeproj/xcshareddata/xcschemes/ReadiLeaf.xcscheme
+          git mv ReadiLeaf/App/TurnleafApp.swift ReadiLeaf/App/ReadiLeafApp.swift
+          git mv ReadiLeaf/Intents/TurnleafIntents.swift ReadiLeaf/Intents/ReadiLeafIntents.swift
+          rm .github/workflows/rename-readileaf.yml
+          xcodegen
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Rename Turnleaf to ReadiLeaf"
+          git push origin main
+
+      # A push made with the workflow's token starts no other workflow: ask for CI by hand.
+      - name: Run CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main
