@@ -55,7 +55,7 @@ jobs:
     outputs:
       run: ${{ steps.look.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 200
           filter: blob:none   # history and trees are all the comparison reads
@@ -67,7 +67,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
         run: |
-          # what the build reads: the push paths above
+          # what the build reads: the push paths above (tests/workflows.test.js holds the three lists to each other)
           reads=(ReadiLeaf ':(exclude,glob)ReadiLeaf/**/*.md' ReadiLeaf.xcodeproj Resources project.yml
                  .github/workflows/ios.yml .github/workflows/ios-build.yml .github/actions/ios-env .github/actions/ios-keep-packages
                  Tools/check-actor-constants.py)
@@ -141,20 +141,20 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 10   # a few commit subjects for the feed's "what's new"
 
       - name: Fetch the IPA
         if: needs.built.outputs.run == ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: ReadiLeaf-ipa
           path: out
 
       - name: Fetch the IPA the branch built
         if: needs.built.outputs.run != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: ReadiLeaf-ipa
           path: out

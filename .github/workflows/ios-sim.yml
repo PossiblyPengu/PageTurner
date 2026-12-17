@@ -106,7 +106,7 @@ jobs:
       matrix:
         set: ${{ fromJSON(needs.seen.outputs.sets) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: iOS build environment
         uses: ./.github/actions/ios-env
@@ -140,7 +140,7 @@ jobs:
           PY
           )"
           echo "runtime: $RUNTIME  type: $TYPE"
-          UDID=$(xcrun simctl create PT-Test "$TYPE" "$RUNTIME")
+          UDID=$(xcrun simctl create ReadiLeaf "$TYPE" "$RUNTIME")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
       - name: Build for the simulator (Debug)
@@ -224,7 +224,7 @@ jobs:
 
       - name: Upload screenshot diffs
         if: failure() && hashFiles('shots/diff/*.png') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: screenshot-diffs-${{ matrix.set }}
           path: shots/diff
@@ -233,7 +233,7 @@ jobs:
       - name: Upload screenshots
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: simulator-screens-${{ matrix.set }}
           path: shots

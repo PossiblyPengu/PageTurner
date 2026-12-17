@@ -25,9 +25,9 @@ runs:
           exit 0
         fi
         digest=$( { echo "$resolved"; cat project.yml; } | shasum -a 256 | cut -c1-16)
-        key="$PT_PACKAGES_PREFIX$digest"
+        key="$IOS_PACKAGES_PREFIX$digest"
         echo "key=$key" >> "$GITHUB_OUTPUT"
-        if [ "$key" = "$PT_PACKAGES_MATCHED" ]; then
+        if [ "$key" = "$IOS_PACKAGES_MATCHED" ]; then
           echo "Compiled packages unchanged since $key" | tee -a "$GITHUB_STEP_SUMMARY"
         else
           echo "save=true" >> "$GITHUB_OUTPUT"
@@ -36,7 +36,7 @@ runs:
 
     - name: Save the compiled packages
       if: steps.built.outputs.save == 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v5
       with:
-        path: ${{ env.PT_PACKAGES_PATHS }}
+        path: ${{ env.IOS_PACKAGES_PATHS }}
         key: ${{ steps.built.outputs.key }}

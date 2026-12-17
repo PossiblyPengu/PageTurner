@@ -50,15 +50,15 @@ runs:
           "!$DD/Build/Products/$PRODUCTS/ReadiLeaf*" \
           "!$DD/Build/Products/$PRODUCTS/Payload")
         # the step's outputs for the restore below, the job's environment for ios-keep-packages after the build
-        printf 'prefix=%s\npaths<<PT_EOF\n%s\nPT_EOF\n' "$prefix" "$paths" >> "$GITHUB_OUTPUT"
-        printf 'PT_PACKAGES_PREFIX=%s\nPT_PACKAGES_PATHS<<PT_EOF\n%s\nPT_EOF\n' "$prefix" "$paths" >> "$GITHUB_ENV"
+        printf 'prefix=%s\npaths<<PATHS_EOF\n%s\nPATHS_EOF\n' "$prefix" "$paths" >> "$GITHUB_OUTPUT"
+        printf 'IOS_PACKAGES_PREFIX=%s\nIOS_PACKAGES_PATHS<<PATHS_EOF\n%s\nPATHS_EOF\n' "$prefix" "$paths" >> "$GITHUB_ENV"
         # Xcode's build system also compares a file's device and inode, which every restore changes: without this
         # it would take each restored package output for a new file and compile everything again.
         defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
 
     - name: Restore the compiled packages
       id: packages
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v5
       with:
         path: ${{ steps.packages-key.outputs.paths }}
         key: ${{ steps.packages-key.outputs.prefix }}latest
@@ -69,14 +69,14 @@ runs:
       env:
         MATCHED: ${{ steps.packages.outputs.cache-matched-key }}
       run: |
-        echo "PT_PACKAGES_MATCHED=$MATCHED" >> "$GITHUB_ENV"
+        echo "IOS_PACKAGES_MATCHED=$MATCHED" >> "$GITHUB_ENV"
         echo "Compiled packages: ${MATCHED:-none (this run compiles them all)}" | tee -a "$GITHUB_STEP_SUMMARY"
 
     # SwiftPM's own clone cache only matters when there are no packages to restore (a new Xcode): then it saves
     # cloning sherpa-onnx and the rest afresh. When the packages were restored it would be 430 MB fetched for nothing.
     - name: Cache Swift packages (Readium)
       if: steps.packages.outputs.cache-matched-key == ''
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: ~/Library/Caches/org.swift.swiftpm
         key: spm-${{ hashFiles('project.yml') }}

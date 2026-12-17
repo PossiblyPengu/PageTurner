@@ -11,15 +11,26 @@ on:
     types: [completed]
     branches: [main]
 
+# one deploy at a time, in the order CI finished: an older commit's deploy never lands after a newer one
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
+    # Only CI on main's own commits. `branches: [main]` matches the branch's name alone, so a pull request from a
+    # fork's branch called main would pass it too — and this job checks out that run's commit with the Cloudflare
+    # token in hand. A push from this repository is the only thing it deploys.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     permissions:
       contents: read
       deployments: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 

@@ -5,8 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # the release workflow runs it for the version commit it makes (a push made with the workflow's own token
-  # starts nothing), and the site deploys when CI goes green
+  # Run workflow on main: CI by hand, and the site deploys again when it goes green (deploy-cloudflare.yml)
   workflow_dispatch:
 
 permissions:
@@ -20,7 +19,7 @@ jobs:
   native-logic:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: swift-actions/setup-swift@v2
         with:
           swift-version: "6.2.1"
@@ -30,11 +29,11 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version-file: .nvmrc   # the Node the repository's tools are run with, here and locally
           cache: npm
 
       - run: npm ci

@@ -21,7 +21,7 @@ jobs:
     # GitHub's image for the newest Xcode (macOS 27, Xcode 27.x); ios-env picks the Xcode on it
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || github.sha }}
 
@@ -61,37 +61,11 @@ jobs:
 
       - name: Upload the project xcodegen made
         if: steps.drift.outputs.drift == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: xcodeproj-generated
           path: ReadiLeaf.xcodeproj
           include-hidden-files: true
-          retention-days: 7
-
-      # Liquid Glass came with the iOS 26 SDK; dump the real signatures so the
-      # UI code is written against them rather than against memory.
-      - name: Probe SwiftUI SDK
-        run: |
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          echo "SDK: $SDK" | tee sdk-probe.txt
-          xcodebuild -version | tee -a sdk-probe.txt
-          PAT="glassEffect|GlassEffectContainer|struct Glass\\b|GlassEffectTransition|glassEffectUnion|tabBarMinimizeBehavior|tabViewBottomAccessory|TabViewBottomAccessoryPlacement|ToolbarSpacer|scrollEdgeEffect|backgroundExtensionEffect|sharedBackgroundVisibility|searchToolbarBehavior|TabRole|struct Tab<|safeAreaBar|buttonSizing|DefaultGlassEffectShape|ConcentricRectangle|containerCornerOffset|struct ButtonBorderShape"
-          for NAME in SwiftUICore SwiftUI; do
-            FW="$SDK/System/Library/Frameworks/$NAME.framework"
-            IFACE=$(find "$FW" -name "arm64e-apple-ios.swiftinterface" | head -1)
-            echo "== $NAME interface: ${IFACE:-none}" >> sdk-probe.txt
-            [ -n "$IFACE" ] && grep -nE "$PAT" "$IFACE" | grep -vE "_opaqueReturnTypeOf|Sendable|_makeToolbar" | head -300 >> sdk-probe.txt || true
-          done
-          { echo '### SwiftUI SDK probe'; echo '```'; head -120 sdk-probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload SDK probe
-        if: always()
-        continue-on-error: true   # a diagnostic — an artifact-service hiccup must not skip the build
-        uses: actions/upload-artifact@v4
-        with:
-          name: sdk-probe
-          path: sdk-probe.txt
-          if-no-files-found: ignore
           retention-days: 7
 
       # Every build is a release with a version of its own: the project's major.minor and this run's number, as both
@@ -147,7 +121,7 @@ jobs:
       - name: Upload Readium sources
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: readium-src
           path: readium-src.tgz
@@ -196,7 +170,7 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: xcodebuild-log
           path: |
@@ -244,7 +218,7 @@ jobs:
           ls -lh ReadiLeaf.ipa
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ReadiLeaf-ipa
           path: build/Build/Products/Release-iphoneos/ReadiLeaf.ipa
