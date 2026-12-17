@@ -16,7 +16,6 @@
     "test:watch": "vitest",
     "lint": "eslint functions/ tests/ scripts/ Tools/*.mjs",
     "lint:fix": "eslint functions/ tests/ scripts/ Tools/*.mjs --fix",
-    "icons:ios": "node scripts/generate-ios-icon.js",
     "version": "node scripts/version.js",
     "version:check": "node scripts/version.js --check",
     "version:bump": "node scripts/version.js --bump"

@@ -236,7 +236,7 @@ app = {
     "developerName": repo.split("/")[0],
     "subtitle": "Read and listen to your own books",
     "localizedDescription": description,
-    "iconURL": f"{raw}/ReadiLeaf/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "iconURL": f"{raw}/ReadiLeaf/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
     "tintColor": "A0532A",
     "category": "entertainment",
     # no "screenshots": every URL the feed listed pointed at a page the site does not serve
@@ -255,7 +255,7 @@ source = {
     "identifier": f"{bundle}.source",
     "subtitle": "Every build is a release",
     "description": "Every green build of ReadiLeaf is a release with a version of its own, newest first.",
-    "iconURL": f"{raw}/ReadiLeaf/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "iconURL": f"{raw}/ReadiLeaf/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
     "tintColor": "A0532A",
     "website": f"https://github.com/{repo}",
     "apps": [app],

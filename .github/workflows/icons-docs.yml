@@ -1,0 +1,44 @@
+name: Copy the new logo to the install page
+
+# One-off: docs/icons/icon-192.png is the app icon at 192 square — the install page's picture and
+# both pages' favicon. Remove this file after it runs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/icons-docs.yml"
+      - "ReadiLeaf/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Render the 192 icon from the app icon
+        run: |
+          set -euo pipefail
+          src=ReadiLeaf/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          out=docs/icons/icon-192.png
+          if command -v magick >/dev/null 2>&1; then
+            magick "$src" -resize 192x192 "$out"
+          else
+            convert "$src" -resize 192x192 "$out"
+          fi
+          identify "$src" "$out"
+          grep -n 'icons/icon-192.png' docs/about.html docs/privacy.html
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then echo "Nothing to change."; exit 0; fi
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Use the new logo on the install page and as the favicon"
+          git push origin main

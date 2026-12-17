@@ -125,7 +125,6 @@ npm install          # install dev dependencies
 npm test             # unit tests (vitest): the functions and the release scripts
 npm run lint         # ESLint
 npm run verify       # lint + version check + tests (the JavaScript gates CI runs)
-npm run icons:ios    # regenerate the iOS app icon
 npm run version      # rewrite the version into every file that carries it
 ```
 
