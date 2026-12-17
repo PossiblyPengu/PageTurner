@@ -1,0 +1,51 @@
+name: Remove the old Turnleaf project
+
+# One-off: ReadiLeaf is a new install, so the old Turnleaf Pages project (whose Git
+# integration deployed every push) and the old secret names on BookMaster's project
+# go. Remove this file after it runs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cleanup-cloudflare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete turnleaf-app and the old secret names
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          # The old Turnleaf project: its hosts and its Git deployments go with it.
+          code=$(curl -sS -o res.json -w '%{http_code}' -X DELETE "$api/turnleaf-app" "${auth[@]}")
+          echo "DELETE turnleaf-app: $code"
+          head -c 400 res.json; echo
+          [ "$code" = 200 ] || [ "$code" = 404 ] || exit 1
+          # The old secret names on BookMaster's project; READILEAF_SECRET stays.
+          cat > patch.json <<'JSON'
+          {"deployment_configs":{"production":{"env_vars":{
+            "TURNLEAF_SECRET":null,"TURNLEAF_REQUIRE_KEY":null,
+            "PAGETURNER_SECRET":null,"PAGETURNER_REQUIRE_KEY":null}}}}
+          JSON
+          code=$(curl -sS -o res.json -w '%{http_code}' -X PATCH "$api/bookmaster" "${auth[@]}" \
+            -H 'Content-Type: application/json' --data @patch.json)
+          echo "PATCH bookmaster: $code"
+          node -e '
+            const j = require("./res.json");
+            if (!j.success) { console.log(j.errors); process.exit(1) }
+            const prod = j.result.deployment_configs.production;
+            console.log("secrets now:", Object.keys(prod.env_vars || {}).sort().join(", "));
+            const kept = ["d1_databases", "kv_namespaces", "services", "durable_object_namespaces"]
+              .filter((k) => prod[k] && Object.keys(prod[k]).length);
+            console.log("bindings kept:", kept.join(", ") || "none");
+          '
+          [ "$code" = 200 ] || exit 1
