@@ -21,11 +21,12 @@ struct BookMasterAccountPage: View {
                 accountSection(user)
                 sendingSection
                 readingSection
+                unlinkSection
             } else {
                 linkSection
             }
             if let error {
-                Section { Text(error).foregroundStyle(.red) }
+                Section { Text(error).foregroundStyle(Color.ptDanger) }
             }
         }
         .navigationTitle("BookMaster")
@@ -43,9 +44,14 @@ struct BookMasterAccountPage: View {
     // MARK: Linked
 
     private func accountSection(_ user: BMUser) -> some View {
-        Section("Account") {
-            Label(user.displayName ?? user.username, systemImage: "checkmark.seal.fill")
-                .foregroundStyle(.green)
+        Section {
+            SettingsAccountRow(name: user.displayName ?? user.username, syncing: bookMaster.syncEnabled)
+        }
+    }
+
+    /// The way out, last on the page, on its own.
+    private var unlinkSection: some View {
+        Section {
             Button("Unlink BookMaster", role: .destructive) { confirmUnlink = true }
                 .alert("Unlink BookMaster?", isPresented: $confirmUnlink) {
                     Button("Unlink", role: .destructive) {
@@ -57,6 +63,8 @@ struct BookMasterAccountPage: View {
                 } message: {
                     Text("The link and queued pushes are forgotten.")
                 }
+        } footer: {
+            Text("Your books and places stay on this iPhone.")
         }
     }
 
@@ -71,23 +79,27 @@ struct BookMasterAccountPage: View {
                 ? "Your reading progress and finished sessions go to BookMaster as you read and listen."
                 : "Paused. Nothing is sent while you read; comments, suggestions and quotes still work.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
             Toggle("Tell the other reader where I am", isOn: $sharePlace)
             Toggle("Send my covers", isOn: $sendCovers)
             Toggle("Send new highlights as quotes", isOn: $quotesAuto)
             if quotesAuto {
                 Text("Each highlight is also saved to BookMaster as a quote, once.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
         } header: {
-            Text("What ReadiLeaf sends")
+            PTRunningHead(title: "What ReadiLeaf sends")
         }
     }
 
     private var readingSection: some View {
-        Section("Opening books") {
+        Section {
             Toggle("Ask to jump to BookMaster’s place", isOn: $resumeAsk)
+        } header: {
+            PTRunningHead(title: "Opening books")
+        } footer: {
+            Text("When BookMaster has you further on than this iPhone does.")
         }
     }
 
@@ -95,17 +107,15 @@ struct BookMasterAccountPage: View {
 
     private var linkSection: some View {
         Section {
-            Text("Link BookMaster to sync progress.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            SettingsAccountRow(name: nil)
             Button {
                 showLink = true
             } label: {
                 if working { ProgressView() } else { Text("Link BookMaster") }
             }
             .disabled(working)
-        } header: {
-            Text("Account")
+        } footer: {
+            Text("Your place syncs between ReadiLeaf and BookMaster, and the chat, the other reader, your shelf, goals and badges come with it.")
         }
     }
 
@@ -144,20 +154,15 @@ struct NotificationsSettingsPage: View {
 
     var body: some View {
         PTForm {
-            // BookMaster's own — the banners, the list, the badge — only while it is linked: unlinked, the page is
-            // reached from Settings' Reading section for the app's own switches alone
+            // the app's own come first — the reminder is what most people come here for — and are the reader's whether
+            // or not BookMaster is linked: the night the library does not go with the account
+            ownSection
+            // BookMaster's — the list, the banners, the badge, and what reaches the phone while ReadiLeaf is closed —
+            // only while it is linked
             if bookMaster.isLinked {
                 insideSection
                 outsideSection
-                Section {
-                    Toggle("Badge the Together tab and the app icon", isOn: $showBadge)
-                } footer: {
-                    Text("The number of notifications you haven’t looked at.")
-                }
             }
-            // the app's own are the reader's whether or not BookMaster is linked — the night the library does not go
-            // with the account — and the outside switch above is about BookMaster's
-            ownSection
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
@@ -207,10 +212,11 @@ struct NotificationsSettingsPage: View {
                 LabeledContent("Notification list", value: inbox.unreadCount > 0 ? "\(inbox.unreadCount) unread" : "")
             }
             Toggle("Banners while ReadiLeaf is open", isOn: $banners)
+            Toggle("Badge the Together tab and the app icon", isOn: $showBadge)
         } header: {
-            Text("In ReadiLeaf")
+            PTRunningHead(title: "From BookMaster")
         } footer: {
-            Text("Suggestions, chat and news are kept in the list.")
+            Text("Suggestions, chat and news are kept in the list; the badge counts the ones you haven’t looked at.")
         }
     }
 
@@ -224,13 +230,13 @@ struct NotificationsSettingsPage: View {
             if notifier.blockedBySystem {
                 Text("Notifications are turned off for ReadiLeaf in iOS Settings.")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ptDanger)
                 Button("Open iOS Settings") { openIOSSettings() }
             } else {
                 if notifier.enabled, notifier.backgroundRefreshOff {
                     Text("Notifications appear when you open the app.")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ptWarning)
                     Button("Open iOS Settings") { openIOSSettings() }
                 }
             }
@@ -238,7 +244,7 @@ struct NotificationsSettingsPage: View {
                 Toggle("Stay connected in the background", isOn: $stayConnected)
             }
         } header: {
-            Text("Outside ReadiLeaf")
+            PTRunningHead(title: "While ReadiLeaf is closed")
         } footer: {
             Text(stayConnected && notifier.enabled
                 ? "A notification arrives within about a minute; it uses more battery."
@@ -258,7 +264,7 @@ struct NotificationsSettingsPage: View {
                 if notifier.authorization == .denied {
                     Text("Notifications are turned off for ReadiLeaf in iOS Settings.")
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.ptDanger)
                     Button("Open iOS Settings") { openIOSSettings() }
                 }
             }
@@ -267,12 +273,10 @@ struct NotificationsSettingsPage: View {
             Toggle(NoticeKind.downloadFailed.switchLabel, isOn: $failedNotices)
             Toggle(NoticeKind.goal.switchLabel, isOn: $goalNotices)
         } header: {
-            Text("ReadiLeaf’s own")
+            PTRunningHead(title: "From ReadiLeaf")
         } footer: {
-            Text("“Dune” is waiting — the book you are in, or your shelf when nothing is. Never on a day you have "
-                + "already read, or while a book is open. A plan is said two mornings before its date, with what a day "
-                + "holds; a book that has come down and one that stopped each say so, and open where they are about. "
-                + "The day’s goal is said when a sitting reaches it, and never while a book is open.")
+            Text("The reminder names the book you’re in, and never comes on a day you’ve already read or while a "
+                + "book is open. A plan is mentioned two mornings before its date.")
         }
     }
 
@@ -307,7 +311,7 @@ struct ChatAppsSettingsPage: View {
             Section {
                 Toggle("Chat button on every screen", isOn: $chatButton)
             } header: {
-                Text("Chat")
+                PTRunningHead(title: "Chat")
             } footer: {
                 Text("Opens the chat, except in the reader. Drag it to move it.")
             }
@@ -320,7 +324,7 @@ struct ChatAppsSettingsPage: View {
                         Text("The apps inside ReadiLeaf forget who you are.")
                     }
             } header: {
-                Text("Web apps")
+                PTRunningHead(title: "Web apps")
             } footer: {
                 Text("Shelf, Together and Stats are BookMaster’s pages.")
             }

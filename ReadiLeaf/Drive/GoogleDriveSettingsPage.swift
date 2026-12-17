@@ -17,9 +17,12 @@ struct GoogleDriveSettingsPage: View {
         PTForm {
             if auth.signedIn {
                 account
-                downloads
                 watching
+                downloads
                 backupNote
+                Section {
+                    Button("Sign Out", role: .destructive) { confirmSignOut = true }
+                }
             } else {
                 signIn
             }
@@ -52,10 +55,8 @@ struct GoogleDriveSettingsPage: View {
             }
             .disabled(!auth.isConfigured || auth.busy)
             if let error = auth.error {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(.footnote).foregroundStyle(Color.ptDanger)
             }
-        } header: {
-            Text("Sign-in")
         } footer: {
             Text("ReadiLeaf writes only its own backup folder in your Drive.")
         }
@@ -67,11 +68,10 @@ struct GoogleDriveSettingsPage: View {
         Section {
             LabeledContent("Signed in as", value: auth.account ?? "—")
             Button { showBrowser = true } label: {
-                Label("Browse Google Drive…", systemImage: "externaldrive")
+                Label("Add Books from Google Drive…", systemImage: "externaldrive")
             }
-            Button("Sign Out", role: .destructive) { confirmSignOut = true }
         } header: {
-            Text("Account")
+            PTRunningHead(title: "Account")
         } footer: {
             Text("The same sign-in serves the watched folder and backups.")
         }
@@ -82,7 +82,7 @@ struct GoogleDriveSettingsPage: View {
             Toggle("Download over mobile data", isOn: $cellular)
             Toggle("Open a book when it has downloaded", isOn: $openWhenDownloaded)
         } header: {
-            Text("Downloads")
+            PTRunningHead(title: "Downloads")
         } footer: {
             Text("A Drive book arrives without its file: open it and tap Download.")
         }
@@ -93,7 +93,7 @@ struct GoogleDriveSettingsPage: View {
             if sync.isWatching {
                 LabeledContent("Watching", value: sync.folderName ?? "")
                 if let status = sync.status {
-                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                    Text(status).font(.footnote).foregroundStyle(Color.ptMuted)
                 }
                 Button {
                     Task { await sync.scan(library: library) }
@@ -111,7 +111,7 @@ struct GoogleDriveSettingsPage: View {
                 }
             }
         } header: {
-            Text("Watch a folder")
+            PTRunningHead(title: "Watch a folder")
         } footer: {
             Text("New books in the folder are added when ReadiLeaf opens.")
         }
@@ -141,7 +141,7 @@ struct DriveBackupsView: View {
         NavigationStack {
             PTList {
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Text(error).font(.footnote).foregroundStyle(Color.ptDanger)
                 }
                 ForEach(backups) { file in
                     Button { onPick(file); dismiss() } label: {
@@ -149,7 +149,7 @@ struct DriveBackupsView: View {
                             Text(label(for: file)).foregroundStyle(.primary)
                             Text([GoogleDrive.sizeText(file.size), file.name].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                     }
                 }
@@ -157,8 +157,8 @@ struct DriveBackupsView: View {
             .overlay {
                 if loading { ProgressView() }
                 else if backups.isEmpty, error == nil {
-                    ContentUnavailableView("No backups in Google Drive", systemImage: "externaldrive",
-                                           description: Text("Turn on Back up automatically and choose Google Drive."))
+                    PTEmpty("No Backups in Google Drive", systemImage: "externaldrive",
+                            description: Text("Turn on Back up automatically and choose Google Drive."))
                 }
             }
             .ptSoftScrollEdges()

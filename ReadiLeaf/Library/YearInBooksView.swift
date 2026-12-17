@@ -114,7 +114,7 @@ struct YearInBooksView: View {
                 PTRibbon(fraction: aim.progress(report))
                 Text(aim.label(report))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             .padding(14)
             .ptCard(cornerRadius: 22)
@@ -137,7 +137,7 @@ struct YearInBooksView: View {
 
     private func figure(_ title: String, _ value: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(title).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
             Text(value).font(.ptFolio(.headline)).lineLimit(1).minimumScaleFactor(0.7)
             Text(detail).font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -184,7 +184,7 @@ struct YearInBooksView: View {
                 .frame(width: 22)
             Text(title).font(.subheadline.weight(.medium)).lineLimit(1)
             Spacer(minLength: 8)
-            Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            Text(detail).font(.subheadline).foregroundStyle(Color.ptMuted).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(audio ? "listened to" : "read"), \(detail)")
@@ -196,7 +196,7 @@ struct YearInBooksView: View {
             PTIconTile(systemImage: Self.direction(report), size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Against \(report.year - 1)").font(.subheadline.weight(.semibold))
-                Text(YearInBooksCard.comparison(report)).font(.caption).foregroundStyle(.secondary)
+                Text(YearInBooksCard.comparison(report)).font(.caption).foregroundStyle(Color.ptMuted)
             }
             Spacer(minLength: 0)
         }

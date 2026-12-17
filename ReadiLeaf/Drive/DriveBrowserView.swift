@@ -219,17 +219,15 @@ private struct SignInPrompt: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "externaldrive.badge.person.crop")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
+            PTIconTile(systemImage: "externaldrive.badge.person.crop", tint: .ptDenim, size: 56)
             Text("Sign in to Google Drive")
-                .font(.headline)
+                .font(.ptDisplay(.title3))
             Text("ReadiLeaf writes only its own backup folder.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .multilineTextAlignment(.center)
             if let error = auth.error {
-                Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                Text(error).font(.footnote).foregroundStyle(Color.ptDanger).multilineTextAlignment(.center)
             }
             Button { Task { await auth.signIn() } } label: {
                 Text(auth.busy ? "Signing in…" : "Sign In with Google").frame(maxWidth: .infinity)
@@ -282,7 +280,7 @@ struct DriveFolderView: View {
         PTList {
             if let loadError {
                 Section {
-                    Text(loadError).font(.footnote).foregroundStyle(.red)
+                    Text(loadError).font(.footnote).foregroundStyle(Color.ptDanger)
                     Button("Try Again") { Task { await load() } }
                 }
             }
@@ -294,7 +292,7 @@ struct DriveFolderView: View {
         .overlay {
             if loading, items.isEmpty { ProgressView() }
             else if !loading, shown.isEmpty, loadError == nil {
-                ContentUnavailableView(
+                PTEmpty(
                     purpose == .chooseFolder ? "No folders here" : "Nothing here",
                     systemImage: "folder",
                     description: Text(purpose == .chooseFolder ? "Use this folder, or go back." : "No folders or files in this one."))
@@ -309,9 +307,9 @@ struct DriveFolderView: View {
             folderRow(file)
         } else if known.contains(file.resolved.id) {
             HStack {
-                Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+                Image(systemName: "checkmark.circle").foregroundStyle(Color.ptMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(file.name).foregroundStyle(.secondary)
+                    Text(file.name).foregroundStyle(Color.ptMuted)
                     Text("In your library").font(.caption).foregroundStyle(Color.ptMuted)
                 }
             }
@@ -319,18 +317,18 @@ struct DriveFolderView: View {
             Button { model.toggle(file) } label: {
                 HStack {
                     Image(systemName: model.isSelected(file) ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(model.isSelected(file) ? Color.accentColor : .secondary)
+                        .foregroundStyle(model.isSelected(file) ? Color.ptAccent : Color.ptMuted)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(file.name).foregroundStyle(.primary)
                         let size = GoogleDrive.sizeText(file.size)
-                        if !size.isEmpty { Text(size).font(.caption).foregroundStyle(.secondary) }
+                        if !size.isEmpty { Text(size).font(.caption).foregroundStyle(Color.ptMuted) }
                     }
                 }
             }
             .accessibilityAddTraits(model.isSelected(file) ? .isSelected : [])
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).foregroundStyle(.secondary)
+                Text(file.name).foregroundStyle(Color.ptMuted)
                 Text(file.isGoogleApp ? "A Google document — not a book file" : "Not a file ReadiLeaf can add")
                     .font(.caption2)
                     .foregroundStyle(Color.ptMuted)
@@ -346,7 +344,7 @@ struct DriveFolderView: View {
             HStack(spacing: 10) {
                 Button { model.toggle(folder: location) } label: {
                     Image(systemName: model.isSelected(folder: location) ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(model.isSelected(folder: location) ? Color.accentColor : .secondary)
+                        .foregroundStyle(model.isSelected(folder: location) ? Color.ptAccent : Color.ptMuted)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(model.isSelected(folder: location) ? "Folder ticked: \(file.name)" : "Tick folder \(file.name)")

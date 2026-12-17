@@ -70,7 +70,7 @@ struct BookCoverView: View {
                 // a file removed to free the space is not a fault: a quiet mark, not the warning
                 Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(book.fileRemoved ? Color.secondary : Color.orange)
+                    .foregroundStyle(book.fileRemoved ? Color.ptMuted : Color.ptWarning)
                     .padding(6)
                     .ptGlass(in: Circle())
                     .accessibilityLabel(book.fileRemoved ? "File removed" : "File missing")
@@ -200,7 +200,7 @@ struct CloudBadge: View {
                 Image(systemName: "arrow.down").font(.system(size: 7, weight: .heavy))
             }
         case .failed:
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.ptDanger)
         }
     }
 
@@ -322,17 +322,17 @@ struct BookGrid: View {
             case let .downloading(fraction)?:
                 Text(fraction.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading…")
                     .font(.ptFolio(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
             case .failed?:
                 Text("Download failed")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.ptDanger)
                     .lineLimit(1)
             case .waiting?:
                 Text("Waiting…")
                     .font(.ptFolio(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
             default:
                 EmptyView()
@@ -355,7 +355,7 @@ struct BookGrid: View {
             Text(book.author.isEmpty ? (book.series ?? "") : book.author)
                 .font(.caption2)
                 .lineLimit(1, reservesSpace: true)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -388,34 +388,34 @@ struct BookGrid: View {
                     .foregroundStyle(.primary)
                 Text(book.author.isEmpty ? (book.series ?? "") : book.author)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
                 HStack(spacing: 8) {
                     if book.isAudio {
-                        Image(systemName: "headphones").foregroundStyle(.secondary)
+                        Image(systemName: "headphones").foregroundStyle(Color.ptMuted)
                     }
                     if book.setAside {
-                        Image(systemName: "book.closed").foregroundStyle(.secondary)
+                        Image(systemName: "book.closed").foregroundStyle(Color.ptMuted)
                     }
                     if library.hasNoFile(book) {
                         Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(book.fileRemoved ? Color.secondary : Color.orange)
+                            .foregroundStyle(book.fileRemoved ? Color.ptMuted : Color.ptWarning)
                     }
                     switch cloud {
                     case let .downloading(fraction)?:
                         Text(fraction.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading…")
                             .monospacedDigit()
                     case .failed?:
-                        Text("Download failed").foregroundStyle(.orange)
+                        Text("Download failed").foregroundStyle(Color.ptDanger)
                     case .waiting?:
-                        Text("Waiting…").foregroundStyle(.secondary)
+                        Text("Waiting…").foregroundStyle(Color.ptMuted)
                     case .available?:
-                        Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary)
+                        Image(systemName: "icloud.and.arrow.down").foregroundStyle(Color.ptMuted)
                     default:
                         EmptyView()
                     }
                     if hasTextVersion {
-                        Image(systemName: "doc.plaintext").foregroundStyle(.secondary)
+                        Image(systemName: "doc.plaintext").foregroundStyle(Color.ptMuted)
                     }
                 }
                 .font(.caption2)
@@ -425,7 +425,7 @@ struct BookGrid: View {
                 Text("\(Int((p * 100).rounded()))%")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
         }
         .padding(.vertical, 8)

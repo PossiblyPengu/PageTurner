@@ -42,19 +42,55 @@ extension Color {
 extension View {
     /// Liquid Glass behind a control that floats above content; a thin
     /// material before iOS 26. Never put it on content, and don't stack it on
-    /// other glass — group neighbours in a `PTGlassGroup` instead.
-    @ViewBuilder
+    /// other glass — group neighbours in a `PTGlassGroup` instead. With no `tint` of its own the glass takes the one
+    /// its surroundings set (`ptGlassTint`) — the reader's bars, the book's colour.
     func ptGlass<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
-        if #available(iOS 26, *) {
-            self.glassEffect(Self.glass(tint: tint, interactive: interactive), in: shape)
-        } else {
-            self.background(.ultraThinMaterial, in: shape)
-        }
+        modifier(PTGlassSurface(shape: shape, tint: tint, interactive: interactive))
     }
 
     /// Glass in a capsule — the app's floating chrome, soft and rounded.
     func ptGlassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
         ptGlass(in: Capsule(), tint: tint, interactive: interactive)
+    }
+
+    /// The colour every glass control inside takes on, unless it asks for its own: a breath of it, the glass still
+    /// glass. The reader's bars take the book's cover colour this way.
+    func ptGlassTint(_ tint: Color?) -> some View {
+        environment(\.ptGlassTint, tint)
+    }
+}
+
+private struct PTGlassTintKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
+}
+
+extension EnvironmentValues {
+    /// The colour glass controls inside take on (`View.ptGlassTint`); nil for plain glass.
+    var ptGlassTint: Color? {
+        get { self[PTGlassTintKey.self] }
+        set { self[PTGlassTintKey.self] = newValue }
+    }
+}
+
+private struct PTGlassSurface<S: Shape>: ViewModifier {
+    let shape: S
+    let tint: Color?
+    let interactive: Bool
+    @Environment(\.ptGlassTint) private var surroundings
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let tint = self.tint ?? surroundings.map { $0.opacity(0.28) }
+        if #available(iOS 26, *) {
+            content.glassEffect(Self.glass(tint: tint, interactive: interactive), in: shape)
+        } else {
+            content.background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    if let tint { shape.fill(tint.opacity(0.6)) }
+                }
+            }
+        }
     }
 
     @available(iOS 26, *)

@@ -4,6 +4,10 @@ import SwiftUI
 /// and the week's own bar under them — a number and two bars, not a dial to read around.
 struct ReadingGoalCard: View {
     @ObservedObject private var log = ReadingLog.shared
+    /// The day's goals on offer, in minutes — the card's menu and Settings → Goals & stats both list these.
+    static let dailyChoices = [10, 15, 20, 30, 45, 60]
+    /// The week's, in minutes (offered as hours); none is off.
+    static let weeklyChoices = [60, 120, 180, 300, 420, 600]
     @AppStorage("daily-goal-min") private var goal = 20
     /// A week's goal is optional: 0 for none.
     @AppStorage("weekly-goal-min") private var weeklyGoal = 0
@@ -82,14 +86,14 @@ struct ReadingGoalCard: View {
                 Menu {
                     Section("Daily goal") {
                         Picker("Daily goal", selection: $goal) {
-                            ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                            ForEach(Self.dailyChoices, id: \.self) { Text("\($0) minutes").tag($0) }
                         }
                     }
                     // a week's goal is the reader's to set: off unless they ask for one
                     Section("Weekly goal") {
                         Picker("Weekly goal", selection: $weeklyGoal) {
                             Text("Off").tag(0)
-                            ForEach([60, 120, 180, 300, 420, 600], id: \.self) { Text("\($0 / 60) hours").tag($0) }
+                            ForEach(Self.weeklyChoices, id: \.self) { Text("\($0 / 60) hours").tag($0) }
                         }
                     }
                     // …and so is the year's — a number of books finished, or of hours read and listened to
@@ -107,7 +111,7 @@ struct ReadingGoalCard: View {
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .frame(width: 40, height: 34)
                         .contentShape(Rectangle())
                 }
@@ -125,7 +129,7 @@ struct ReadingGoalCard: View {
                             .foregroundStyle(reached ? Color.ptAccent : Color.primary)
                         Text("of \(goal) min")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                         Spacer(minLength: 0)
                     }
                     PTRibbon(fraction: fraction)
@@ -134,7 +138,7 @@ struct ReadingGoalCard: View {
                         if stats.currentStreak > 0 {
                             Label("\(stats.currentStreak)-day streak", systemImage: "flame.fill")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                                 .labelStyle(PTTintedIconLabel())
                                 // a streak alive: its flame breathes
                                 .ptSymbolBreathe()
@@ -151,7 +155,7 @@ struct ReadingGoalCard: View {
                             PTRibbon(fraction: week)
                             Text("\(ReadingStats.duration(minutes: stats.minutesLast7Days)) of \(ReadingStats.duration(minutes: Double(weeklyGoal))) this week")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                     }
                     // and the year's, when they have set one: what this year has reached against it
@@ -161,7 +165,7 @@ struct ReadingGoalCard: View {
                                 .ptAnimation(.smooth(duration: 0.6), value: thisYear.minutes)
                             Text("\(yearly.label(thisYear)) this year")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                     }
                 }
@@ -201,7 +205,7 @@ struct PartnerStrip: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Color.ptAccent)
                             } else if let notice = together?.notices.first {
-                                Text(notice.text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(notice.text).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(2)
                             }
                         }
                         Spacer(minLength: 0)
@@ -255,7 +259,7 @@ struct ReadingTile: View {
                 if let detail, !detail.isEmpty {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .lineLimit(1)
                 }
                 PTRibbon(fraction: book.progression ?? 0)

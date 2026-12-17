@@ -34,14 +34,14 @@ struct AutoBackupSection: View {
                 }
                 .disabled(!backup.isReady || backup.running)
                 if let status = backup.status {
-                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                    Text(status).font(.footnote).foregroundStyle(Color.ptMuted)
                 }
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Text(error).font(.footnote).foregroundStyle(Color.ptDanger)
                 }
             }
         } header: {
-            Text("Automatic backup")
+            PTRunningHead(title: "Automatic backup")
         } footer: {
             Text(footer)
         }
@@ -58,7 +58,7 @@ struct AutoBackupSection: View {
         } else {
             NavigationLink(value: SettingsDestination.drive) {
                 Label("Sign in to Google Drive first", systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.ptWarning)
             }
         }
     }
@@ -82,6 +82,6 @@ struct AutoBackupSection: View {
 
     private var footer: String {
         // short: the destination and the interval above say the rest
-        "A copy is made when ReadiLeaf opens and one is due"
+        "A copy is made when ReadiLeaf opens and one is due."
     }
 }

@@ -76,10 +76,10 @@ struct StorySoFarSheet: View {
             ScrollViewReader { proxy in
             PTList {
                 if let note = StoryServerSection.note(afterRefusal: teller.leftOut || teller.recaps.contains { $0.declined }) {
-                    Section { Label(note, systemImage: "info.circle").font(.subheadline).foregroundStyle(.secondary) }
+                    Section { Label(note, systemImage: "info.circle").font(.subheadline).foregroundStyle(Color.ptMuted) }
                 }
                 if let story = teller.story {
-                    Section("In Short") {
+                    Section(head: "In Short") {
                         Text(story).textSelection(.enabled)
                             .id(StoryListen.storyID)
                             .listRowBackground(lit(StoryListen.storyID))
@@ -91,7 +91,7 @@ struct StorySoFarSheet: View {
                     Section {
                         ForEach(teller.shown) { recap in row(recap) }
                     } header: {
-                        Text("Chapter by Chapter")
+                        PTRunningHead(title: "Chapter by Chapter")
                     } footer: {
                         Text("Tap a chapter to go there. Hold one to make its recap again.")
                     }
@@ -176,7 +176,7 @@ struct StorySoFarSheet: View {
                         .font(.subheadline.weight(.semibold))
                     Text(recap.summary)
                         .font(.subheadline)
-                        .foregroundStyle(recap.declined ? .secondary : .primary)
+                        .foregroundStyle(recap.declined ? Color.ptMuted : .primary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward")
@@ -230,7 +230,7 @@ struct StorySoFarSheet: View {
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             } header: {
-                Text("People So Far")
+                PTRunningHead(title: "People So Far")
             } footer: {
                 Text("Names found on this iPhone; a place can slip in.")
             }
@@ -255,7 +255,7 @@ struct StorySoFarSheet: View {
         case let .failed(message):
             Section {
                 Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                 Button {
                     narrator.stop()
                     teller.tell(chapters, fromStart: false)
@@ -328,13 +328,13 @@ struct WhoSheet: View {
         NavigationStack {
             PTList {
                 if let note = StoryServerSection.note(afterRefusal: refused) {
-                    Section { Label(note, systemImage: "info.circle").font(.subheadline).foregroundStyle(.secondary) }
+                    Section { Label(note, systemImage: "info.circle").font(.subheadline).foregroundStyle(Color.ptMuted) }
                 }
                 if let trail = teller.trail {
                     Section {
                         Label(trail, systemImage: "book.pages")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                 }
                 switch teller.phase {
@@ -351,7 +351,7 @@ struct WhoSheet: View {
                 case let .failed(message):
                     Section {
                         Label(message, systemImage: "questionmark.circle")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                         Button {
                             teller.ask(about: name, book: book, chapters: chapters)
                         } label: {

@@ -100,7 +100,7 @@ struct BMBookScreen: View {
                     .font(.ptDisplay(.title2))
                     .fixedSize(horizontal: false, vertical: true)
                 if let author = page.author, !author.isEmpty {
-                    Text(author).font(.subheadline).foregroundStyle(.secondary)
+                    Text(author).font(.subheadline).foregroundStyle(Color.ptMuted)
                 }
                 if !facts.isEmpty {
                     Text(facts).font(.caption).foregroundStyle(Color.ptMuted)
@@ -112,7 +112,7 @@ struct BMBookScreen: View {
                         PTRibbon(fraction: percent / 100).padding(.top, 4)
                         Text(BMPercent.label(percent) ?? "Just started")
                             .font(.ptFolio(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                 }
             }
@@ -224,10 +224,10 @@ struct BMBookScreen: View {
                     BMStars(rating: rating, size: 11)
                 } else if let percent = BMPercent.label(BMPercent.through(currentPage: nil, totalPages: nil,
                                                                         percent: theirs.percent, audio: false)) {
-                    Text(percent).font(.ptFolio(.caption)).foregroundStyle(.secondary)
+                    Text(percent).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
                 }
                 if let day = BMNumber.day(theirs.finishDate) {
-                    Text("Finished \(day)").font(.caption).foregroundStyle(.secondary)
+                    Text("Finished \(day)").font(.caption).foregroundStyle(Color.ptMuted)
                 }
             }
             Spacer(minLength: 0)
@@ -246,7 +246,7 @@ struct BMBookScreen: View {
                     HStack {
                         Text(BMNumber.day(sitting.date) ?? sitting.date).font(.subheadline)
                         Spacer()
-                        Text(sitting.summary).font(.ptFolio(.caption)).foregroundStyle(.secondary)
+                        Text(sitting.summary).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)

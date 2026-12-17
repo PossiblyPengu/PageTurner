@@ -29,7 +29,7 @@ struct ShelvesSheet: View {
                     if library.shelves.isEmpty {
                         Text("A shelf is a name for a group of books.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     ForEach(library.shelves, id: \.self) { name in
                         Button { toggle(name) } label: {
@@ -50,7 +50,7 @@ struct ShelvesSheet: View {
                             } label: {
                                 Label("Rename", systemImage: "pencil")
                             }
-                            .tint(.orange)
+                            .tint(.ptDenim)
                         }
                         .accessibilityValue(accessibilityState(library.state(of: name, among: target.bookIDs)))
                         // asked over this shelf's row (iOS 26 draws a dialog over the view it belongs to)

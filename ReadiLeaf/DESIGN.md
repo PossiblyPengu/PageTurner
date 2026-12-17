@@ -44,7 +44,22 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   to bottom (`ptGemTop` → `ptGemBottom`), lit along its top edge, a soft shadow; `ptOnAccent` ink, 5:1 or better in
   both rooms. The shelf being shown is a gem chip (`ptChip(true)`); the play button is a gem; bars fill with it.
 - **Tiles.** `PTIconTile` — a symbol on a small poured tile (the hero pour, or a colour of the book's poured the same
-  way): Settings rows, the goal card, the partner and notes rows, the backup reminder.
+  way): Settings rows, the goal card, the partner and notes rows, the backup reminder. `ptTile(size:tint:)` pours the same
+  tile under anything else (the account card's initial, an empty screen's symbol).
+- **Lists and forms are paper too.** `PTList` / `PTForm` set every row on `ptCard` with `ptHairline` between rows, over
+  `PTRoom` — never the system's white and grey. A section's head is `Section(head: "…")`, a `PTRunningHead`, never a
+  `Text` in grey capitals. A row's value on the right is `ptMuted`.
+- **Ink.** Quieter words are `Color.ptMuted` (a warm grey, 4.5:1 or better on page, card and raised), not `.secondary`,
+  which reads cold and blue on the paper; `.secondary` stays only on glass, over a cover and in the reader's chrome, which
+  follow the book's page rather than the room. What failed is `ptDanger` (brick), what needs a look is `ptWarning`
+  (amber) — the system's red and orange are 3.2:1 and 2:1 on the paper.
+- **Empty screens.** `PTEmpty` — the symbol on a poured tile, the title in the display serif, a muted line under it and
+  the way out as a button — in place of `ContentUnavailableView`; `PTEmpty.search(text:)` for a search that found
+  nothing.
+- **Before the first screen.** The launch screen is the page's own colour (`LaunchBackground`: `ptPage` in both rooms),
+  so the app opens on paper, not on white or black. The app icon is the leaf on the hero's pour (#3F7A3A → #1C3D1D, the
+  glow top right), with a dark variant (the leaf in the accent on nothing) and a tinted one (a grey leaf on nothing) for
+  iOS 18's Home Screen styles.
 - **Type.** Titles are the display serif, bold (`Font.ptDisplay`, New York — the web's Fraunces), and so are the
   navigation titles (`PTAppearance.install`). Big figures are `Font.ptFigure`. A section's head and the label over a
   title are **eyebrows** — spaced capitals in the seal (`PTRunningHead`, `PTEyebrow`). Small figures are `ptFolio`.
@@ -94,7 +109,9 @@ tabViewBottomAccessory:  mini player (audiobook or read-aloud) with a soft bar f
   before iOS 26 the same strip rides as a floating glass capsule in a bottom safe-area inset instead
 Now Playing:   a spread — the jacket on the left page and its name on the right (kicker with the percent, the title,
                the author, the chapter) — then the scrubber, transport and extras, over a flat cover-tinted backdrop
-Settings:  gear in the Library toolbar → sheet (BookMaster, read-aloud voice, speed and highlights, watched folder, backup)
+Settings:  gear in the Library toolbar → sheet: the account card (BookMaster), then General (Appearance, Notifications),
+           Reading (Reading, Goals & stats, Bookmarks), Listening (Read aloud, Audiobooks), Your library (Library & import,
+           Google Drive, Backup) and About — each a page, each row saying its current value
 ```
 
 ## Screens
@@ -104,7 +121,7 @@ Settings:  gear in the Library toolbar → sheet (BookMaster, read-aloud voice, 
 | Reading | The hero: the cover on the poured leaf green, its title in the display serif, a white progress bar and a white pill (a second, the same, for the audiobook being listened to); the goal card, the next-in-series tile, the partner and notes cards, "Also reading" |
 | Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title |
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
-| Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. |
+| Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
 | Now Playing | A spread: jacket and its name side by side over the cover's colour poured from the top, scrubber under them, glass skips around a gem play button, speed/sleep as glass menus |
 | Mini player | `tabViewBottomAccessory`: art, title, play/pause, skip, with a soft bar along its bottom edge |
 | Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
@@ -116,7 +133,8 @@ A ✅ B ✅ C ✅ D ✅ E ✅ F ✅ (see git history on `claude/native-overhaul`
 Since then: the reader's footer carries a draggable position scrubber, the reader's chrome follows the page's
 light/dark theme (`preferredColorScheme`), and a **Back** chip floats above the footer after a jump.
 
-Not done: cover-tinted backdrops for the reader. A device pass is still owed — the CI simulator run
+The reader's page stays the reader's own colour (it is what is read on); its chrome carries the cover's tint instead. A
+device pass is still owed — the CI simulator run
 (`.github/workflows/ios-sim.yml`) photographs every screen from a Debug build, by hand, which is the nearest thing to
 looking at it, but it is not a device.
 

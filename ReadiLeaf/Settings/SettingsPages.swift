@@ -27,7 +27,7 @@ struct SettingsRow: View {
                     Text(title)
                 }
                 Text(detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .padding(.leading, 42)
             }
         } else {
@@ -37,7 +37,7 @@ struct SettingsRow: View {
                 Spacer(minLength: 8)
                 if let detail {
                     Text(detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .lineLimit(1)
                 }
             }
@@ -62,11 +62,11 @@ struct SettingsPageForm<Content: View>: View {
     }
 }
 
-/// Settings → Library & import: what is added on its own, and what is searched and counted.
+/// Settings → Library & import: what is added on its own, keeping the library tidy, where a book's details come from,
+/// and Spotlight. (Reading stats are on Goals & stats; Google Drive's folder is on Google Drive.)
 struct LibrarySettingsPage: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
-    @State private var confirmResetStats = false
     @State private var confirmClearFinished = false
     @State private var clearedMessage: String?
     @State private var hardcoverToken = ""
@@ -75,35 +75,27 @@ struct LibrarySettingsPage: View {
     @State private var hardcoverResult: String?
     @State private var showDuplicates = false
     @AppStorage(SpotlightIndexer.enabledKey) private var spotlight = true
-    @AppStorage("stats-tracking") private var statsTracking = true
     @AppStorage("auto-clear-finished") private var autoClearFinished = false
     private let watcher = FolderWatcher.shared
 
     var body: some View {
         PTForm {
             autoImport
-            finishedBooks
-            // was in the library's sort menu, with nothing to do with sorting
-            Section {
-                Button("Find Duplicates…") { showDuplicates = true }
-            } footer: {
-                Text("Two copies of one book, side by side, to keep one.")
-            }
+            tidying
             hardcover
-            searchAndStats
+            Section {
+                Toggle("Show books in Spotlight", isOn: $spotlight)
+            } header: {
+                PTRunningHead(title: "Search")
+            } footer: {
+                Text("Your books’ titles and authors, in iPhone search.")
+            }
         }
         .sheet(isPresented: $showDuplicates) { DuplicatesSheet() }
         .navigationTitle("Library & import")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: spotlight) { _, on in
             SpotlightIndexer.shared.setEnabled(on, library: library)
-        }
-        .confirmationDialog(
-            "Reset reading stats?", isPresented: $confirmResetStats, titleVisibility: .visible
-        ) {
-            Button("Reset Stats", role: .destructive) { ReadingLog.shared.clear() }
-        } message: {
-            Text("Clears the reading time and streaks on this phone.")
         }
         .alert("Finished books", isPresented: Binding(
             get: { clearedMessage != nil },
@@ -138,17 +130,20 @@ struct LibrarySettingsPage: View {
         clearedMessage = "Freed \(GoogleDrive.sizeText(result.freed)). \(result.cleared == 1 ? "The book stays" : "The \(result.cleared) books stay") in your library without \(result.cleared == 1 ? "its file" : "their files")."
     }
 
-    private var finishedBooks: some View {
+    /// Two copies of one book, and the files finished books still hold.
+    private var tidying: some View {
         let c = clearable
         return Section {
-            Toggle("Clear files without asking", isOn: $autoClearFinished)
+            // was in the library's sort menu, with nothing to do with sorting
+            Button("Find Duplicates…") { showDuplicates = true }
+            Toggle("Clear finished books’ files on their own", isOn: $autoClearFinished)
             Button("Clear Finished Books’ Files…", role: .destructive) { confirmClearFinished = true }
                 .disabled(c.count == 0)
         } header: {
-            Text("Finished books")
+            PTRunningHead(title: "Tidying up")
         } footer: {
             Text(c.count == 0
-                 ? "No finished book holds a file now."
+                 ? "No finished book holds a file now. A cleared book keeps your place, highlights and notes."
                  : "Finished books hold \(GoogleDrive.sizeText(c.freed)) across \(c.count) \(c.count == 1 ? "book" : "books").")
         }
     }
@@ -168,9 +163,9 @@ struct LibrarySettingsPage: View {
                 }
             }
         } header: {
-            Text("Auto-import")
+            PTRunningHead(title: "Adding books")
         } footer: {
-            Text("New files in the folder are added whenever ReadiLeaf opens.")
+            Text("New files in the folder are added whenever ReadiLeaf opens. A Google Drive folder is watched from Google Drive.")
         }
     }
 
@@ -191,9 +186,9 @@ struct LibrarySettingsPage: View {
                     hardcoverResult = nil
                 }
             }
-            if let hardcoverResult { Text(hardcoverResult).font(.footnote).foregroundStyle(.secondary) }
+            if let hardcoverResult { Text(hardcoverResult).font(.footnote).foregroundStyle(Color.ptMuted) }
         } header: {
-            Text("Hardcover")
+            PTRunningHead(title: "Book details")
         } footer: {
             Text("Find Details and Find a Book ask Hardcover first. A token is built in — or use your own, kept in the Keychain.")
         }
@@ -219,18 +214,6 @@ struct LibrarySettingsPage: View {
             }
         }
     }
-
-    private var searchAndStats: some View {
-        Section {
-            Toggle("Show books in Spotlight", isOn: $spotlight)
-            Toggle("Track reading stats on this iPhone", isOn: $statsTracking)
-            Button("Reset Reading Stats…", role: .destructive) { confirmResetStats = true }
-        } header: {
-            Text("Search & stats")
-        } footer: {
-            Text("Spotlight uses iOS’s index; reading stats stay on this phone.")
-        }
-    }
 }
 
 /// Settings → Backup: scheduled backups, and a backup made or restored by hand (`BackupByHand`).
@@ -244,15 +227,15 @@ struct BackupSettingsPage: View {
 
     var body: some View {
         PTForm {
+            AutoBackupSection()
+            byHand
             Section {
                 Toggle("Include book files", isOn: $includeFiles)
             } header: {
-                Text("What a backup holds")
+                PTRunningHead(title: "What a backup holds")
             } footer: {
-                Text("Off, the book files stay in Files or Google Drive.")
+                Text("Always your books’ details, covers, places, highlights, notes and settings. Off, the book files stay in Files or Google Drive, and a backup is small and quick.")
             }
-            AutoBackupSection()
-            byHand
         }
         .navigationTitle("Backup")
         .navigationBarTitleDisplayMode(.inline)
@@ -269,7 +252,7 @@ struct BackupSettingsPage: View {
     }
 
     private var byHand: some View {
-        Section("By hand") {
+        Section {
             Button { backup.export(library) } label: {
                 Label {
                     HStack {
@@ -294,8 +277,12 @@ struct BackupSettingsPage: View {
             if let line = backup.exportLine {
                 Text(line)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
+        } header: {
+            PTRunningHead(title: "By hand")
+        } footer: {
+            Text("A restore adds the books that aren’t here already. Nothing is removed.")
         }
     }
 }
@@ -314,7 +301,7 @@ struct DiagnosticsSettingsPage: View {
                 }
                 if Log.lastRunEndedUncleanly {
                     Label("Last run didn’t shut down cleanly — its crash log is in the diagnostics.", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ptWarning)
                 }
             } footer: {
                 Text("This run’s log, the previous, and any crash record.")
@@ -343,10 +330,10 @@ struct DiagnosticsSettingsPage: View {
             if let tested = push.tested {
                 Text(tested)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
         } header: {
-            Text("Push Notifications")
+            PTRunningHead(title: "Push notifications")
         } footer: {
             Text(push.refused
                 ?? "A token needs an install signed by a certificate with the push entitlement — FlareStore’s distribution plans carry it. Nothing sends to a token yet, so Test hands the app both halves: the notification one would put up, and the look it wakes.")

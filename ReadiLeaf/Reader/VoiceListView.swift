@@ -114,13 +114,13 @@ struct VoiceListView: View {
             none
         } else {
             ForEach(groups) { group in
-                Section(group.title) {
+                Section(head: group.title) {
                     ForEach(group.voices) { row($0) }
                 }
             }
         }
         if !query.isEmpty && groups.isEmpty && !voices.isEmpty {
-            ContentUnavailableView.search(text: query)
+            PTEmpty.search(text: query)
         }
         more
     }
@@ -134,7 +134,7 @@ struct VoiceListView: View {
                             Text("Automatic").foregroundStyle(.primary)
                             Text("The best voice installed for each book’s language")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                         Spacer(minLength: 8)
                         if selection == nil { chosenMark }
@@ -155,10 +155,10 @@ struct VoiceListView: View {
                     .font(.headline)
                 Text("Add voices in Settings → Accessibility → Spoken Content.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                 Text("Or choose a Neural voice, which downloads inside ReadiLeaf.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                 Button("Choose a Neural Voice") { source = .neural }
                     .buttonStyle(.bordered)
             }
@@ -173,7 +173,7 @@ struct VoiceListView: View {
                     .font(.headline)
                 Text("iOS hasn’t listed any voices yet. Try again in a moment.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                 Button("Look Again") { look() }
                     .buttonStyle(.bordered)
             }
@@ -185,7 +185,7 @@ struct VoiceListView: View {
         Section {
             Text("Settings → Accessibility adds voices.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
     }
 
@@ -197,7 +197,7 @@ struct VoiceListView: View {
                         Text(voice.displayName).foregroundStyle(.primary)
                         Text(detail(voice))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     Spacer(minLength: 8)
                     ForEach(voice.badges, id: \.self) { badge in
@@ -234,12 +234,12 @@ struct VoiceListView: View {
             languageName: Self.languageName, regionName: Self.regionName)
         if query.isEmpty { neuralNote }
         ForEach(groups) { group in
-            Section(group.title) {
+            Section(head: group.title) {
                 ForEach(group.voices) { neuralRow($0) }
             }
         }
         if !query.isEmpty && groups.isEmpty {
-            ContentUnavailableView.search(text: query)
+            PTEmpty.search(text: query)
         }
         if !store.installed.isEmpty {
             Section {
@@ -256,7 +256,7 @@ struct VoiceListView: View {
         Section {
             Text("A neural voice stays on this iPhone and reads offline.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
     }
 
@@ -272,11 +272,11 @@ struct VoiceListView: View {
                         Text(voice.displayName).foregroundStyle(.primary)
                         Text(neuralDetail(voice))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                         if transfer == nil, let failure = store.failures[voice.key] {
                             Text(failure)
                                 .font(.caption)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.ptDanger)
                         }
                     }
                     Spacer(minLength: 8)
@@ -304,7 +304,7 @@ struct VoiceListView: View {
                 Button { cancel(voice) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -328,13 +328,13 @@ struct VoiceListView: View {
                 if transfer.phase == .downloading {
                     Text("\(Int((transfer.fraction * 100).rounded()))%")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                     ProgressView(value: transfer.fraction)
                         .progressViewStyle(.circular)
                 } else {
                     Text(transfer.phase == .checking ? "Checking" : "Preparing")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                     ProgressView()
                 }
             }
@@ -478,8 +478,8 @@ private struct QualityBadge: View {
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .foregroundStyle(premium ? Color.ptAccent : Color.secondary)
-            .background((premium ? Color.ptAccent : Color.secondary).opacity(0.15), in: Capsule())
+            .foregroundStyle(premium ? Color.ptAccent : Color.ptMuted)
+            .background((premium ? Color.ptAccent : Color.ptMuted).opacity(0.15), in: Capsule())
             .accessibilityLabel(text)
     }
 }

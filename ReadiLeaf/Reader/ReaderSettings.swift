@@ -324,7 +324,8 @@ struct ReaderSettings: Codable, Equatable {
 
     // MARK: - Persistence
 
-    private static let key = "reader-settings"
+    /// Where the defaults are kept — Settings watches it, so a row can say what a page holds.
+    static let key = "reader-settings"
 
     /// The speed the chosen voice can do: a bad value is no speed, and a device voice can't go as slow
     /// as a neural one (so a speed set for a neural voice is brought into range when the voice changes).

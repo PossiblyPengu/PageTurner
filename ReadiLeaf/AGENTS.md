@@ -233,7 +233,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`PTGemButtonStyle`, what `ptButtonStyle(prominent: true)` gives) and `PTHeroButtonStyle` (white pill, on a hero) for the
   one button that matters; `ptChip(_:)` for a filter; `PTIconTile` a symbol on a small poured tile; `PTEyebrow` and
   `PTRunningHead` spaced capitals in the seal for the word over a title and a section's head; `PTRibbon` a rounded bar that
-  glides; `PTRoom`/`ptPage` the page's wash; `PTList`/`PTForm` instead of bare `List`/`Form`; and `Font.ptDisplay` (the
+  glides; `PTRoom`/`ptPage` the page's wash; `PTList`/`PTForm` instead of bare `List`/`Form` (their rows are `ptCard` paper
+  with `ptHairline` between them, and `Section(head:)` puts a `PTRunningHead` over a section); `PTEmpty` instead of
+  `ContentUnavailableView` (`PTEmpty.search(text:)` for a search that found nothing); `Color.ptMuted` instead of `.secondary`
+  for quieter words, and `ptDanger`/`ptWarning` instead of `.red`/`.orange` for what failed or needs a look (the system's
+  are under 3:1 on the paper) — `.secondary` stays only on glass, a cover or the reader's chrome; and `Font.ptDisplay` (the
   display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
   `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured leaf green is white** — small
   text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are books, as BookMaster draws them: `BookCoverView` bound by `ptBound` (`Design/BookBinding.swift`:
@@ -666,13 +670,17 @@ day early in the US), and the update feeds are read too, so a build the source m
   over the whole shell in `RootView`, opening the chat as a full-screen page (`router.showChat`, `.fullScreenCover`) — a sheet read as a pop-up. When it shows and where it rests are pure
   (`BMChatButton`, Linux-checked); it steps aside over the reader (`router.readerOpen`) and over any screen marked `.hidesChatButton()`;
   Settings → Chat & web apps turns it off. Gestures and accessibility go on the small face *before* `.position`, or they stand over the whole screen.
-- Settings (`Settings/SettingsView.swift`) is a short list of topics, each its own page (`SettingsDestination`), not one long form: the
-  BookMaster suite (BookMaster account & what is sent, Notifications — banners, the list, notifying when closed, staying connected — and Chat &
-  web apps; unlinked, only the BookMaster row shows), Reading & listening (Reading — pages, type and the app's own light or
-  dark — Read Aloud, Audiobooks), Your library
-  (Library & import, Backup) and Support (Diagnostics, version). A new setting goes on the page for its topic; a new topic is a case in
-  the enum, a row in the list and a view in `SettingsPages.swift` (or beside the feature). The simulator run screenshots the pages
-  (`-PTDebugSettingsPush <page>`).
+- Settings (`Settings/SettingsView.swift`) is a short list of topics, each its own page (`SettingsDestination`), not one long form.
+  At the top is the account card (`SettingsAccountRow`: who is linked and whether it syncs, or what linking gives) opening the
+  BookMaster page, with Chat & web apps under it once linked. Then General (Appearance as an inline menu — no page for one
+  choice — and Notifications), Reading (Reading — pages, type, The Story So Far — Goals & stats, Bookmarks), Listening (Read
+  aloud, Audiobooks), Your library (Library & import, Google Drive, Backup) and About (Diagnostics, the version). Each row says
+  its current value on the right (the reminder's time, the voice's speed, the backup's interval…), so a page is opened to change
+  something, not to find out. A page puts what is used most first and anything that undoes or removes (Sign Out, Unlink, Clear…,
+  Reset Reading Stats…) in a section of its own at the end. The search field finds a page by the settings on it
+  (`SettingsEntry.words`) and shows which one matched. A new setting goes on the page for its topic and its words in that page's
+  entry; a new topic is a case in the enum, a row in the list, an entry and a view in `SettingsPages.swift` (or beside the
+  feature). The simulator run screenshots the pages (`-PTDebugSettingsPush <page>`).
 - Whose dot it is: a notice or count about Quest Log is blue and square, every other round in the accent — `BMDotTone` / `BMSuite.dotTone`
   (pure, Linux-checked) and `BMDot` (the view), used for the inbox and the floating chat button's dot.
   BookMaster, Kindred and Quest Log draw the same rule; change all four together.
@@ -1168,7 +1176,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`daily-goal-min`, the Reading tab's ring) and, when the reader sets one, a week's (`weekly-goal-min`, 0 for off) — "2 h 10
   min of 3 h this week" under the ring and in the stats sheet, which also says it when shared. The goal menu offers both.
   The **year's goal** is there too (`annual-goal-kind` "books" or "hours", `annual-goal-amount` 0 for off; `ReadingYear.Goal` in
-  `Library/ReadingStats.swift`, Linux-checked, set in Settings → Reading's `YearGoalSection` and the card's menu): a number of
+  `Library/ReadingStats.swift`, Linux-checked, set in Settings → Goals & stats (`YearGoalSection`) and the card's menu): a number of
   books finished or of hours read and listened to. The card draws its own bar for the year, the Year in Books screen and the
   shared card draw a "12 of 20 books" bar, and Reading Stats' "This year" row says it beside the year's totals. Moving the kind
   puts the amount back to Off — 20 books is no 20 hours.

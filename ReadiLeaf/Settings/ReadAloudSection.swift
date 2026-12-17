@@ -32,7 +32,7 @@ struct ReadAloudSection: View {
             }
             Toggle("Skip page numbers", isOn: $skipPageNumbers)
         } header: {
-            Text("Read Aloud")
+            PTRunningHead(title: "Voice")
         } footer: {
             Text("A neural voice downloads once and reads with the screen locked.")
         }
@@ -42,7 +42,7 @@ struct ReadAloudSection: View {
         Section {
             ReadAloudHighlightRows(highlights: $highlights)
         } header: {
-            Text("Highlight as it reads")
+            PTRunningHead(title: "Highlight as it reads")
         } footer: {
             Text(ReadAloudHighlightRows.footnote)
         }

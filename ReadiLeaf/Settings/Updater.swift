@@ -158,14 +158,14 @@ struct UpdatesSettingsPage: View {
                         ? "Build \(updater.skipped) skipped" : "None yet")
                 }
             } header: {
-                Text("ReadiLeaf")
+                PTRunningHead(title: "ReadiLeaf")
             } footer: {
                 Text("Every build is a release. FlareStore installs one from ReadiLeaf’s source over this one and keeps your library. Sideloadly on a computer does too.")
             }
             if let update = updater.newest {
-                Section("What’s new") {
+                Section(head: "What’s new") {
                     if !update.notes.isEmpty {
-                        Text(update.notes).font(.footnote).foregroundStyle(.secondary)
+                        Text(update.notes).font(.footnote).foregroundStyle(Color.ptMuted)
                     }
                     // ReadiLeaf's source in FlareStore lists this release; where FlareStore won't take the link, its
                     // address is copied to paste there
@@ -215,7 +215,7 @@ struct UpdatesSettingsPage: View {
                 .disabled(updater.checking)
                 if let problem = updater.problem {
                     Label(problem, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ptWarning)
                 }
             } footer: {
                 if let checked = updater.checked, updater.problem == nil {
@@ -246,10 +246,10 @@ struct UpdatesSettingsPage: View {
                 if let line = backup.exportLine {
                     Text(line)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             } header: {
-                Text("Before you update")
+                PTRunningHead(title: "Before you update")
             } footer: {
                 Text("Save it to Files or iCloud Drive before updating, and before moving to FlareStore from Sideloadly: a copy signed another way starts with an empty library, until this is restored in it.")
             }

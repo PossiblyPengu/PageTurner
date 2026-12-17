@@ -17,7 +17,7 @@ struct ReadAloudHighlightRows: View {
                 Text(title)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
         }
         .tint(.ptAccent)

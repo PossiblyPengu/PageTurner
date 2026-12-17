@@ -27,7 +27,7 @@ struct LinkBookSheet: View {
                         .keyboardType(.URL)
                         .textContentType(.URL)
                 } header: {
-                    Text("Link")
+                    PTRunningHead(title: "Link")
                 } footer: {
                     Text("A link to an EPUB, a PDF, a zip of books or an audiobook. An .opds address opens the online catalogues instead.")
                 }

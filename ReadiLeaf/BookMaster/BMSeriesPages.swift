@@ -16,7 +16,7 @@ struct BMSeriesPage: View {
             .ptButtonStyle()
             if let series {
                 if series.isEmpty {
-                    ContentUnavailableView {
+                    PTEmpty {
                         Label("No Series Yet", systemImage: "square.stack")
                     } description: {
                         Text("Make one, then file the books of it from your shelf in order.")
@@ -59,10 +59,10 @@ struct BMSeriesPage: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(series.name).font(.headline).multilineTextAlignment(.leading)
                     if let author = series.author, !author.isEmpty {
-                        Text(author).font(.caption).foregroundStyle(.secondary)
+                        Text(author).font(.caption).foregroundStyle(Color.ptMuted)
                     }
                     PTRibbon(fraction: series.length > 0 ? Double(series.read) / Double(series.length) : 0)
-                    Text(series.progressLabel).font(.ptFolio(.caption)).foregroundStyle(.secondary)
+                    Text(series.progressLabel).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
                 }
                 Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(Color.ptMuted)
             }
@@ -144,7 +144,7 @@ struct BMSeriesScreen: View {
                     BMCover(urls: entry.coverURLs, title: entry.title, author: entry.author, width: 64)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(entry.title).font(.headline).multilineTextAlignment(.leading)
-                        if let author = entry.author { Text(author).font(.caption).foregroundStyle(.secondary) }
+                        if let author = entry.author { Text(author).font(.caption).foregroundStyle(Color.ptMuted) }
                         if let status = entry.status { BMStatusBadge(status: status) }
                     }
                     Spacer(minLength: 0)
@@ -284,7 +284,7 @@ struct BMFileIntoSeriesSheet: View {
                             BMCover(urls: row.coverURLs, title: row.title, author: row.author, width: 34)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.title).font(.subheadline.weight(.semibold))
-                                if let a = row.author { Text(a).font(.caption).foregroundStyle(.secondary) }
+                                if let a = row.author { Text(a).font(.caption).foregroundStyle(Color.ptMuted) }
                             }
                         }
                     }

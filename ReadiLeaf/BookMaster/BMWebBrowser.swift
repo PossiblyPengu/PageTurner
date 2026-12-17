@@ -546,7 +546,7 @@ struct BMWebBrowserView: View {
     }
 
     private func failureView(_ message: String, page: BMWebPage) -> some View {
-        ContentUnavailableView {
+        PTEmpty {
             Label("Couldn’t open \(page.app.name)", systemImage: "wifi.exclamationmark")
         } description: {
             Text(message)
@@ -554,7 +554,7 @@ struct BMWebBrowserView: View {
             Button("Try Again") { page.reload() }
                 .ptButtonStyle(prominent: true)
         }
-        .background(Color(.systemBackground))
+        .background(PTRoom().ignoresSafeArea())
     }
 }
 

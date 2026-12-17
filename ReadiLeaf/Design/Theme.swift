@@ -51,6 +51,14 @@ extension Color {
     static let ptPlum = soft(light: 0x8A7294, dark: 0xB6A0C0)
     static let ptSage = soft(light: 0x748A70, dark: 0xA0B69C)
     static let ptBrick = soft(light: 0xB0675F, dark: 0xD39C95)
+
+    /// Words that say something went wrong — a sign-in refused, a file that would not open: the suite's rust, deep
+    /// enough to be read. 4.8:1 or better on the page, a card and a raised surface, in both rooms (system red is 3.2:1
+    /// on the paper). Also the destructive swipe.
+    static let ptDanger = soft(light: 0xA04A3C, dark: 0xE39A8C)
+    /// Words that ask for a look — a backup not made yet, a step to take first: a deep amber, 4.7:1 or better in both
+    /// rooms (system orange is 2:1 on the paper).
+    static let ptWarning = soft(light: 0x8A5D0C, dark: 0xE0B45C)
 }
 
 extension LinearGradient {
@@ -205,12 +213,23 @@ struct PTIconTile: View {
     var size: CGFloat = 30
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-        return Image(systemName: systemImage)
+        Image(systemName: systemImage)
             .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(.white)
             // a tile says hello as it shows: its symbol bounces once
             .ptSymbolBounceOnAppear(delay: 0.3)
+            .ptTile(size: size, tint: tint)
+    }
+}
+
+/// The tile itself, under any symbol: white ink on the pour, lit at the top corner, deep at the bottom one.
+private struct PTTileSurface: ViewModifier {
+    let size: CGFloat
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        return content
+            .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background {
                 ZStack {
@@ -228,6 +247,13 @@ struct PTIconTile: View {
                 .shadow(color: (tint ?? Color.ptHeroB).opacity(0.4), radius: size * 0.22, y: size * 0.14)
             }
             .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// This symbol on a poured tile `size` points square (`PTIconTile` is the usual way in).
+    func ptTile(size: CGFloat, tint: Color? = nil) -> some View {
+        modifier(PTTileSurface(size: size, tint: tint))
     }
 }
 
@@ -434,32 +460,124 @@ struct PTRoom: View {
 
 // MARK: - Lists
 
-/// A `List` on the room: the canvas behind it, the system's grey gone.
+/// A `List` on the room: the canvas behind it, the system's grey gone, and its rows warm cards (`ptCard`) parted by
+/// hairlines rather than the system's white and grey. A list drawn flat over a cover or a page passes `rows: .clear`.
+/// A row that sets its own `listRowBackground` keeps it: the nearer one wins. (On the `List` itself the row modifiers
+/// do nothing — they have to reach the rows, through the content.)
 struct PTList<Content: View>: View {
+    private let rows: Color
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    init(rows: Color = .ptCard, @ViewBuilder content: () -> Content) {
+        self.rows = rows
+        self.content = content()
+    }
 
     var body: some View {
-        List { content }
-            .scrollContentBackground(.hidden)
-            .background(PTRoom().ignoresSafeArea())
-            .listRowSeparatorTint(Color.ptHairline)
-            .listRowBackground(Color.clear)
+        List {
+            content
+                .listRowBackground(rows)
+                .listRowSeparatorTint(Color.ptHairline)
+        }
+        .scrollContentBackground(.hidden)
+        .background(PTRoom().ignoresSafeArea())
     }
 }
 
-/// A `Form` on the room.
+/// A `Form` on the room, its rows warm cards like `PTList`'s.
 struct PTForm<Content: View>: View {
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
-        Form { content }
-            .scrollContentBackground(.hidden)
-            .background(PTRoom().ignoresSafeArea())
-            .listRowSeparatorTint(Color.ptHairline)
-            .listRowBackground(Color.clear)
+        Form {
+            content
+                .listRowBackground(Color.ptCard)
+                .listRowSeparatorTint(Color.ptHairline)
+        }
+        .scrollContentBackground(.hidden)
+        .background(PTRoom().ignoresSafeArea())
+    }
+}
+
+extension Section where Parent == PTRunningHead, Footer == EmptyView, Content: View {
+    /// A section of a list or a form headed with an eyebrow — the suite's spaced capitals in the seal — in place of
+    /// the system's grey heading: `Section(head: "Reading") { … }`. With a footer, write
+    /// `header: { PTRunningHead(title: …) }`.
+    init(head: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { PTRunningHead(title: head) })
+    }
+}
+
+// MARK: - Nothing to show
+
+/// A screen, or a list, with nothing in it yet: the symbol on a poured tile, the title in the display serif, a muted
+/// line under it, and what to do about it. The suite's own `ContentUnavailableView`, called the same way —
+/// `PTEmpty("No Highlights Yet", systemImage: "highlighter", description: Text(…))`, or with a `Label` and builders.
+struct PTEmpty<Head: View, Detail: View, Actions: View>: View {
+    private let head: Head
+    private let detail: Detail
+    private let actions: Actions
+
+    init(@ViewBuilder label: () -> Head, @ViewBuilder description: () -> Detail,
+         @ViewBuilder actions: () -> Actions) {
+        head = label()
+        detail = description()
+        self.actions = actions()
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 8) {
+                head.labelStyle(PTEmptyLabelStyle())
+                detail
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ptMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            actions
+                .padding(.top, 4)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 24)
+        .frame(maxWidth: 440)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension PTEmpty where Actions == EmptyView {
+    init(@ViewBuilder label: () -> Head, @ViewBuilder description: () -> Detail) {
+        self.init(label: label, description: description, actions: { EmptyView() })
+    }
+}
+
+extension PTEmpty where Head == Label<Text, Image>, Detail == Text?, Actions == EmptyView {
+    init(_ title: String, systemImage: String, description: Text? = nil) {
+        self.init(label: { Label(title, systemImage: systemImage) }, description: { description })
+    }
+
+    /// A search that found nothing — `ContentUnavailableView.search(text:)`'s words, on the suite's tile.
+    static func search(text: String) -> PTEmpty {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return PTEmpty(query.isEmpty ? "No Results" : "No Results for “\(query)”", systemImage: "magnifyingglass",
+                       description: Text("Check the spelling or try a new search."))
+    }
+}
+
+/// An empty state's label: its symbol on a poured tile, its title in the display serif under it.
+private struct PTEmptyLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 14) {
+            configuration.icon
+                .font(.system(size: 26, weight: .semibold))
+                .ptTile(size: 56)
+            configuration.title
+                .font(.ptDisplay(.title3))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

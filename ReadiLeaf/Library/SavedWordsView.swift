@@ -80,10 +80,10 @@ struct SavedWordsView: View {
                             Text(meaning).font(.subheadline)
                         }
                         if let definition = entry.word.definition, !definition.isEmpty {
-                            Text(definition).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                            Text(definition).font(.subheadline).foregroundStyle(Color.ptMuted).lineLimit(3)
                         }
                         if let context = entry.word.context {
-                            Text(context).font(.footnote.italic()).foregroundStyle(.secondary).lineLimit(3)
+                            Text(context).font(.footnote.italic()).foregroundStyle(Color.ptMuted).lineLimit(3)
                         }
                         Text([entry.book.title, entry.word.chapter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption)
@@ -110,11 +110,11 @@ struct SavedWordsView: View {
         }
         .overlay {
             if all.isEmpty {
-                ContentUnavailableView(
+                PTEmpty(
                     "No Saved Words", systemImage: "character.book.closed",
                     description: Text("Select a word in a book and choose Save Word."))
             } else if shown.isEmpty {
-                ContentUnavailableView.search(text: query)
+                PTEmpty.search(text: query)
             }
         }
         .ptSoftScrollEdges()
@@ -220,7 +220,7 @@ struct WordReviewView: View {
                         .controlSize(.large)
                     }
                 } else {
-                    ContentUnavailableView(
+                    PTEmpty(
                         "All Done", systemImage: "checkmark.circle",
                         description: Text(again == 0 ? "\(known) known." : "\(known) known, \(again) gone over again."))
                 }
@@ -249,10 +249,10 @@ struct WordReviewView: View {
                     Text(meaning).font(.title3)
                 }
                 if let definition = entry.word.definition, !definition.isEmpty {
-                    Text(definition).font(.body).foregroundStyle(.secondary)
+                    Text(definition).font(.body).foregroundStyle(Color.ptMuted)
                 }
                 if let context = entry.word.context {
-                    Text(context).font(.callout.italic()).foregroundStyle(.secondary)
+                    Text(context).font(.callout.italic()).foregroundStyle(Color.ptMuted)
                 }
                 HStack {
                     Text(entry.book.title).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
@@ -264,7 +264,7 @@ struct WordReviewView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .ptCard(cornerRadius: 18)
     }
 
     private func grade(_ entry: SavedWordsView.Entry, knew: Bool) {

@@ -50,7 +50,7 @@ struct BMInboxView: View {
     private var content: some View {
         Group {
             if store.items.isEmpty {
-                ContentUnavailableView(
+                PTEmpty(
                     "No notifications",
                     systemImage: "bell",
                     description: Text("Messages, suggestions and news from the other apps show up here."))
@@ -85,7 +85,7 @@ struct BMInboxView: View {
                     .font(.subheadline.weight(item.read ? .regular : .semibold))
                 Text(item.body)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(3)
                 Text(BMInbox.ago(item.at, now: now))
                     .font(.caption)

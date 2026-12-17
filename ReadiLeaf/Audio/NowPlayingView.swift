@@ -239,7 +239,7 @@ struct NowPlayingView: View {
             if !player.bookAuthor.isEmpty {
                 Text(player.bookAuthor)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
             }
             if let chapter = shownChapter, player.chapters.count > 1 {
@@ -298,7 +298,7 @@ struct NowPlayingView: View {
             }
         }
         .font(.ptFolio(.caption))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.ptMuted)
         .padding(.horizontal, 32)
     }
 
@@ -542,7 +542,7 @@ private struct ChapterListSheet: View {
                                     .lineLimit(2)
                                 Text(Self.format(chapter.length))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.ptMuted)
                             }
                             Spacer(minLength: 8)
                             if current {
@@ -552,7 +552,7 @@ private struct ChapterListSheet: View {
                             }
                             Text(Self.format(chapter.start))
                                 .font(.callout.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                     }
                     .id(chapter.id)
@@ -599,7 +599,7 @@ private struct ClipListSheet: View {
             .listStyle(.plain)
             .overlay {
                 if player.clips.isEmpty {
-                    ContentUnavailableView(
+                    PTEmpty(
                         "No Marks", systemImage: "bookmark",
                         description: Text("Use Mark in the player to keep your place with a note."))
                 }
@@ -634,10 +634,10 @@ private struct ClipRow: View {
                 HStack {
                     Text(time).font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(Color.ptAccent)
                     if let chapter = clip.chapter {
-                        Text(chapter).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(chapter).font(.subheadline).foregroundStyle(Color.ptMuted).lineLimit(1)
                     }
                     Spacer()
-                    Image(systemName: "play.circle").foregroundStyle(.secondary)
+                    Image(systemName: "play.circle").foregroundStyle(Color.ptMuted)
                 }
                 .contentShape(Rectangle())
             }

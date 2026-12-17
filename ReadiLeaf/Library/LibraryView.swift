@@ -396,7 +396,7 @@ struct LibraryView: View {
     /// Nothing on this shelf — or nothing at all — with the way out of it.
     private var emptyShelf: some View {
         let filtered = activeShelfKey != Self.allKey || authorFilter != nil
-        return ContentUnavailableView {
+        return PTEmpty {
             Label(activeShelfKey == "~audio" ? "No Audiobooks" : "No Books",
                   systemImage: activeShelfKey == "~audio" ? "headphones" : "book.closed")
         } description: {
@@ -438,13 +438,13 @@ struct LibraryView: View {
                      ? "Looking through \(finder.looked) of \(finder.looking) books…"
                      : "Looking through your books…")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 30)
         } else if finder.hits.isEmpty {
             // only once the looking is over: a query still being looked through has found nothing *yet*
-            ContentUnavailableView.search(text: finder.answered)
+            PTEmpty.search(text: finder.answered)
                 .padding(.top, 30)
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -459,7 +459,7 @@ struct LibraryView: View {
                 if finder.searching {
                     Text("Found in \(finder.looked) of \(finder.looking) books so far.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             }
         }
@@ -473,12 +473,12 @@ struct LibraryView: View {
                 Spacer(minLength: 8)
                 Text("\(Int((min(max(hit.progression, 0), 1) * 100).rounded()))%")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .monospacedDigit()
             }
             Text(passage(hit))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .lineLimit(3)
             if let chapter = hit.chapter {
                 Text(chapter).font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
@@ -551,7 +551,7 @@ struct LibraryView: View {
             if !note.isEmpty {
                 Text(note)
                     .font(.footnote.italic())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
             }
@@ -589,7 +589,7 @@ struct LibraryView: View {
                 Spacer(minLength: 8)
                 Text(series.finished == series.volumes ? "All \(series.volumes) read" : "\(series.finished) of \(series.volumes) read")
                     .font(.ptFolio(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             .accessibilityElement(children: .combine)
             .padding(.horizontal, 18)
@@ -848,7 +848,7 @@ struct LibraryView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
+        PTEmpty {
             Label("No Books Yet", systemImage: "books.vertical")
         } description: {
             Text("Tap + to add books.")
@@ -1283,7 +1283,7 @@ private struct SelectBarScroller<Content: View>: View {
                 if more {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .padding(.trailing, 6)
                         // a signpost, not a button: the row itself is what is swiped
                         .allowsHitTesting(false)

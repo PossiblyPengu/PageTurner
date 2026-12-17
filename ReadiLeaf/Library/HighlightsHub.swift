@@ -111,7 +111,7 @@ struct HighlightsHubView: View {
                             Label("Another", systemImage: "shuffle")
                         }
                     } header: {
-                        Text("Revisit")
+                        PTRunningHead(title: "Revisit")
                     }
                 }
                 if groupedByBook {
@@ -123,22 +123,22 @@ struct HighlightsHubView: View {
                                 }
                             }
                         } header: {
-                            Text(groupHeading(part))
+                            PTRunningHead(title: groupHeading(part))
                         }
                     }
                 } else {
-                    Section(shown.count == 1 ? "1 highlight" : "\(shown.count) highlights") {
+                    Section(head: shown.count == 1 ? "1 highlight" : "\(shown.count) highlights") {
                         ForEach(shown) { item in highlightRow(item) }
                     }
                 }
             }
             .overlay {
                 if all.isEmpty {
-                    ContentUnavailableView(
+                    PTEmpty(
                         "No Highlights Yet", systemImage: "highlighter",
                         description: Text("Select text in a book and choose Highlight."))
                 } else if shown.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    PTEmpty.search(text: query)
                 }
             }
             .ptSoftScrollEdges()
@@ -328,7 +328,7 @@ struct HighlightsHubView: View {
                         Capsule().fill(HighlightColor(saved: item.highlight.color).color).frame(width: 4)
                     }
                 if let note = item.highlight.note, !note.isEmpty {
-                    Text(note).font(.footnote.italic()).foregroundStyle(.secondary).lineLimit(3)
+                    Text(note).font(.footnote.italic()).foregroundStyle(Color.ptMuted).lineLimit(3)
                 }
                 Text([item.book.title, item.highlight.chapter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
@@ -402,7 +402,7 @@ private struct HighlightNoteSheet: View {
                             Capsule().fill(color.color).frame(width: 4)
                         }
                 }
-                Section("Colour") {
+                Section(head: "Colour") {
                     HStack(spacing: 14) {
                         ForEach(HighlightColor.allCases) { choice in
                             Button { color = choice } label: {
@@ -424,7 +424,7 @@ private struct HighlightNoteSheet: View {
                     }
                     .padding(.vertical, 2)
                 }
-                Section("Note") {
+                Section(head: "Note") {
                     TextField("Add a note", text: $note, axis: .vertical)
                         .lineLimit(3...8)
                 }

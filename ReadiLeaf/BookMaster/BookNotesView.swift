@@ -15,10 +15,10 @@ struct BookNotesView: View {
     var body: some View {
         NavigationStack {
             PTList {
-                Section("Comments") {
+                Section(head: "Comments") {
                     if let thread {
                         if thread.comments.isEmpty {
-                            Text("Nothing said yet").foregroundStyle(.secondary)
+                            Text("Nothing said yet").foregroundStyle(Color.ptMuted)
                         }
                         ForEach(thread.comments) { comment in
                             commentRow(comment, mine: comment.userId == thread.you)
@@ -27,20 +27,20 @@ struct BookNotesView: View {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                 }
-                Section("Add a comment") {
+                Section(head: "Add a comment") {
                     TextField("Say something about this book", text: $draft, axis: .vertical)
                         .lineLimit(1...5)
                     Button("Post") { Task { await post() } }
                         .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                Section("Suggest it") {
+                Section(head: "Suggest it") {
                     TextField("Optional note", text: $note, axis: .vertical)
                         .lineLimit(1...3)
                     Button("Suggest to the other reader") { Task { await suggest() } }
                         .disabled(sending)
                 }
-                if let info { Section { Text(info).foregroundStyle(.secondary) } }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
+                if let info { Section { Text(info).foregroundStyle(Color.ptMuted) } }
+                if let error { Section { Text(error).foregroundStyle(Color.ptDanger) } }
             }
             .ptSoftScrollEdges()
             .navigationTitle(book.title)
@@ -58,7 +58,7 @@ struct BookNotesView: View {
             HStack {
                 Text(mine ? "You" : comment.displayName).font(.subheadline.weight(.semibold))
                 if let at = comment.atPercent {
-                    Text("at \(Int(at.rounded()))%").font(.caption).foregroundStyle(.secondary)
+                    Text("at \(Int(at.rounded()))%").font(.caption).foregroundStyle(Color.ptMuted)
                 }
             }
             if let content = comment.content {
@@ -67,7 +67,7 @@ struct BookNotesView: View {
                 // left further on than you have read — sealed, not hidden
                 Label("Sealed until you get further in", systemImage: "lock.fill")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
         }
         .padding(.vertical, 2)

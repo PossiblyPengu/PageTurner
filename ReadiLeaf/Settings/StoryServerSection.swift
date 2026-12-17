@@ -8,7 +8,7 @@ struct StoryServerSection: View {
         Section {
             Toggle("Summarize What Apple Won’t", isOn: $allowed)
         } header: {
-            Text("The Story So Far")
+            PTRunningHead(title: "The Story So Far")
         } footer: {
             Text(Self.about)
         }

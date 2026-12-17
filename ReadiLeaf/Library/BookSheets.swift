@@ -105,7 +105,7 @@ struct BookDetailSheet: View {
                 }
                 Text(progressText)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .monospacedDigit()
                 Button("Cancel Download", action: onCancelDownload)
                     .font(.footnote)
@@ -119,7 +119,7 @@ struct BookDetailSheet: View {
                     Text("Waiting to download")
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 Button("Cancel Download", action: onCancelDownload)
                     .font(.footnote)
                     .buttonStyle(.borderless)
@@ -129,7 +129,7 @@ struct BookDetailSheet: View {
             VStack(spacing: 10) {
                 Text(downloadState?.failure ?? "The download did not finish.")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ptDanger)
                     .multilineTextAlignment(.center)
                 Button(action: onDownload) {
                     HStack(spacing: 8) {
@@ -164,7 +164,7 @@ struct BookDetailSheet: View {
                 .ptButtonStyle(prominent: true)
                 .controlSize(.large)
                 if let line = downloadSizeLine {
-                    Text(line).font(.footnote).foregroundStyle(.secondary)
+                    Text(line).font(.footnote).foregroundStyle(Color.ptMuted)
                 }
             }
         }
@@ -187,7 +187,7 @@ struct BookDetailSheet: View {
                     ? "It may have been deleted or moved in the Files app. Find it to read on: your place, highlights and notes are kept."
                     : "Its files may have been deleted or moved in the Files app. Add it again, or remove it."))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .multilineTextAlignment(.center)
             if relinkable {
                 Button { findingFile = true } label: {
@@ -226,7 +226,7 @@ struct BookDetailSheet: View {
                     if !made {
                         Text("Words flow like a book’s; pictures and the page layout are left out.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                 }
             }
@@ -281,7 +281,7 @@ struct BookDetailSheet: View {
                         Button { router.librarySearch = book.author } label: {
                             Text(book.author)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows this author’s books in the library")
@@ -290,7 +290,7 @@ struct BookDetailSheet: View {
                     if book.setAside {
                         Label("Set Aside", systemImage: "book.closed")
                             .font(.ptFolio(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -300,7 +300,7 @@ struct BookDetailSheet: View {
                             PTRibbon(fraction: p)
                             Text("\(Int((p * 100).rounded()))%")
                                 .font(.ptFolio(.caption))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                         // the book's own print pages, under the percent — a tap takes a number and goes there
                         if let line = pageLine {
@@ -319,7 +319,7 @@ struct BookDetailSheet: View {
                     Button { showPlan = true } label: {
                         Text(planLine ?? "Finish By…")
                             .font(.ptFolio(.caption))
-                            .foregroundStyle(planLine == nil ? Color.ptMuted : Color.secondary)
+                            .foregroundStyle(planLine == nil ? Color.ptMuted : Color.primary)
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint(planLine == nil
@@ -407,7 +407,7 @@ struct BookDetailSheet: View {
         VStack(spacing: 4) {
             Text("Earlier Covers")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -463,7 +463,7 @@ struct BookDetailSheet: View {
             HStack {
                 Text("Status").foregroundStyle(.primary)
                 Spacer()
-                Text(statusText).foregroundStyle(.secondary)
+                Text(statusText).foregroundStyle(Color.ptMuted)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
@@ -548,13 +548,13 @@ struct BookDetailSheet: View {
                     Section {
                         HStack(spacing: 10) {
                             ProgressView()
-                            Text("Looking up details…").foregroundStyle(.secondary)
+                            Text("Looking up details…").foregroundStyle(Color.ptMuted)
                         }
                     }
                 } else if book.author.isEmpty {
                     Section {
                         Label("The author is missing.", systemImage: "info.circle")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                         Button("Find Details") { editing = true }
                     }
                 }
@@ -704,7 +704,7 @@ private struct KeptCover: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color.secondary.opacity(image == nil ? 0.15 : 0)
+        Color.ptRaised.opacity(image == nil ? 1 : 0)
             .overlay {
                 if let image {
                     Image(uiImage: image)
@@ -823,7 +823,7 @@ struct FinishBySheet: View {
                 Section {
                     DatePicker("Finish by", selection: $due, displayedComponents: .date)
                 } header: {
-                    Text("Date")
+                    PTRunningHead(title: "Date")
                 } footer: {
                     Text(planFooter)
                 }
@@ -955,11 +955,11 @@ struct BookEditSheet: View {
                     TextField("Number in the series", text: $seriesNumber)
                         .keyboardType(.decimalPad)
                 } header: {
-                    Text("Series")
+                    PTRunningHead(title: "Series")
                 } footer: {
                     Text("A number like 2 or 2.5 puts it in order with the others.")
                 }
-                Section("Description") {
+                Section(head: "Description") {
                     TextField("A few lines about the book", text: $summary, axis: .vertical)
                         .lineLimit(3...10)
                 }
@@ -1033,7 +1033,7 @@ struct BookEditSheet: View {
                             .font(.subheadline.weight(.medium))
                         Text("Saved with the book.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                         Button("Undo") {
                             pickedCovers = []
                             pickedImage = nil
@@ -1061,7 +1061,7 @@ struct BookEditSheet: View {
                 }
             }
         } header: {
-            Text("Cover")
+            PTRunningHead(title: "Cover")
         } footer: {
             Text("A match fills the fields and the cover at once.")
         }
@@ -1340,7 +1340,7 @@ struct BookLookupSheet: View {
                 ProgressView()
                 Text(searchingLine)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if let candidates {
@@ -1377,7 +1377,7 @@ struct BookLookupSheet: View {
                 ? "Tap a jacket to see it full size — the book's words stay as they are."
                 : "Tap a cover to take its details — the jacket comes with it.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
     }
 
@@ -1385,7 +1385,7 @@ struct BookLookupSheet: View {
     private func nothing(_ title: String, _ detail: String) -> some View {
         VStack(spacing: 6) {
             Text(title).font(.headline)
-            Text(detail).font(.footnote).foregroundStyle(.secondary)
+            Text(detail).font(.footnote).foregroundStyle(Color.ptMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 26)
@@ -1415,10 +1415,10 @@ struct BookLookupSheet: View {
                         if set.editions.contains(where: isCurrent) {
                             Text("Current")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.ptOnAccent)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.ptAccent, in: Capsule())
+                                .background(LinearGradient.ptGem, in: Capsule())
                                 .padding(6)
                         }
                     }
@@ -1448,7 +1448,7 @@ struct BookLookupSheet: View {
                     }
                     .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                 Text(c.title).font(.caption.weight(.medium)).lineLimit(2)
-                Text(c.authors).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(c.authors).font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
                 Text([c.year, c.pages.map { "\($0) pages" } ?? "", sourceKeys(c).joined(separator: " · ")].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption2).foregroundStyle(Color.ptMuted).lineLimit(1)
             }
@@ -1586,10 +1586,10 @@ struct BookLookupSheet: View {
         Button(action: action) {
             Text(name)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(active ? Color.white : Color.primary)
+                .foregroundStyle(active ? Color.ptOnAccent : Color.primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(active ? Color.ptAccent : Color.secondary.opacity(0.15), in: Capsule())
+                .background(active ? Color.ptAccent : Color.ptRaised, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -1712,7 +1712,7 @@ private struct CoverPreviewSheet: View {
                     .multilineTextAlignment(.center)
                 if !shown.authors.isEmpty {
                     Text(shown.authors)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 Text([shown.year,
                       ([shown.source] + shown.contributors).filter { !$0.contains("BookMaster") }.joined(separator: " · ")]

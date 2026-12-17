@@ -11,6 +11,8 @@ struct ReaderView: View {
     /// another is still going away is refused by iOS.
     @State private var editAfterContents: Highlight?
     @State private var showSettings = false
+    /// The book's colour, on the glass of the controls over the page (`ptGlassTint`).
+    @State private var chromeTint: Color?
     @State private var showVoices = false
     @State private var showGoTo = false
     /// The field for a page number (`GoToPageSheet`) — the footer's page, for a book that gives its print pages.
@@ -118,7 +120,13 @@ struct ReaderView: View {
                         }
                     }
                 }
+                // the controls over the page take the book's colour — its cover's, or its jacket's — as a breath on the
+                // glass, as Now Playing and Book Info take it on their backdrops
+                .ptGlassTint(chromeTint)
             }
+        }
+        .task(id: model.book.id) {
+            chromeTint = BookCoverView.tint(for: model.book, cover: library.coverThumbnail(for: model.book, maxPixels: 160))
         }
         .statusBarHidden(!model.showChrome)
         // the book fills the tab while it is read — the bar returns with the rest of the chrome
@@ -434,7 +442,7 @@ struct ReaderView: View {
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.largeTitle)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                 Text(message)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -446,7 +454,7 @@ struct ReaderView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemBackground).ignoresSafeArea())
+            .background(PTRoom().ignoresSafeArea())
         }
     }
 
@@ -944,7 +952,7 @@ struct ReaderView: View {
                             Section {
                                 highlightsHeader
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.ptMuted)
                                     .listRowSeparator(.hidden)
                                 ForEach(model.book.highlights.sorted { ($0.progression ?? 0) < ($1.progression ?? 0) }) { hl in
                                     highlightRow(hl)
@@ -972,7 +980,7 @@ struct ReaderView: View {
                                                 if let p = bm.progression {
                                                     Text("\(Int((p * 100).rounded()))% through")
                                                         .font(.caption)
-                                                        .foregroundStyle(.secondary)
+                                                        .foregroundStyle(Color.ptMuted)
                                                 }
                                             }
                                         } icon: {
@@ -1043,7 +1051,7 @@ struct ReaderView: View {
                     if let note = hl.note, !note.isEmpty {
                         Text(note)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                             .lineLimit(2)
                     }
                 }
@@ -1450,7 +1458,7 @@ private struct SearchResultsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.ptMuted)
                 TextField("Search this book", text: $query)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
@@ -1459,19 +1467,19 @@ private struct SearchResultsView: View {
                 if model.searchInFlight { ProgressView() }
                 if !query.isEmpty {
                     Button { query = ""; focused = true } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.ptMuted)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
                 }
             }
             .padding(10)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color.ptRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding([.horizontal, .top])
 
             if !model.searchResults.isEmpty {
                 Text(model.searchResults.count >= 200 ? "200+ matches" : "\(model.searchResults.count) \(model.searchResults.count == 1 ? "match" : "matches")")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.ptMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal).padding(.top, 8)
             }
@@ -1490,7 +1498,7 @@ private struct SearchResultsView: View {
                                 + Text(highlight).bold().foregroundColor(.primary)
                                 + Text(" \((locator.text.after ?? "").trimmingCharacters(in: .whitespaces))…"))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                                 .lineLimit(2)
                         }
                     }
@@ -1502,11 +1510,11 @@ private struct SearchResultsView: View {
                 let trimmed = query.trimmingCharacters(in: .whitespaces)
                 if model.searchFailed {
                     Text("This book can’t be searched.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 } else if !model.searchInFlight, model.searchResults.isEmpty, !trimmed.isEmpty,
                           model.searchedQuery == trimmed {
                     Text("No matches")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             }
         }

@@ -169,7 +169,7 @@ struct ReadingNowView: View {
 
     /// Nothing has been begun: the room is empty, and says what would stand in it.
     private var empty: some View {
-        ContentUnavailableView {
+        PTEmpty {
             Label("Nothing in progress", systemImage: "book")
         } description: {
             Text("Open a book from your library and it waits for you here.")
@@ -193,7 +193,7 @@ struct ReadingNowView: View {
                 Text("Highlights & saved words").font(.ptDisplay(.headline))
                 Text("\(notesCount) across your books")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)

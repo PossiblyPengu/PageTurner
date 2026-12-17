@@ -31,7 +31,7 @@ struct ReadingHistorySheet: View {
         return NavigationStack {
             Group {
                 if history.isEmpty {
-                    ContentUnavailableView {
+                    PTEmpty {
                         Label("Not Read Here Yet", systemImage: "clock")
                     } description: {
                         Text("This book has not been opened on this iPhone, so there is no history to show. What you read here stays on the phone.")
@@ -45,17 +45,14 @@ struct ReadingHistorySheet: View {
                             Section {
                                 ForEach(day.sittings) { sitting in row(sitting) }
                             } header: {
-                                HStack {
-                                    Text(Self.dayTitle(day.date))
-                                    Spacer(minLength: 8)
-                                    Text(ReadingStats.duration(minutes: day.minutes))
-                                }
+                                PTRunningHead(title: Self.dayTitle(day.date),
+                                              folio: ReadingStats.duration(minutes: day.minutes))
                             }
                         }
                         Section {
                             Text("These sittings are kept on this iPhone and are not sent anywhere.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.ptMuted)
                         }
                     }
                 }
@@ -81,14 +78,14 @@ struct ReadingHistorySheet: View {
                         .font(.ptFigure(.title2))
                     Text("over \(history.sittings.count) \(history.sittings.count == 1 ? "sitting" : "sittings") on \(history.days == 1 ? "1 day" : "\(history.days) days")")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 Spacer(minLength: 0)
             }
             if history.listenMinutes > 0 {
                 Text("\(ReadingStats.duration(minutes: history.listenMinutes)) of it listened to")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             if let first = history.first, let last = history.last {
                 Divider().opacity(0.5)
@@ -111,7 +108,7 @@ struct ReadingHistorySheet: View {
                     .font(.subheadline.weight(.medium))
                 Text(sitting.audio ? "Listened" : "Read")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
@@ -124,7 +121,7 @@ struct ReadingHistorySheet: View {
                         .foregroundStyle(Color.ptMuted)
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.ptMuted)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(sitting.date.formatted(date: .abbreviated, time: .shortened)), \(sitting.audio ? "listened to" : "read"), \(ReadingStats.duration(minutes: sitting.minutes))\(sitting.stoppedText.isEmpty ? "" : ", stopped at \(sitting.stoppedText)")")

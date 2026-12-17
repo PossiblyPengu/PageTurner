@@ -95,7 +95,7 @@ struct BMWrappedPage: View {
                     HStack(alignment: .top, spacing: 12) {
                         PTIconTile(systemImage: line.symbol, size: 32)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(line.title).font(.caption).foregroundStyle(.secondary)
+                            Text(line.title).font(.caption).foregroundStyle(Color.ptMuted)
                             Text(line.mark.title).font(.subheadline.weight(.semibold))
                             if let detail = line.mark.detail {
                                 Text(detail).font(.caption).foregroundStyle(Color.ptMuted)
@@ -126,7 +126,7 @@ struct BMWrappedPage: View {
                 if let busiest, busiest.pages > 0 {
                     Text("Most pages in \(BMNumber.month(busiest.month)): \(BMNumber.grouped(busiest.pages))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             }
             .padding(14)

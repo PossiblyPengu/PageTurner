@@ -186,6 +186,7 @@ shot 09d-settings-chat 10 -PTDebugSeed 1 -PTDebugLinked 1 -PTDebugScreen setting
 shot 09e-settings-reading 10 -PTDebugScreen settings -PTDebugSettingsPush reading
 shot 09f-settings-library 10 -PTDebugScreen settings -PTDebugSettingsPush library
 shot 09g-settings-backup 10 -PTDebugScreen settings -PTDebugSettingsPush backup
+shot 09h-settings-goals 10 -PTDebugScreen settings -PTDebugSettingsPush goals
 shot 10-player 8 -PTDebugScreen player
 shot 10b-player-chapters 12 -PTDebugScreen player -PTDebugPlayerSheet chapters
 shot 11-reader 14 -PTDebugScreen reader -PTDebugKeepChrome 1

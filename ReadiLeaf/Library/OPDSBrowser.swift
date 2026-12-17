@@ -170,17 +170,17 @@ struct OPDSCatalogsView: View {
                 Section {
                     Text("A Calibre server’s /opds address, or any OPDS feed.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             } else {
-                Section("Your catalogues") {
+                Section(head: "Your catalogues") {
                     ForEach(store.catalogs) { catalog in
                         NavigationLink {
                             OPDSFeedView(client: OPDSClient(catalog: catalog), url: catalog.url, title: catalog.name)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(catalog.name)
-                                Text(catalog.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(catalog.url.absoluteString).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
                             }
                         }
                     }
@@ -189,7 +189,7 @@ struct OPDSCatalogsView: View {
                     }
                 }
             }
-            Section("Suggestions") {
+            Section(head: "Suggestions") {
                 Button {
                     _ = store.add(name: "Project Gutenberg", address: "https://m.gutenberg.org/ebooks.opds/", username: "", password: "")
                 } label: {
@@ -230,9 +230,9 @@ private struct AddCatalogSheet: View {
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                 } footer: {
-                    if invalid { Text("That doesn’t look like an address.").foregroundStyle(.red) }
+                    if invalid { Text("That doesn’t look like an address.").foregroundStyle(Color.ptDanger) }
                 }
-                Section("Sign in (if the server asks)") {
+                Section(head: "Sign in (if the server asks)") {
                     TextField("Username", text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -298,7 +298,7 @@ struct OPDSFeedView: View {
         }
         .overlay {
             if let error, entries.isEmpty {
-                ContentUnavailableView {
+                PTEmpty {
                     Label("Couldn’t open this", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error)
@@ -306,7 +306,7 @@ struct OPDSFeedView: View {
                     Button("Try Again") { Task { await load() } }
                 }
             } else if !loading, shown.isEmpty {
-                ContentUnavailableView(results == nil ? "Nothing here" : "No results", systemImage: "books.vertical")
+                PTEmpty(results == nil ? "Nothing here" : "No results", systemImage: "books.vertical")
             }
         }
         .ptSoftScrollEdges()
@@ -336,14 +336,14 @@ struct OPDSFeedView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title).font(.body.weight(.medium)).lineLimit(2)
-                if !entry.author.isEmpty { Text(entry.author).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !entry.author.isEmpty { Text(entry.author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1) }
                 if let format = entry.downloads.first?.fileExtension {
                     Text(format.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Color.ptMuted)
                 }
             }
             Spacer(minLength: 8)
             if added.contains(entry.id) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Added")
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.ptAccent).accessibilityLabel("Added")
             } else if busy.contains(entry.id) {
                 ProgressView()
             } else {

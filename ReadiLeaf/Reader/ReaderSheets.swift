@@ -159,11 +159,11 @@ struct GoToPageSheet: View {
                     .accessibilityLabel("Page")
                 Text("of \(count)")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                 // the room for why a number was not taken, kept so the field above does not move as it is said
                 Text(refusal ?? " ")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ptDanger)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .accessibilityHidden(refusal == nil)
@@ -257,7 +257,7 @@ struct HighlightEditorSheet: View {
                             Capsule().fill(color.color).frame(width: 4)
                         }
                 }
-                Section("Colour") {
+                Section(head: "Colour") {
                     HStack(spacing: 14) {
                         ForEach(HighlightColor.allCases) { choice in
                             Button { color = choice } label: {
@@ -279,7 +279,7 @@ struct HighlightEditorSheet: View {
                     }
                     .padding(.vertical, 2)
                 }
-                Section("Note") {
+                Section(head: "Note") {
                     TextField("Add a note", text: $note, axis: .vertical)
                         .lineLimit(3...8)
                 }
@@ -322,7 +322,7 @@ struct HighlightEditorSheet: View {
                 } footer: {
                     if let delivery {
                         Text(delivery.message)
-                            .foregroundStyle(delivery == .failed ? Color.red : Color.secondary)
+                            .foregroundStyle(delivery == .failed ? Color.ptDanger : Color.ptMuted)
                     }
                 }
             }

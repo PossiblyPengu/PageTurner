@@ -125,19 +125,19 @@ struct PronunciationListView: View {
     var body: some View {
         PTList {
             if store.entries.isEmpty {
-                ContentUnavailableView(
+                PTEmpty(
                     "No Words Taught Yet",
                     systemImage: "character.bubble",
                     description: Text("Select a word and choose Pronounce, or add one here."))
             }
             if !everyBook.isEmpty {
-                Section("Every Book") {
+                Section(head: "Every Book") {
                     ForEach(everyBook) { row($0) }
                         .onDelete { remove($0, from: everyBook) }
                 }
             }
             ForEach(books) { group in
-                Section(group.title) {
+                Section(head: group.title) {
                     ForEach(group.entries) { row($0) }
                         .onDelete { remove($0, from: group.entries) }
                 }

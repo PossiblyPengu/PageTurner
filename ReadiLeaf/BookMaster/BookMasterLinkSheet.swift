@@ -27,7 +27,7 @@ struct BookMasterLinkSheet: View {
                     ProgressView().controlSize(.large)
                 }
                 if let failure {
-                    ContentUnavailableView {
+                    PTEmpty {
                         Label("Couldn’t reach BookMaster", systemImage: "wifi.exclamationmark")
                     } description: {
                         Text(failure)
@@ -39,7 +39,7 @@ struct BookMasterLinkSheet: View {
                         }
                         .ptButtonStyle(prominent: true)
                     }
-                    .background(Color(.systemBackground))
+                    .background(PTRoom().ignoresSafeArea())
                 }
             }
             .navigationTitle("Link BookMaster")

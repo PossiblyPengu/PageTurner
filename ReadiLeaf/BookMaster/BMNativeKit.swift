@@ -118,7 +118,7 @@ struct BMFailure: View {
                 .font(.headline)
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .multilineTextAlignment(.center)
             Button("Try Again", action: retry)
                 .ptButtonStyle(prominent: true)
@@ -145,7 +145,7 @@ struct BMFigure: View {
                 }
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
             }
             Text(value)
@@ -177,12 +177,12 @@ struct BMGoalCard: View {
                 }
                 Text("\(Int((goal.progress * 100).rounded()))%")
                     .font(.ptFolio(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             PTRibbon(fraction: goal.progress)
             Text(goal.figure)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
         .padding(14)
         .ptCard(cornerRadius: 18)
@@ -233,7 +233,7 @@ struct BMRowCard: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 if let author = row.author, !author.isEmpty {
-                    Text(author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
                 }
                 HStack(spacing: 6) {
                     BMStatusBadge(status: row.status)
@@ -245,7 +245,7 @@ struct BMRowCard: View {
                                                                             percent: row.percent, audio: row.isAudio)) {
                         Text(percent)
                             .font(.ptFolio(.caption2))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                 }
             }

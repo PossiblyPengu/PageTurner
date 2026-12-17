@@ -101,12 +101,12 @@ struct BMTodayPage: View {
                     BMCover(urls: row.coverURLs, title: row.title, author: row.author, width: 58)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(row.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                        if let author = row.author { Text(author).font(.caption).foregroundStyle(.secondary) }
+                        if let author = row.author { Text(author).font(.caption).foregroundStyle(Color.ptMuted) }
                         PTRibbon(fraction: percent / 100)
                             .padding(.top, 4)
                         Text(BMPercent.label(percent) ?? "Just started")
                             .font(.ptFolio(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     Spacer(minLength: 0)
                 }

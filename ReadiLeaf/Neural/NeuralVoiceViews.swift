@@ -16,7 +16,7 @@ struct SavedVoicesView: View {
     var body: some View {
         Group {
             if store.installedVoices.isEmpty {
-                ContentUnavailableView(
+                PTEmpty(
                     "No Saved Voices", systemImage: "arrow.down.circle",
                     description: Text("Neural voices you download are kept here, so they work offline."))
             } else {
@@ -52,7 +52,7 @@ struct SavedVoicesView: View {
                   voice.speakers > 1 ? "\(voice.speakers) speakers" : nil]
                 .compactMap { $0 }.joined(separator: " · "))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
         if voice.speakers > 1 {
             NavigationLink {

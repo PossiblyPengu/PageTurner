@@ -137,7 +137,7 @@ struct BMWebTabContent: View {
     }
 
     private func failureView(_ message: String) -> some View {
-        ContentUnavailableView {
+        PTEmpty {
             Label("Couldn’t open BookMaster", systemImage: "wifi.exclamationmark")
         } description: {
             Text(message)
@@ -145,7 +145,7 @@ struct BMWebTabContent: View {
             Button("Try Again") { page.reload() }
                 .ptButtonStyle(prominent: true)
         }
-        .background(Color(.systemBackground))
+        .background(PTRoom().ignoresSafeArea())
     }
 }
 

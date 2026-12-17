@@ -126,16 +126,16 @@ struct FinishedBookSheet: View {
                     .font(.headline)
                     .lineLimit(2)
                 if !current.author.isEmpty {
-                    Text(current.author).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(current.author).font(.subheadline).foregroundStyle(Color.ptMuted).lineLimit(1)
                 }
                 if let summary {
                     Text(summary.line).font(.caption.weight(.medium)).padding(.top, 2)
                     Text("Started \(summary.started.formatted(date: .abbreviated, time: .omitted))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 if let keptLine {
-                    Text(keptLine).font(.caption2).foregroundStyle(.secondary)
+                    Text(keptLine).font(.caption2).foregroundStyle(Color.ptMuted)
                 }
             }
             Spacer(minLength: 0)
@@ -154,17 +154,17 @@ struct FinishedBookSheet: View {
                 BookCoverView(book: next, cover: library.coverThumbnail(for: next, maxPixels: 180), showsBadges: false)
                     .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(caption).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
                     Text(next.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                     if let detail {
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                        Text(detail).font(.caption).foregroundStyle(Color.ptMuted)
                     }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
             .padding(12)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Color.ptRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -198,7 +198,7 @@ struct FinishedBookSheet: View {
             // rated whether or not BookMaster is linked: kept with the book either way
             Text(Self.canRate(current) ? "Your rating goes to BookMaster." : "Kept with the book.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
         }
     }
 
@@ -221,7 +221,7 @@ struct FinishedBookSheet: View {
                  ? "The book stays in your library, with your place and notes, and can be downloaded again from Google Drive."
                  : "The book stays in your library, with your place, highlights and notes. Give it the file again to read it again.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .multilineTextAlignment(.center)
             Button(role: .destructive) {
                 confirmRemove = true

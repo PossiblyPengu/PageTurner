@@ -20,11 +20,11 @@ struct ReaderSettingsView: View {
             if adjustsType {
                 Section {
                     HStack(spacing: 12) {
-                        Image(systemName: "textformat.size.smaller").foregroundStyle(.secondary)
+                        Image(systemName: "textformat.size.smaller").foregroundStyle(Color.ptMuted)
                         Slider(value: $settings.fontSize, in: 0.7 ... 2, step: 0.1)
                             .accessibilityLabel("Text size")
                             .accessibilityValue("\(Int(settings.fontSize * 100)) percent")
-                        Image(systemName: "textformat.size.larger").foregroundStyle(.secondary)
+                        Image(systemName: "textformat.size.larger").foregroundStyle(Color.ptMuted)
                     }
                     Picker("Font", selection: $settings.font) {
                         ForEach(ReaderSettings.FontChoice.allCases) {
@@ -55,7 +55,7 @@ struct ReaderSettingsView: View {
                     Button("Reset to the Shared Look", role: .destructive) { onResetLook() }
                 }
             } header: {
-                Text("This Book")
+                PTRunningHead(title: "This Book")
             } footer: {
                 Text(usesOwnLook
                      ? "Its page, type and read-aloud speed stay with it. Reset puts the book back on your shared look."
@@ -92,7 +92,7 @@ struct NightLightControls: View {
                     Spacer()
                     Text(NightLight.warmthLabel(settings.warmth))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 Slider(value: $settings.warmth, in: 0 ... 1)
                     .accessibilityLabel("Warmth")
@@ -104,7 +104,7 @@ struct NightLightControls: View {
                     Spacer()
                     Text(NightLight.dimLabel(settings.dim))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 Slider(value: $settings.dim, in: 0 ... NightLight.maxDim)
                     .accessibilityLabel("Dim the page")
@@ -129,7 +129,7 @@ struct ReaderMoreOptions: View {
                 Text("The ruler shades everything but a few lines.")
             }
             if adjustsType {
-                Section("Type") {
+                Section(head: "Type") {
                     Picker("Line spacing", selection: $settings.spacing) {
                         ForEach(ReaderSettings.Spacing.allCases) {
                             Text($0.label).tag($0)
@@ -163,7 +163,7 @@ struct ReaderMoreOptions: View {
                     }
                 }
             }
-            Section("Turning pages") {
+            Section(head: "Turning pages") {
                 if !settings.scroll, adjustsType {
                     Picker("Page layout", selection: $settings.columns) {
                         ForEach(ReaderSettings.Columns.allCases) {
@@ -209,7 +209,7 @@ struct ReadAloudSheetContent: View {
             Section {
                 ReadAloudHighlightRows(highlights: $settings.highlights)
             } header: {
-                Text("Highlight as it reads")
+                PTRunningHead(title: "Highlight as it reads")
             } footer: {
                 Text(ReadAloudHighlightRows.footnote)
             }
@@ -278,12 +278,12 @@ private struct ThemePicker: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
-                                selected ? Color.ptAccent : Color.secondary.opacity(0.35),
+                                selected ? Color.ptAccent : Color.ptMuted.opacity(0.35),
                                 lineWidth: selected ? 3 : 1))
                 Text(choice.label)
                     .font(.caption2)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .foregroundStyle(selected ? Color.primary : Color.ptMuted)
             }
             .contentShape(Rectangle())
         }
@@ -353,11 +353,11 @@ private struct ThemeComposer: View {
                 Section {
                     sample
                 }
-                Section("Page") {
+                Section(head: "Page") {
                     wells(PageThemes.pages, chosen: page) { page = $0 }
                         .accessibilityLabel("Page colour")
                 }
-                Section("Ink") {
+                Section(head: "Ink") {
                     wells(PageThemes.inks, chosen: ink) { ink = $0 }
                         .accessibilityLabel("Ink colour")
                 }
@@ -373,7 +373,7 @@ private struct ThemeComposer: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }

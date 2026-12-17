@@ -3,17 +3,21 @@ import SwiftUI
 /// Where each row of the Settings list leads.
 enum SettingsDestination: String, Hashable {
     // the suite
-    case bookmaster, notifications, chat
+    case bookmaster, chat
+    // the app
+    case notifications
     // reading and listening
-    case reading, bookmarks, playback, readaloud
+    case reading, goals, bookmarks, readaloud, playback
     // the library
     case library, drive, backup
     // about
     case updates, diagnostics
 }
 
-/// The app's settings, reachable from every tab, in five groups: the BookMaster suite, reading, listening, the
-/// library, and about — each a short page of its own.
+/// The app's settings, reachable from every tab. The account sits at the top as a card; under it the rest in four
+/// groups that never move — General (how the app looks and what it tells you), Reading, Listening, and Your library —
+/// and About. Each row says where it stands, so most visits end on this screen; each page is a short form of its own.
+/// Search finds a page by the settings on it as well as by its name.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
@@ -26,6 +30,16 @@ struct SettingsView: View {
     private let watcher = FolderWatcher.shared
     /// The last update check, for the Updates row's detail — the page itself does the checking.
     @ObservedObject private var updater = Updater.shared
+
+    // What the rows say: each read where its page keeps it, so a change there shows here on the way back.
+    @AppStorage("app-appearance") private var appearance = "system"
+    @AppStorage("read-remind") private var readReminder = false
+    @AppStorage("read-remind-at") private var reminderMinutes = ReadingReminder.defaultMinutes
+    @AppStorage("daily-goal-min") private var dailyGoal = 20
+    @AppStorage("audioPlaybackRate") private var audioRate = 1.0
+    @AppStorage("backup-auto") private var autoBackup = false
+    @AppStorage("backup-auto-interval") private var backupInterval = AutoBackupPlan.Interval.weekly.rawValue
+    @AppStorage(ReaderSettings.key) private var readerData = Data()
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -66,73 +80,39 @@ struct SettingsView: View {
 
     // MARK: The list
 
-    /// Every destination the list can show — what the search field matches on.
-    /// Keep in step with the sections below.
-    private var searchableRows: [(page: SettingsDestination, title: String, symbol: String, tint: Color)] {
-        var rows: [(SettingsDestination, String, String, Color)] = [
-            (.bookmaster, "BookMaster", "link", .ptAccent),
-            // the app's own notifications are the reader's whether or not BookMaster is linked
-            (.notifications, "Notifications", "bell.badge.fill", .ptBrick),
-            (.reading, "Reading", "book.fill", .ptDenim),
-            (.bookmarks, "Bookmarks", "bookmark.fill", .ptSage),
-            (.playback, "Audiobooks", "headphones", .ptAccent),
-            (.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum),
-            (.library, "Library & import", "books.vertical.fill", .ptSage),
-            (.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim),
-            (.backup, "Backup", "externaldrive.fill", .ptPlum),
-            (.updates, "Updates", "arrow.down.circle", .ptSage),
-            (.diagnostics, "Diagnostics", "stethoscope", .secondary),
-        ]
-        if bookMaster.isLinked {
-            rows.insert((.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .ptDenim), at: 2)
-        }
-        return rows
-    }
-
-    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-
     private var list: some View {
         PTForm {
             if searching {
-                // a flat list while searching — sections would only crowd it
-                Section {
-                    ForEach(Array(searchableRows.filter {
-                        $0.title.localizedCaseInsensitiveContains(query)
-                    }.enumerated()), id: \.offset) { _, match in
-                        row(match.page, match.title, match.symbol, match.tint)
-                    }
-                }
+                results
             } else {
-            suite
-            Section("Reading") {
-                row(.reading, "Reading", "book.fill", .ptDenim)
-                row(.bookmarks, "Bookmarks", "bookmark.fill", .ptSage)
-                // linked, it is with BookMaster's rows above; unlinked, the reminder, the plans, the downloads and the
-                // day's goal still have their switches, and this is where they are
-                if !bookMaster.isLinked {
-                    row(.notifications, "Notifications", "bell.badge.fill", .ptBrick)
+                account
+                Section(head: "General") {
+                    appearanceRow
+                    row(.notifications, "Notifications", "bell.badge.fill", .ptBrick, detail: notificationsDetail)
                 }
-            }
-            Section("Listening") {
-                row(.playback, "Audiobooks", "headphones", .ptAccent)
-                row(.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum)
-            }
-            Section("Your library") {
-                row(.library, "Library & import", "books.vertical.fill", .ptSage,
-                    detail: libraryDetail)
-                row(.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim,
-                    detail: driveDetail)
-                row(.backup, "Backup", "externaldrive.fill", .ptPlum,
-                    detail: AutoBackup.shared.enabled ? "Automatic" : nil)
-            }
-            Section {
-                row(.updates, "Updates", "arrow.down.circle", .ptSage, detail: updaterDetail)
-                row(.diagnostics, "Diagnostics", "stethoscope", .secondary)
-            } header: {
-                Text("About")
-            } footer: {
-                Text("ReadiLeaf \(version) · built on Readium")
-            }
+                Section(head: "Reading") {
+                    row(.reading, "Reading", "book.fill", .ptDenim, detail: reader.pageTurn.label)
+                    row(.goals, "Goals & stats", "target", .ptAccent, detail: "\(dailyGoal) min a day")
+                    row(.bookmarks, "Bookmarks", "bookmark.fill", .ptSage)
+                }
+                Section(head: "Listening") {
+                    row(.readaloud, "Read aloud", "speaker.wave.2.fill", .ptPlum,
+                        detail: SpeechRateMap.label(reader.speechRate))
+                    row(.playback, "Audiobooks", "headphones", .ptAccent, detail: PlaybackSection.speed(audioRate))
+                }
+                Section(head: "Your library") {
+                    row(.library, "Library & import", "books.vertical.fill", .ptSage, detail: libraryDetail)
+                    row(.drive, "Google Drive", "icloud.and.arrow.down.fill", .ptDenim, detail: driveDetail)
+                    row(.backup, "Backup", "externaldrive.fill", .ptPlum, detail: backupDetail)
+                }
+                Section {
+                    row(.updates, "Updates", "arrow.down.circle", .ptSage, detail: updaterDetail)
+                    row(.diagnostics, "Diagnostics", "stethoscope", .ptMuted)
+                } header: {
+                    PTRunningHead(title: "About")
+                } footer: {
+                    Text("ReadiLeaf \(version) · built on Readium")
+                }
             }
         }
         .navigationTitle("Settings")
@@ -145,27 +125,51 @@ struct SettingsView: View {
         .onDisappear { BookMaster.shared.place = prevPlace }
     }
 
-    /// BookMaster and everything that rides on it. Unlinked, it is the one row that leads to linking.
-    @ViewBuilder
-    private var suite: some View {
+    /// The account, as a card: who this iPhone is linked to — or the way to link one — and, linked, the chat and the
+    /// web apps that ride on it.
+    private var account: some View {
         Section {
-            row(.bookmaster, "BookMaster", "link", .ptAccent, detail: accountDetail)
+            NavigationLink(value: SettingsDestination.bookmaster) {
+                SettingsAccountRow(name: bookMaster.user.map { $0.displayName ?? $0.username },
+                                   syncing: bookMaster.syncEnabled)
+            }
             if bookMaster.isLinked {
-                row(.notifications, "Notifications", "bell.badge.fill", .ptBrick, detail: notificationsDetail)
                 row(.chat, "Chat & web apps", "bubble.left.and.bubble.right.fill", .ptDenim)
             }
-        } header: {
-            Text("BookMaster suite")
         } footer: {
             if !bookMaster.isLinked {
-                Text("Link BookMaster to chat and follow the other reader.")
+                Text("Link BookMaster to sync your place, chat, and follow the other reader.")
             }
         }
     }
 
-    private var accountDetail: String {
-        guard let user = bookMaster.user else { return "Not linked" }
-        return user.displayName ?? user.username
+    /// Light, dark or the iPhone's own, chosen right here: a page for three choices would be a tap too many. The reader
+    /// keeps its own page colours either way.
+    private var appearanceRow: some View {
+        Picker(selection: $appearance) {
+            Text("Match iPhone").tag("system")
+            Text("Light").tag("light")
+            Text("Dark").tag("dark")
+        } label: {
+            SettingsRow(title: "Appearance", symbol: "circle.lefthalf.filled", tint: .ptPlum)
+        }
+        .pickerStyle(.menu)
+    }
+
+    private func row(
+        _ page: SettingsDestination, _ title: String, _ symbol: String, _ tint: Color, detail: String? = nil
+    ) -> some View {
+        NavigationLink(value: page) {
+            SettingsRow(title: title, symbol: symbol, tint: tint, detail: detail)
+        }
+    }
+
+    // MARK: What the rows say
+
+    /// The reader's defaults, read again whenever they are saved (`readerData` is the same key).
+    private var reader: ReaderSettings {
+        _ = readerData
+        return ReaderSettings.load()
     }
 
     /// "9 books", or "9 books · watching a folder" while one is watched.
@@ -181,8 +185,19 @@ struct SettingsView: View {
         return nil
     }
 
-    private var notificationsDetail: String {
-        notifier.enabled ? "On" : "Off"
+    private var backupDetail: String {
+        guard autoBackup else { return "By hand" }
+        return AutoBackupPlan.Interval(rawValue: backupInterval)?.label ?? "Automatic"
+    }
+
+    /// The reminder's hour when there is one — the notification most people come here for — else whether
+    /// BookMaster's reach the phone while ReadiLeaf is closed.
+    private var notificationsDetail: String? {
+        if readReminder, let at = ReadingReminder.moment(on: Date(), minutes: reminderMinutes) {
+            return "Reminder at \(at.formatted(date: .omitted, time: .shortened))"
+        }
+        guard bookMaster.isLinked else { return nil }
+        return notifier.enabled ? "On" : "Off"
     }
 
     /// What the last check found — nothing until the Updates page has read the feeds.
@@ -191,11 +206,74 @@ struct SettingsView: View {
         return updater.newest == nil ? "Up to date" : "A newer build is published"
     }
 
-    private func row(
-        _ page: SettingsDestination, _ title: String, _ symbol: String, _ tint: Color, detail: String? = nil
-    ) -> some View {
-        NavigationLink(value: page) {
-            SettingsRow(title: title, symbol: symbol, tint: tint, detail: detail)
+    // MARK: Search
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Every row, with the words of the settings on its page — so "speed" finds Read aloud and Audiobooks, "dark"
+    /// finds Appearance and "token" finds Library & import. Keep in step with the pages.
+    private var entries: [SettingsEntry] {
+        var all: [SettingsEntry] = [
+            SettingsEntry(page: .bookmaster, title: "BookMaster", symbol: "link", tint: .ptAccent,
+                          words: ["Account", "Link", "Unlink", "Sync", "Progress", "Sessions", "Covers", "Quotes",
+                                  "Other reader"]),
+            SettingsEntry(page: nil, title: "Appearance", symbol: "circle.lefthalf.filled", tint: .ptPlum,
+                          words: ["Dark mode", "Light mode", "Theme", "Match iPhone"]),
+            SettingsEntry(page: .notifications, title: "Notifications", symbol: "bell.badge.fill", tint: .ptBrick,
+                          words: ["Reminder", "Remind me", "Banners", "Badge", "Alerts", "Plans", "Downloads",
+                                  "Daily goal reached", "Background"]),
+            SettingsEntry(page: .reading, title: "Reading", symbol: "book.fill", tint: .ptDenim,
+                          words: ["Page turn", "Page curl", "Book flip", "Keep screen awake", "Time left", "Fonts",
+                                  "Add a font", "The Story So Far", "Summaries"]),
+            SettingsEntry(page: .goals, title: "Goals & stats", symbol: "target", tint: .ptAccent,
+                          words: ["Daily goal", "Weekly goal", "Year goal", "Minutes", "Hours", "Books a year",
+                                  "Reading stats", "Reset stats", "Streak"]),
+            SettingsEntry(page: .bookmarks, title: "Bookmarks", symbol: "bookmark.fill", tint: .ptSage, words: []),
+            SettingsEntry(page: .readaloud, title: "Read aloud", symbol: "speaker.wave.2.fill", tint: .ptPlum,
+                          words: ["Voice", "Speed", "Neural voices", "Saved voices", "Pronunciations", "Highlight",
+                                  "Page numbers"]),
+            SettingsEntry(page: .playback, title: "Audiobooks", symbol: "headphones", tint: .ptAccent,
+                          words: ["Skip back", "Skip forward", "Speed", "Voice boost", "Trim silence"]),
+            SettingsEntry(page: .library, title: "Library & import", symbol: "books.vertical.fill", tint: .ptSage,
+                          words: ["Watch a folder", "Import", "Duplicates", "Finished books", "Storage", "Hardcover",
+                                  "API token", "Spotlight"]),
+            SettingsEntry(page: .drive, title: "Google Drive", symbol: "icloud.and.arrow.down.fill", tint: .ptDenim,
+                          words: ["Sign in", "Sign out", "Browse", "Mobile data", "Cellular", "Watch a Drive folder"]),
+            SettingsEntry(page: .backup, title: "Backup", symbol: "externaldrive.fill", tint: .ptPlum,
+                          words: ["Back up", "Restore", "Export", "Automatic backup", "Book files"]),
+            SettingsEntry(page: .updates, title: "Updates", symbol: "arrow.down.circle", tint: .ptSage,
+                          words: ["Version", "Install", "FlareStore", "Sideloadly", "What’s new", "Check for updates"]),
+            SettingsEntry(page: .diagnostics, title: "Diagnostics", symbol: "stethoscope", tint: .ptMuted,
+                          words: ["Log", "Crash", "Push", "Share diagnostics"]),
+        ]
+        if bookMaster.isLinked {
+            all.insert(SettingsEntry(page: .chat, title: "Chat & web apps", symbol: "bubble.left.and.bubble.right.fill",
+                                     tint: .ptDenim, words: ["Chat button", "Web apps", "Sign out", "Kindred",
+                                                             "Quest Log"]),
+                       at: 1)
+        }
+        return all
+    }
+
+    /// The rows the query finds, flat — sections would only crowd them — each saying, when it was a setting on the
+    /// page that matched rather than the page's name, which one.
+    @ViewBuilder
+    private var results: some View {
+        let found = entries.compactMap { entry in entry.match(query).map { (entry, $0) } }
+        if found.isEmpty {
+            PTEmpty.search(text: query)
+                .listRowBackground(Color.clear)
+        } else {
+            Section {
+                ForEach(found.indices, id: \.self) { index in
+                    let entry = found[index].0
+                    if let page = entry.page {
+                        row(page, entry.title, entry.symbol, entry.tint, detail: found[index].1)
+                    } else {
+                        appearanceRow
+                    }
+                }
+            }
         }
     }
 
@@ -207,7 +285,8 @@ struct SettingsView: View {
         case .bookmaster: BookMasterAccountPage()
         case .notifications: NotificationsSettingsPage()
         case .chat: ChatAppsSettingsPage()
-        case .reading: SettingsPageForm("Reading") { ReadingSection(); AppearanceSection(); StoryServerSection() }
+        case .reading: SettingsPageForm("Reading") { ReadingSection(); StoryServerSection() }
+        case .goals: GoalsSettingsPage()
         case .bookmarks: BookmarksView()
         case .readaloud: SettingsPageForm("Read Aloud") { ReadAloudSection() }
         case .playback: SettingsPageForm("Audiobooks") { PlaybackSection() }
@@ -217,5 +296,59 @@ struct SettingsView: View {
         case .updates: UpdatesSettingsPage()
         case .diagnostics: DiagnosticsSettingsPage()
         }
+    }
+}
+
+/// One row of the list as search sees it: the page it opens (nil for Appearance, which is a menu in the list itself),
+/// how it is drawn, and the names of the settings on its page.
+private struct SettingsEntry {
+    let page: SettingsDestination?
+    let title: String
+    let symbol: String
+    let tint: Color
+    let words: [String]
+
+    /// nil when the query finds nothing here; `.some(nil)` when it finds the page's own name; `.some(setting)` when it
+    /// finds a setting on the page, to say under the name.
+    func match(_ query: String) -> String?? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if title.localizedCaseInsensitiveContains(q) { return .some(nil) }
+        if let word = words.first(where: { $0.localizedCaseInsensitiveContains(q) }) { return .some(word) }
+        return nil
+    }
+}
+
+/// The account at the top of Settings: who this iPhone is linked to, on a poured tile with their initial, or the way
+/// to link one.
+struct SettingsAccountRow: View {
+    /// nil while BookMaster isn't linked.
+    let name: String?
+    var syncing = true
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Group {
+                if let name, let initial = name.trimmingCharacters(in: .whitespaces).first {
+                    Text(String(initial).uppercased())
+                        .font(.ptDisplay(.title2))
+                } else {
+                    Image(systemName: "link")
+                        .font(.system(size: 22, weight: .semibold))
+                }
+            }
+            .ptTile(size: 52)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name ?? "Link BookMaster")
+                    .font(.ptDisplay(.title3))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                Text(name == nil ? "Your shelf, goals and the other reader" : syncing ? "BookMaster · syncing your reading"
+                                                                                         : "BookMaster · sync paused")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ptMuted)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 }

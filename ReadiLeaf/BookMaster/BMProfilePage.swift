@@ -161,13 +161,13 @@ struct BMKeptPage: View {
                     return words.allSatisfy { hay.contains($0) }
                 }
                 if kept.isEmpty {
-                    ContentUnavailableView {
+                    PTEmpty {
                         Label("No Quotes Yet", systemImage: "quote.opening")
                     } description: {
                         Text("Quotes you keep from your books — here, in the reader, or in BookMaster — gather here.")
                     }
                 } else if shown.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    PTEmpty.search(text: query)
                 } else {
                     LazyVStack(spacing: 10) {
                         ForEach(shown) { entry in

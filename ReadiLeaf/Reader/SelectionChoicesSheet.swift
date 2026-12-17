@@ -14,7 +14,7 @@ struct SelectionChoicesSheet: View {
                 Section {
                     Text("“\(picked.text)”")
                         .font(.callout.italic())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .lineLimit(3)
                 }
                 Section {

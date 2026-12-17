@@ -21,14 +21,14 @@ struct BMShelfPage: View {
         BMPageScroll(refresh: { _ = await bookMaster.pullShelf(into: library) }) {
             controls(BMShelfView.counts(rows))
             if rows.isEmpty {
-                ContentUnavailableView {
+                PTEmpty {
                     Label("Nothing on the Shelf", systemImage: "books.vertical")
                 } description: {
                     Text("Books you add here, in BookMaster or with Find a Book show up on your shelf.")
                 }
                 .padding(.top, 30)
             } else if shown.isEmpty {
-                ContentUnavailableView.search(text: query)
+                PTEmpty.search(text: query)
                     .padding(.top, 30)
             } else {
                 LazyVStack(spacing: 10) {
@@ -139,7 +139,9 @@ struct BMTogetherPage: View {
                 HStack(spacing: 8) {
                     Text(partner.name).font(.ptDisplay(.largeTitle))
                     Circle()
-                        .fill(partner.online ? Color.green : Color.white.opacity(0.4))
+                        // on the pour everything is white: lit while they are here, faded while they are away
+                        .fill(partner.online ? Color.white : Color.white.opacity(0.35))
+                        .shadow(color: partner.online ? .white.opacity(0.7) : .clear, radius: 4)
                         .frame(width: 10, height: 10)
                         .accessibilityLabel(partner.online ? "Online" : "Away")
                 }
@@ -192,7 +194,7 @@ struct BMTogetherPage: View {
                 BMCover(urls: urls, title: nudge.title, author: nudge.author, width: 54)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(nudge.title).font(.headline).lineLimit(2)
-                    if let author = nudge.author { Text(author).font(.subheadline).foregroundStyle(.secondary) }
+                    if let author = nudge.author { Text(author).font(.subheadline).foregroundStyle(Color.ptMuted) }
                     Text("From \(nudge.fromName)").font(.caption).foregroundStyle(Color.ptMuted)
                     if let note = nudge.note, !note.isEmpty {
                         Text("“\(note)”")
@@ -246,7 +248,7 @@ struct BMTogetherPage: View {
                         Image(systemName: "paperplane").foregroundStyle(Color.ptAccent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(nudge.title).font(.subheadline.weight(.semibold))
-                            Text("Waiting on \(nudge.toName)").font(.caption).foregroundStyle(.secondary)
+                            Text("Waiting on \(nudge.toName)").font(.caption).foregroundStyle(Color.ptMuted)
                         }
                         Spacer(minLength: 0)
                     }
@@ -315,7 +317,7 @@ struct BMTogetherPage: View {
                                 .padding(.top, 5)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.subheadline.weight(item.read ? .regular : .semibold))
-                                Text(item.body).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                                Text(item.body).font(.footnote).foregroundStyle(Color.ptMuted).lineLimit(2)
                             }
                             Spacer(minLength: 0)
                         }
@@ -366,7 +368,7 @@ struct BMPhoneStatsPage: View {
 
     private func figure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(Color.ptMuted)
             Text(value)
                 .font(.ptFolio(.headline))
                 .lineLimit(1)
@@ -392,7 +394,7 @@ struct BMPhoneStatsPage: View {
                 Text("Nothing Charted Yet").font(.headline)
                 Text("Read a little, and the last 14 days fill in here.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 26)
@@ -437,7 +439,7 @@ struct BMPhoneStatsPage: View {
                         Spacer(minLength: 8)
                         Text(ReadingStats.duration(minutes: total.minutes))
                             .font(.ptFolio(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)

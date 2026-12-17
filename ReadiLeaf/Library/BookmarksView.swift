@@ -39,7 +39,7 @@ struct BookmarksView: View {
         .ptSoftScrollEdges()
         .overlay {
             if items.isEmpty {
-                ContentUnavailableView {
+                PTEmpty {
                     Label("No Bookmarks Yet", systemImage: "bookmark")
                 } description: {
                     Text("While reading, tap the bookmark button over the page — or open Contents → Bookmarks — to mark a place, and it shows up here.")
@@ -66,12 +66,12 @@ struct BookmarksView: View {
                         .multilineTextAlignment(.leading)
                     Text(item.bookmark.title)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .lineLimit(1)
                     if let line = line(item.bookmark) {
                         Text(line)
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }

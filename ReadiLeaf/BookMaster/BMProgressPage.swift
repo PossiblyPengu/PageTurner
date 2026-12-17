@@ -98,7 +98,7 @@ struct BMProgressPage: View {
             if mine.isEmpty {
                 Text("No goals yet. Set one for the year — a number of books or pages — or for this month.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                     .ptCard(cornerRadius: 16)
@@ -142,7 +142,7 @@ struct BMProgressPage: View {
                 BMBars(values: days.map { Double($0.pages) }, labels: labels)
                 Text("\(BMNumber.grouped(pages)) pages")
                     .font(.ptFolio(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
             }
             .padding(14)
             .ptCard(cornerRadius: 18)
@@ -223,7 +223,7 @@ struct BMGoalSheet: View {
                 } footer: {
                     Text("BookMaster counts what you finish — here, on the web and in the other apps.")
                 }
-                Section("Name (optional)") {
+                Section(head: "Name (optional)") {
                     TextField(BMGoal.title(type: type, year: year, month: month), text: $label)
                 }
             }
@@ -275,7 +275,7 @@ struct BMBadgesPage: View {
         BMPageScroll(refresh: load) {
             if let badges {
                 if badges.isEmpty {
-                    ContentUnavailableView("No Badges Yet", systemImage: "trophy",
+                    PTEmpty("No Badges Yet", systemImage: "trophy",
                                            description: Text("Log a sitting and your first will land here."))
                 } else {
                     summary(badges)
@@ -354,7 +354,7 @@ struct BMBadgesPage: View {
     private func wall(_ all: [BMBadge]) -> some View {
         let shelves = BMBadgeWall.shelves(all, show: show)
         if shelves.isEmpty {
-            ContentUnavailableView(show == .earned ? "Nothing Earned Yet" : "Every Badge Earned",
+            PTEmpty(show == .earned ? "Nothing Earned Yet" : "Every Badge Earned",
                                    systemImage: show == .earned ? "trophy" : "sparkles",
                                    description: Text(show == .earned ? "Log a sitting and your first will land here."
                                                                      : "There is nothing left to earn. Remarkable."))
@@ -428,7 +428,7 @@ struct BMBadgeCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(badge.name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(badge.earned ? Color.primary : Color.secondary)
+                    .foregroundStyle(badge.earned ? Color.primary : Color.ptMuted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 Text(badge.description ?? " ")

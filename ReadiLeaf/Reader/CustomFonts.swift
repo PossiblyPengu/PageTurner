@@ -219,7 +219,7 @@ struct CustomFontsSection: View {
                 Label("Add a Font…", systemImage: "plus")
             }
         } header: {
-            Text("Your Fonts")
+            PTRunningHead(title: "Your fonts")
         } footer: {
             Text(fonts.fonts.isEmpty
                  ? "A .ttf or .otf from Files can be read in."

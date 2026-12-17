@@ -63,7 +63,7 @@ struct BMFindPage: View {
                 PTIconTile(systemImage: "barcode.viewfinder", size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Scan a Barcode").font(.subheadline.weight(.semibold))
-                    Text("Find a book from the ISBN on its back").font(.caption).foregroundStyle(.secondary)
+                    Text("Find a book from the ISBN on its back").font(.caption).foregroundStyle(Color.ptMuted)
                 }
                 Spacer()
             }
@@ -127,7 +127,7 @@ struct BMFindPage: View {
             if reply.failed {
                 BMFailure(message: "The catalogues couldn’t be reached.") { Task { await search(trimmed) } }
             } else if reply.books.isEmpty {
-                ContentUnavailableView.search(text: trimmed)
+                PTEmpty.search(text: trimmed)
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(reply.books, id: \.key) { hit($0) }
@@ -145,7 +145,7 @@ struct BMFindPage: View {
             BMCover(urls: hit.coverURLs, title: hit.title, author: hit.author, width: 50)
             VStack(alignment: .leading, spacing: 4) {
                 Text(hit.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                Text(hit.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(hit.author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
                 Text([hit.publishedYear.map { String($0) }, hit.totalPages.map { "\($0) pages" }].compactMap { $0 }
                         .joined(separator: " · "))
                     .font(.caption2)

@@ -26,13 +26,19 @@ struct PlaybackSection: View {
             Picker("Skip forward", selection: $fwd) {
                 ForEach(Self.skips, id: \.self) { Text("\(Int($0)) seconds").tag($0) }
             }
+        } header: {
+            PTRunningHead(title: "Skip buttons")
+        } footer: {
+            Text("The player’s, the Lock Screen’s and your headphones’.")
+        }
+        Section {
             Picker("Speed", selection: $rate) {
                 ForEach(Self.rates, id: \.self) { Text(Self.speed($0)).tag($0) }
             }
             Toggle("Voice boost", isOn: $voiceBoost)
             Toggle("Trim silence", isOn: $trimSilence)
         } header: {
-            Text("Playback")
+            PTRunningHead(title: "Sound")
         } footer: {
             Text("Voice boost evens out speech; trim silence skips the pauses.")
         }
@@ -44,5 +50,5 @@ struct PlaybackSection: View {
     }
 
     /// "1x", "1.25x" — the player's own phrasing.
-    private static func speed(_ rate: Double) -> String { String(format: "%.3gx", rate) }
+    static func speed(_ rate: Double) -> String { String(format: "%.3gx", rate) }
 }

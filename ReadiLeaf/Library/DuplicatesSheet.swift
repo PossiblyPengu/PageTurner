@@ -12,7 +12,7 @@ struct DuplicatesSheet: View {
         NavigationStack {
             PTList {
                 if groups.isEmpty {
-                    ContentUnavailableView(
+                    PTEmpty(
                         "No Duplicates", systemImage: "checkmark.circle",
                         description: Text("Every book in the library is a different one."))
                         .listRowBackground(Color.clear)
@@ -25,7 +25,7 @@ struct DuplicatesSheet: View {
                                         Text(book.title).font(.body.weight(index == 0 ? .semibold : .regular)).lineLimit(2)
                                         Text(detail(book, keep: index == 0))
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.ptMuted)
                                     }
                                     Spacer()
                                     if index == 0 {
@@ -94,10 +94,10 @@ struct BackupReminder: View {
                     Text("Back up your library").font(.ptDisplay(.headline))
                 }
                 Text("A sideloaded app can be wiped when its signing lapses.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.ptMuted)
                 HStack(spacing: 18) {
                     Button("Back Up", action: onBackUp).ptButtonStyle(prominent: true)
-                    Button("Later", action: onLater).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Button("Later", action: onLater).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ptMuted)
                 }
             }
             .padding(16)
@@ -108,11 +108,11 @@ struct BackupReminder: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Back up your library").font(.ptDisplay(.headline))
                     Text("A sideloaded app can be wiped when its signing lapses.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.ptMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 18) {
                         Button("Back Up", action: onBackUp).ptButtonStyle(prominent: true)
-                        Button("Later", action: onLater).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Button("Later", action: onLater).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ptMuted)
                     }
                     .padding(.top, 8)
                 }

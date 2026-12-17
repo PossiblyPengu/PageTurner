@@ -149,7 +149,7 @@ struct ReadingStatsSheet: View {
 
     private func figure(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(label).font(.subheadline).foregroundStyle(.secondary)
+            Text(label).font(.subheadline).foregroundStyle(Color.ptMuted)
             Spacer(minLength: 12)
             Text(value).font(.ptFolio(.subheadline))
         }
@@ -175,7 +175,7 @@ struct ReadingStatsSheet: View {
                             .ptAnimation(.spring(duration: 0.7, bounce: 0.3).delay(0.35 + Double(index) * 0.04), value: risen)
                         Text(day.date.formatted(.dateTime.weekday(.narrow)))
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
@@ -197,7 +197,7 @@ struct ReadingStatsSheet: View {
                 PTIconTile(systemImage: "trophy.fill", size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Year in Books").font(.ptDisplay(.headline))
-                    Text("The year at a glance, and the one before").font(.caption).foregroundStyle(.secondary)
+                    Text("The year at a glance, and the one before").font(.caption).foregroundStyle(Color.ptMuted)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -230,7 +230,7 @@ struct ReadingStatsSheet: View {
                 if month.minutes <= 0 {
                     Text("Nothing read this month.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             }
             .padding(14)
@@ -286,7 +286,7 @@ struct ReadingStatsSheet: View {
             ForEach(Array(names.enumerated()), id: \.offset) { _, name in
                 Text(name)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -315,7 +315,7 @@ struct ReadingStatsSheet: View {
         return Button { shownDay = day } label: {
             Text(day.date.formatted(.dateTime.day()))
                 .font(.system(size: 12, weight: day.minutes > 0 ? .semibold : .regular))
-                .foregroundStyle(day.minutes > 0 ? Color.white : Color.secondary)
+                .foregroundStyle(day.minutes > 0 ? Color.white : Color.ptMuted)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
                 .background {
@@ -361,7 +361,7 @@ struct ReadingStatsSheet: View {
                     if day.sessions.isEmpty {
                         Text("Nothing was read on this day.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                     }
                     ForEach(day.sessions) { session in
                         sitting(session)
@@ -372,7 +372,7 @@ struct ReadingStatsSheet: View {
                             }
                     }
                 } header: {
-                    Text(day.sessions.isEmpty ? "Nothing read" : "\(ReadingStats.duration(minutes: day.minutes)) read")
+                    PTRunningHead(title: day.sessions.isEmpty ? "Nothing read" : "\(ReadingStats.duration(minutes: day.minutes)) read")
                 }
             }
             .navigationTitle(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
@@ -401,7 +401,7 @@ struct ReadingStatsSheet: View {
             Spacer(minLength: 8)
             Text(ReadingStats.duration(minutes: session.minutes))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.ptMuted)
                 .monospacedDigit()
         }
         .accessibilityElement(children: .combine)
@@ -438,7 +438,7 @@ struct ReadingStatsSheet: View {
                         Spacer(minLength: 8)
                         Text(ReadingStats.duration(minutes: book.minutes))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.ptMuted)
                             .monospacedDigit()
                     }
                     .accessibilityElement(children: .combine)
@@ -446,7 +446,7 @@ struct ReadingStatsSheet: View {
                 if stats.perBook.count > 10 {
                     Text("and \(stats.perBook.count - 10) more")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 }
             }
             .padding(14)

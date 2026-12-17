@@ -12,7 +12,7 @@ struct DownloadsSheet: View {
         NavigationStack {
             PTList {
                 if links.state == nil, rows.isEmpty {
-                    ContentUnavailableView(
+                    PTEmpty(
                         "Nothing Is Downloading", systemImage: "icloud.and.arrow.down",
                         description: Text("Books coming down — from Google Drive, or from a link — show here."))
                         .listRowBackground(Color.clear)
@@ -21,7 +21,7 @@ struct DownloadsSheet: View {
                         Section {
                             linkRow(state)
                         } header: {
-                            Text("From a Link")
+                            PTRunningHead(title: "From a Link")
                         } footer: {
                             Text("The file goes to your library when it has all come down.")
                         }
@@ -77,12 +77,12 @@ struct DownloadsSheet: View {
                 if let failure = state.failure {
                     Text(failure)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .lineLimit(3)
                 } else if state.waiting {
                     Text("Waiting its turn")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                 } else {
                     if let fraction = state.fraction {
                         PTRibbon(fraction: fraction)
@@ -91,7 +91,7 @@ struct DownloadsSheet: View {
                     }
                     Text(progressLine(state))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.ptMuted)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
@@ -131,7 +131,7 @@ struct DownloadsSheet: View {
                 }
                 Text(linkLine(state))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.ptMuted)
                     .monospacedDigit()
                     .lineLimit(1)
             }
