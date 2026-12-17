@@ -8,8 +8,10 @@ usage: make-update-feed.py <ReadiLeaf.ipa> <download-url> <out.json> [--notes FI
 Every green build on main is a release, and this is their one feed. `download-url` is the immutable URL of *this*
 build's IPA (its own release tag), so a row always downloads the build it names. `--previous`
 carries the published feed's rows forward (newest first, fifteen at most) so the feed keeps a short history; a row that
-points at a rolling alias would download today's IPA under an old build's name, so it is dropped. `--notes` is the
-"what's new" text.
+points at a rolling alias would download today's IPA under an old build's name, so it is dropped. Only ReadiLeaf's
+own builds are carried: a row of the app before it (its IPA named Turnleaf.ipa or Pageturner.ipa) is another install
+and is dropped too, and every link kept points at this repository whichever name it was published under. `--notes` is
+the "what's new" text.
 
 The version, build number, minimum iOS and bundle id are read from the IPA itself, so the feed can never disagree with
 the file it points at. A damaged IPA stops the script before anything is written.
@@ -25,10 +27,26 @@ the file it points at. A damaged IPA stops the script before anything is written
 """
 import json
 import plistlib
+import re
 import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+# ReadiLeaf's own IPA in every release: the app's earlier names built other installs, and their rows are
+# dropped; every link left is pointed at this repository.
+ASSET = "ReadiLeaf.ipa"
+
+
+def carried(b, repo):
+    """A row of the published feed as it is carried forward: ReadiLeaf's own builds only, their links
+    pointed at this repository and their notes under its name."""
+    ipa = str(b.get("ipa", ""))
+    if ipa.rsplit("/", 1)[-1] != ASSET:
+        return None
+    if repo:
+        ipa = re.sub(r"^https://github\.com/[^/]+/[^/]+/", repo, ipa)
+    return dict(b, ipa=ipa, notes=re.sub(r"^(Turnleaf|Pageturner)\b", "ReadiLeaf", str(b.get("notes", ""))))
 
 args, flags = [], {}
 i = 1
@@ -77,14 +95,16 @@ builds = [row]
 if previous:
     try:
         old = json.loads(Path(previous).read_text())
+        repo = "/".join(download_url.split("/")[:5]) + "/" if download_url.startswith("https://github.com/") else ""
         # a build number is one build's, whatever version it was listed under
         seen = {build}
         for b in old.get("builds", []):
             key = int(str(b.get("build", 0)))
             rolling = "/ios-latest/" in b.get("ipa", "") or "/ios-stable/" in b.get("ipa", "")
-            if key not in seen and not rolling:
+            kept = carried(b, repo)
+            if kept and key not in seen and not rolling:
                 seen.add(key)
-                builds.append(b)
+                builds.append(kept)
             if len(builds) >= 15:
                 break
     except Exception as e:

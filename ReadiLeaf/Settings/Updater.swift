@@ -131,8 +131,8 @@ private enum UpdateError: LocalizedError {
 /// source opened in FlareStore, which installs it on the phone, or the IPA for Sideloadly on a computer — since a
 /// sideloaded app can’t install itself.
 struct UpdatesSettingsPage: View {
-    /// The one source FlareStore adds (`docs/_redirects`: every release, newest first), and the link that opens it there —
-    /// the install page's Add to FlareStore.
+    /// The one source FlareStore adds (`docs/_redirects`: every release, newest first, ReadiLeaf's own builds only),
+    /// and the link that opens it there — the install page's Add to FlareStore.
     static let flareStoreSource = "https://readileaf.pages.dev/flarestore.json"
     static let flareStoreLink = URL(string: "flarestore://viewSource=\(flareStoreSource)")
 

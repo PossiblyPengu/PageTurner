@@ -11,7 +11,9 @@ usage: make-altstore-source.py <ReadiLeaf.ipa> <owner/repo> <download-url> <out.
 `download-url` is the immutable URL of *this* build's IPA (its release tag) — it is what the new `versions` row keeps.
 `--alias-url` is the rolling alias (ios-latest) the app-level fields point at, so the store's own button always fetches
 the newest build. `--previous` names a published source to carry rows forward from — newest first, fifteen at most. A row
-left on a rolling alias is dropped, since under an old build's name it would install today's IPA. `--notes` is the
+left on a rolling alias is dropped, since under an old build's name it would install today's IPA. Only ReadiLeaf's own
+builds are carried: a row of the app before it (its IPA named Turnleaf.ipa or Pageturner.ipa) is another install and
+is dropped too, and every row and news item kept points at this repository and calls the app ReadiLeaf. `--notes` is the
 "what's new" text for this build and its news item. `--news-url` is where a tap on the news item goes. `--source-url`
 is the feed's own canonical address. A `--previous` may also be an update feed (`make-update-feed.py`'s update.json):
 its rows fill in builds a source missed.
@@ -34,12 +36,29 @@ called "ReadiLeaf Reader". The installed app's name on the home screen is unchan
 """
 import json
 import plistlib
+import re
 import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 APP_NAME = "ReadiLeaf Reader"   # the name FlareStore lists the app under; see the docstring
+
+# ReadiLeaf's own IPA in every release: the app's earlier names built other installs, so their rows and
+# news are dropped; what is kept points at this repository and calls the app ReadiLeaf.
+ASSET = "ReadiLeaf.ipa"
+REPO_PREFIX = re.compile(r"^https://github\.com/[^/]+/[^/]+/")
+
+
+def moved(url, repo):
+    """A link published under an earlier repository name, pointed at this one."""
+    return REPO_PREFIX.sub(f"https://github.com/{repo}/", str(url)) if repo else str(url)
+
+
+def named(text):
+    """A text that opens under one of the app's earlier names, opening under this one."""
+    return re.sub(r"^(Turnleaf|Pageturner)\b", "ReadiLeaf", str(text))
+
 
 # what a row from before every build was a release says it was: a tagged release, or a green build between them
 OLD_LABELS = {"stable": "Stable · ", "nightly": "Nightly · "}
@@ -186,17 +205,22 @@ for path in previous:
         for v in app.get("versions", []):
             listed = listed_as(v)
             key = (listed, str(v.get("buildVersion")))
-            # rows left on a rolling alias would install today's IPA under an old build's name
-            rolling = "/ios-latest/" in v.get("downloadURL", "") or "/ios-stable/" in v.get("downloadURL", "")
-            if key in seen or rolling or not listed:
+            url = str(v.get("downloadURL", ""))
+            # rows left on a rolling alias would install today's IPA under an old build's name,
+            # and rows of the app's earlier names install another app altogether
+            rolling = "/ios-latest/" in url or "/ios-stable/" in url
+            if key in seen or rolling or not listed or url.rsplit("/", 1)[-1] != ASSET:
                 continue
             seen.add(key)
-            rows[key] = dict(v, version=listed, date=stamp(v.get("date")))
+            rows[key] = dict(v, version=listed, date=stamp(v.get("date")),
+                             downloadURL=moved(url, repo),
+                             localizedDescription=named(v.get("localizedDescription") or ""))
         old_ids = {n["identifier"] for n in news}
         for n in old.get("news", []):
-            if n.get("identifier") not in old_ids:
+            # news of the app's earlier names is another install's
+            if n.get("identifier") not in old_ids and n.get("appID") == bundle:
                 old_ids.add(n["identifier"])
-                news.append(n)
+                news.append(dict(n, title=named(n.get("title") or ""), url=moved(n.get("url") or "", repo)))
     except Exception as e:
         print(f"warning: could not carry {path} forward ({e})", file=sys.stderr)
 

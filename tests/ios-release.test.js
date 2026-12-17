@@ -158,6 +158,59 @@ JSON
     expect(feed.builds[0].ipa).toContain("/v2.7.110/");
   });
 
+  it("drops the app's earlier names from the update feed and points the rest at this repository", () => {
+    writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash
+while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
+case "$out" in
+  *altstore*) echo '{"apps":[{"versions":[]}],"news":[]}' > "$out" ;;
+  *) cat > "$out" <<'JSON'
+{"builds":[
+  {"version":"2.6.0","build":100,"date":"2026-12-10","notes":"Turnleaf 2.6.0 · abc","ipa":"https://github.com/owner/Turnleaf/releases/download/v2.6.0/Turnleaf.ipa","size":7},
+  {"version":"2.7.108","build":108,"date":"2026-12-11","notes":"Turnleaf 2.7.108 · ghi","ipa":"https://github.com/owner/Turnleaf/releases/download/v2.7.108/ReadiLeaf.ipa","size":7}
+]}
+JSON
+  ;;
+esac
+`, { mode: 0o755 });
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    const feed = JSON.parse(readFileSync(join(dir, "update.json")));
+    // a Turnleaf IPA is another install and is dropped; a ReadiLeaf build published under the old
+    // repository name stays, pointed at this repository
+    expect(feed.builds.map((b) => b.build)).toEqual([110, 108]);
+    expect(feed.builds[1].ipa).toBe("https://github.com/owner/repo/releases/download/v2.7.108/ReadiLeaf.ipa");
+    expect(feed.builds[1].notes).toContain("ReadiLeaf 2.7.108");
+  });
+
+  it("drops the app's earlier names from the store source, pointing everything else at ReadiLeaf", () => {
+    writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash
+while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
+case "$out" in
+  *altstore*) cat > "$out" <<'JSON'
+{"apps":[{"versions":[
+  {"version":"2.6.0","buildVersion":"100","date":"2026-12-10T10:00:00Z","localizedDescription":"Turnleaf 2.6.0 · abc","downloadURL":"https://github.com/owner/Turnleaf/releases/download/v2.6.0/Turnleaf.ipa"},
+  {"version":"2.5.0","buildVersion":"99","date":"2026-12-09T10:00:00Z","localizedDescription":"Pageturner 2.5.0 · def","downloadURL":"https://github.com/owner/PageTurner/releases/download/v2.5.0/Pageturner.ipa"},
+  {"version":"2.7.108","buildVersion":"108","date":"2026-12-11T10:00:00Z","localizedDescription":"ReadiLeaf 2.7.108 · ghi","downloadURL":"https://github.com/owner/Turnleaf/releases/download/v2.7.108/ReadiLeaf.ipa"}
+]}],
+ "news":[
+  {"title":"Turnleaf 2.6.0","identifier":"release-100","date":"2026-12-10T10:00:00Z","url":"https://github.com/owner/Turnleaf/releases","appID":"io.github.possiblypengu.turnleaf"},
+  {"title":"ReadiLeaf 2.7.108","identifier":"release-108","date":"2026-12-11T10:00:00Z","url":"https://github.com/owner/Turnleaf/releases","appID":"io.github.possiblypengu.readileaf"}
+ ]}
+JSON
+  ;;
+  *) echo '{"builds":[]}' > "$out" ;;
+esac
+`, { mode: 0o755 });
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    const source = JSON.parse(readFileSync(join(dir, "altstore.json")));
+    const { versions } = source.apps[0];
+    expect(versions.map((v) => v.version)).toEqual(["2.7.110", "2.7.108"]);
+    expect(versions[1].downloadURL).toBe("https://github.com/owner/repo/releases/download/v2.7.108/ReadiLeaf.ipa");
+    expect(source.news.map((n) => n.title)).toEqual(["ReadiLeaf 2.7.110", "ReadiLeaf 2.7.108"]);
+    expect(source.news[1].url).toBe("https://github.com/owner/repo/releases");
+  });
+
   it.each(["create:v2.7.110", "edit:v2.7.110"])("does not touch the working release when %s fails", (step) => {
     expect(run({ FAIL_STEP: step }).status).toBe(1);
     expect(calls().some((c) => c[2] === "ios-latest")).toBe(false);

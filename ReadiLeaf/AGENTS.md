@@ -56,7 +56,7 @@ design rules.
   `project.yml` change. Suspect a stale cache: raise `ios-packages-v2` in `ios-env` (or delete the `ios-packages-*`
   entries under Actions → Caches) and the next run compiles everything again. The entry holds paths under the checkout
   folder (`/Users/runner/work/ReadiLeaf/ReadiLeaf`), so a rename of the repository makes it stale too — v2 because the
-  entry v1 saved as Turnleaf could not be found from ReadiLeaf.
+  entry v1 saved under the old checkout folder could not be found.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
   `phonindex`, `intonations` and `phondata-manifest` whatever the language, and a kept language's regional files —
@@ -68,7 +68,9 @@ design rules.
   writes `update.json`
   (`{app, bundleIdentifier, builds: [{version, build, date, notes, ipa, size, minOSVersion}]}`, newest first,
   fifteen at most, one row per build number, read off the IPA itself; each row's `ipa` is that release's own asset,
-  never a rolling alias). `ios.yml` publishes it with each release and rolls it onto `ios-latest`
+  never a rolling alias). Only ReadiLeaf's own builds are carried: a row whose IPA is not `ReadiLeaf.ipa` is a build
+  of the app's earlier names, another install, and is dropped — and every link kept points at this repository
+  whichever name it was published under. `ios.yml` publishes it with each release and rolls it onto `ios-latest`
   (`Tools/publish-release.sh`, tested in `tests/ios-release.test.js`). `docs/_redirects` exposes it as
   `readileaf.pages.dev/update.json` and the IPA as `/ReadiLeaf.ipa`.
 - **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
@@ -78,7 +80,9 @@ design rules.
   carried 2.20.0 for every build, written "2.20.0 nightly 484" (which FlareStore read as a pre-release of 2.20.0 and
   offered below October's "2.20.0 stable") or "2.20.0.484 nightly", and is listed as 2.20.0.484; a release of then as
   its plain version. Dates are full UTC timestamps (a bare date showed a
-day early in the US), and the update feeds are read too, so a build the source missed is filled in. The app is
+day early in the US), and the update feeds are read too, so a build the source missed is filled in. Only ReadiLeaf's
+  own builds and news are carried: a row whose IPA is not `ReadiLeaf.ipa`, and news of the app's earlier names, are
+  another install and are dropped; every link points at this repository and calls the app ReadiLeaf. The app is
   listed as "ReadiLeaf Reader": FlareStore links an app to the App Store listing of the same name, and the App Store's
   "ReadiLeaf" is another developer's app (the home screen name is unchanged). Its
   `appPermissions.privacy` is the IPA's own `NS*UsageDescription` keys. Every release rewrites it, on its own tag and
