@@ -177,10 +177,10 @@ day early in the US), and the update feeds are read too, so a build the source m
 - `AnyURL ==` is deprecated: use `isEquivalentTo`. `ReadiumShared.PDFDocument` is a protocol that clashes
   with PDFKit's class — write `PDFKit.PDFDocument`. `Link` and `Color` clash with SwiftUI's: write
   `ReadiumShared.Link`; keep Readium's `Color` in files that don't import SwiftUI.
-- `tabViewBottomAccessory(isEnabled:)` is iOS 26.1; the plain `tabViewBottomAccessory` is 26.0.
-  Switching it on in the same transaction as a tab change (the player's chevron) sometimes left the strip missing,
-  most after a book was reopened from the Library: `RootView` turns it off at once but on only 350 ms after
-  `showMiniPlayer` does (`accessoryReady`). Don't tie its `isEnabled` straight to a tab change.
+- Don't dock the mini player with `tabViewBottomAccessory`: with one up iOS draws the tab bar the full width of the screen and
+  without it a compact capsule, so the bar jumped wider and narrower as the strip came and went; and one switched on in the same
+  transaction as a tab change (the player's chevron) sometimes never showed. The strip is a floating glass capsule in a bottom
+  safe-area inset of each tab (`RootView.withMiniPlayer`), on every iOS, so the tab bar keeps one width.
 - `.backgroundTask` is a *Scene* modifier, not a View one.
 - iOS 26 draws a `confirmationDialog` as a popover over the view the modifier is attached to. One attached to a whole
   grid or the root floated in the middle of the screen, over some other book. Attach a dialog about one thing to that
@@ -325,8 +325,8 @@ day early in the US), and the update feeds are read too, so a build the source m
 - `Design/Glass.swift` is the only place that touches `glassEffect` / `GlassEffectContainer` and the
   `.glass` button styles — call its `ptGlass`, `PTGlassGroup`, `ptButtonStyle` helpers, never
   `#available(iOS 26, *)` at a call site. Glass is for controls floating over content, not content.
-- `App/RootView.swift` is the tab shell (iOS 26.1+: glass `TabView` with `tabViewBottomAccessory`;
-  older: plain tabs with the mini player as an inset). `App/AppRouter.swift` decides what presents over
+- `App/RootView.swift` is the tab shell (iOS 26+: glass `TabView` that minimises on scroll; older: plain tabs; the mini
+  player is an inset capsule above the tab bar on both). `App/AppRouter.swift` decides what presents over
   the tabs (reader, book sheets, settings, the "continue from BookMaster?" prompt).
 - Audiobooks play through `Audio/PlaybackCoordinator.swift`; `NowPlayingView` and `MiniPlayer` observe
   it. Chapters (`Audio/AudioChapter.swift`) are an m4b's embedded markers or one per file. Now Playing's bar spans

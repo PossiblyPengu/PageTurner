@@ -1,17 +1,15 @@
 import SwiftUI
 
 /// The app's frame: tabs, the mini player docked above them, and everything
-/// that presents over the tabs. On iOS 26 the tab bar and its mini player are
-/// Liquid Glass and the bar shrinks as you scroll; before that it is a plain
-/// tab bar with the mini player above it.
+/// that presents over the tabs. On iOS 26 the tab bar is Liquid Glass and shrinks
+/// as you scroll; before that it is a plain tab bar. The mini player is the same
+/// floating glass capsule above it on both — never the system's bottom accessory,
+/// which makes the tab bar run the full width whenever the strip is up.
 struct RootView: View {
     @EnvironmentObject private var library: LibraryStore
     @AppStorage("app-appearance") private var appAppearance = "system"
     @AppStorage("bm-badge") private var bmBadge = true
     @State private var router = AppRouter()
-    /// Whether the docked strip may be switched on yet (`accessoryReady`): it comes up a beat after `showMiniPlayer`
-    /// does, never before — see `modernShell`.
-    @State private var accessoryReady = false
     /// A cover and the book's page opened from it are matched in this, so the page grows out of the cover (iOS 18).
     @Namespace private var zoom
     private let playback = PlaybackCoordinator.shared
@@ -367,45 +365,31 @@ struct RootView: View {
 
     @ViewBuilder
     private var shell: some View {
-        // the bottom accessory can be switched off from iOS 26.1
-        if #available(iOS 26.1, *) {
+        // the glass tab bar that minimises as you scroll is iOS 26
+        if #available(iOS 26.0, *) {
             modernShell
         } else {
             classicShell
         }
     }
 
-    @available(iOS 26.1, *)
+    @available(iOS 26.0, *)
     private var modernShell: some View {
         @Bindable var r = router
         return TabView(selection: $r.tab) {
             Tab("Read", systemImage: "book.fill", value: AppTab.reading) {
-                ReadingTabView()
+                withMiniPlayer(ReadingTabView())
             }
             Tab("Library", systemImage: "square.grid.3x3.fill", value: AppTab.library) {
-                LibraryView()
+                withMiniPlayer(LibraryView())
             }
             Tab("BookMaster", systemImage: "person.2.fill", value: AppTab.bookmaster) {
-                BookMasterTabView()
+                withMiniPlayer(BookMasterTabView())
             }
             .badge(bmBadge ? inbox.unreadCount : 0)
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory(isEnabled: showMiniPlayer && accessoryReady) { miniPlayer }
-        // Closing the player with its chevron changes the tab, the player's colour scheme and `showMiniPlayer` in one
-        // transaction, and a bottom accessory switched on in the middle of that sometimes never shows: the strip is
-        // missing until something else moves it. Off goes at once; on waits for the tab change to settle.
-        .task(id: showMiniPlayer) {
-            guard showMiniPlayer else { accessoryReady = false; return }
-            guard !accessoryReady else { return }
-            try? await Task.sleep(for: .milliseconds(Self.accessoryDelay))
-            if !Task.isCancelled { accessoryReady = true }
-        }
     }
-
-    /// How long the strip waits after the tab change that brings it back (milliseconds): past the player's sink and the
-    /// tab bar's cross-fade, short enough to read as part of the same move.
-    private static let accessoryDelay = 350
 
     private var classicShell: some View {
         @Bindable var r = router
@@ -467,19 +451,24 @@ struct RootView: View {
         }
     }
 
-    /// Before iOS 26 there is no bottom accessory, so the strip rides
-    /// above the tab bar as an inset of each tab — a floating capsule,
-    /// the same silhouette the accessory has.
+    /// The strip rides above the tab bar as an inset of each tab — a floating glass capsule. It is not the system's
+    /// bottom accessory: with one up iOS draws the tab bar the full width of the screen, and without it a compact
+    /// capsule, so the bar jumped wider and narrower as the strip came and went (and an accessory switched on in the
+    /// same moment as a tab change sometimes never showed). As an inset the tab bar is the one width, and the strip
+    /// follows it down when it minimises.
     private func withMiniPlayer<V: View>(_ content: V) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 6) {
-            if showMiniPlayer {
-                miniPlayer
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .ptGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .padding(.horizontal, 12)
+        content
+            .safeAreaInset(edge: .bottom, spacing: 6) {
+                if showMiniPlayer {
+                    miniPlayer
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .ptGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .padding(.horizontal, 12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
+            .ptAnimation(.spring(duration: 0.4, bounce: 0.1), value: showMiniPlayer)
     }
 
 }
