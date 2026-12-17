@@ -332,22 +332,40 @@ private struct PTHeroSurface: ViewModifier {
             // light ink
             .environment(\.colorScheme, .dark)
             .background {
-                ZStack {
-                    LinearGradient.ptHero
-                    RadialGradient(colors: [.white.opacity(0.14), .clear], center: .topTrailing,
-                                   startRadius: 0, endRadius: 340)
-                    RadialGradient(colors: [.black.opacity(0.24), .clear], center: .bottomLeading,
-                                   startRadius: 0, endRadius: 300)
-                    PTHeroLight()
-                }
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .clear],
-                                                           startPoint: .top, endPoint: .center), lineWidth: 1))
-                .shadow(color: Color.ptHeroB.opacity(0.5), radius: 30, y: 20)
-                .shadow(color: Color.ptHeroB.opacity(0.3), radius: 8, y: 4)
-                .accessibilityHidden(true)
+                PTPour()
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .clear],
+                                                               startPoint: .top, endPoint: .center), lineWidth: 1))
+                    .shadow(color: Color.ptHeroB.opacity(0.5), radius: 30, y: 20)
+                    .shadow(color: Color.ptHeroB.opacity(0.3), radius: 8, y: 4)
+                    .accessibilityHidden(true)
             }
             .contentShape(shape)
+    }
+}
+
+/// The pour itself: two colours from the top corner to the bottom one (or straight down, filling a screen), a glow in
+/// the top corner, a shade in the bottom one, and the light that wanders over it. `ptHero` is this cut to a card, in
+/// the leaf green; the player pours a book's own colour this way, edge to edge (`PlayerPour` deepens it for white ink).
+struct PTPour: View {
+    var top: Color = .ptHeroA
+    var bottom: Color = .ptHeroB
+    /// Straight down rather than corner to corner: a whole screen reads as lit from above.
+    var vertical = false
+    /// How far the glow and the shade reach: a card's, or a screen's.
+    var reach: CGFloat = 340
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [top, bottom], startPoint: vertical ? .top : .topLeading,
+                           endPoint: vertical ? .bottom : .bottomTrailing)
+            RadialGradient(colors: [.white.opacity(PlayerPour.glow), .clear], center: .topTrailing,
+                           startRadius: 0, endRadius: reach)
+            RadialGradient(colors: [.black.opacity(0.24), .clear], center: .bottomLeading,
+                           startRadius: 0, endRadius: reach * 0.88)
+            PTHeroLight()
+        }
+        .accessibilityHidden(true)
     }
 }
 

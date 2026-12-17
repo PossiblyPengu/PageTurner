@@ -204,6 +204,7 @@ func runData() async {
     runTextBook()
     runFB2Checks()
     runPDFTextChecks()
+    runPlayerPourChecks()
 }
 
 @MainActor

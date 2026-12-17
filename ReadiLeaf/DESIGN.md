@@ -20,8 +20,8 @@ it: floating reader chrome, the mini player, the library's hero card.
 4. **Content goes edge to edge** and scrolls under the bars; use
    `.scrollEdgeEffectStyle` rather than hard backgrounds.
 5. **Leaf green, with colour from the cover.** The accent is the app's leaf green
-   (`#8abf73` dark / `#3f6b3a` light); Now Playing and the book detail tint
-   from the cover's dominant colour.
+   (`#8abf73` dark / `#3f6b3a` light); Now Playing is poured in the cover's colour and the book detail tints
+   from it.
 6. Dynamic Type, VoiceOver labels and Reduce Transparency must keep working:
    no fixed-height text, every icon-only button has an `accessibilityLabel`.
 
@@ -71,8 +71,14 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   on a screen (Book Info, the Reading tab's hero, the reader's opening cover) **stands**: `BookSolidView`, BookMaster's
   `solid` cover — turned -30° on its spine and seen from above, so the fore-edge, the head of the pages, the boards' edges
   and its shadow on the table show (`Library/BookSolid.swift` is the geometry, Linux-checked: each face is projected and
-  drawn flat through `projectionEffect`). A corner is never the call site's to choose. Now Playing and Book Info pour the cover's colour in from the top
-  (a gradient on Now Playing, `CoverTintBackdrop` on Book Info), lighter under the top fifth so muted text keeps 4.5:1.
+  drawn flat through `projectionEffect`). A corner is never the call site's to choose. Book Info pours the cover's colour
+  in from the top (`CoverTintBackdrop`), lighter under the top fifth so muted text keeps 4.5:1.
+- **The player is a pour of the book's own colour.** Now Playing is the one screen poured edge to edge: `PTPour` (the
+  hero's gradient, glow, shade and light, straight down) in the cover's average colour — or its jacket's — deepened by
+  `PlayerPour` (`Audio/PlayerPour.swift`, Linux-checked) until white small text keeps 4.5:1 under the glow, hue kept,
+  saturation held between mud and neon. Everything on it is white, as on any pour; the play button is the one solid
+  thing, a white disc with its symbol in the pour's deep end. On the Read tab the player asks for the dark room
+  (`preferredColorScheme`), so the status bar, the tab bar and its sheets take light ink over it.
 - **Motion** — springs, never linear, and all of it in `Design/Motion.swift`: a screen asks for motion by name and never
   writes its own `withAnimation` or `#available` for it. Reduce Motion is honoured there (entrances fade, nothing moves
   by itself, no paper), and so is Low Power Mode for anything that moves on its own (`PTMotion.ambient`).
@@ -82,7 +88,8 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
     tile's symbol bounces once (`PTIconTile`); a gem catches a band of light once (`PTGemButtonStyle`).
   - *Alive:* the hero's cover floats — rising, settling, turning a degree (`ptFloat`); the light on the pour wanders and
     its rings breathe (`PTHeroLight`, `ptDrift`); the white Read pill gleams every few seconds; a streak's flame breathes;
-    Now Playing's waveform lights while it plays and rings spread from behind the play gem (`PTPulseRings`).
+    Now Playing's waveform lights while it plays and rings spread from behind the play button (`PTPulseRings`); the
+    cover comes forward as it plays and settles back when paused.
   - *Answering:* skips, marks, ticks and stars bounce (`ptSymbolBounce`), symbols swap with `ptSymbolSwap`, numbers roll
     with `ptNumberRoll`, the shelf strip's gem slides to the shelf picked (`ptChip(_:in:)`), covers scroll up to full size
     as they come into view (`ptScrollReveal`), and Book Info grows out of the cover it was opened from and shrinks back
@@ -107,8 +114,10 @@ TabView                       (iOS 26: minimises on scroll, mini player docks ab
 └─ Search       role: .search — library search, books and audiobooks
 tabViewBottomAccessory:  mini player (audiobook or read-aloud) with a soft bar for its place → Now Playing;
   before iOS 26 the same strip rides as a floating glass capsule in a bottom safe-area inset instead
-Now Playing:   a spread — the jacket on the left page and its name on the right (kicker with the percent, the title,
-               the author, the chapter) — then the scrubber, transport and extras, over a flat cover-tinted backdrop
+Now Playing:   the book's colour poured over the screen: the book's percent and time left over everything, the cover
+               bound as a book in the middle, the title and author, the chapter (a tap lists them) over a bar that spans
+               it — or the whole book, by its Chapter / Book switch — white skips round a white play button, and one
+               glass dock: Speed, Sleep, Mark and, with the ebook in the library, Read
 Settings:  gear in the Library toolbar → sheet: the account card (BookMaster), then General (Appearance, Notifications),
            Reading (Reading, Goals & stats, Bookmarks), Listening (Read aloud, Audiobooks), Your library (Library & import,
            Google Drive, Backup) and About — each a page, each row saying its current value
@@ -122,7 +131,7 @@ Settings:  gear in the Library toolbar → sheet: the account card (BookMaster),
 | Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title |
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
-| Now Playing | A spread: jacket and its name side by side over the cover's colour poured from the top, scrubber under them, glass skips around a gem play button, speed/sleep as glass menus |
+| Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the cover centred, bound; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |
 | Mini player | `tabViewBottomAccessory`: art, title, play/pause, skip, with a soft bar along its bottom edge |
 | Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
 

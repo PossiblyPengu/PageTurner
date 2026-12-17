@@ -320,7 +320,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   older: plain tabs with the mini player as an inset). `App/AppRouter.swift` decides what presents over
   the tabs (reader, book sheets, settings, the "continue from BookMaster?" prompt).
 - Audiobooks play through `Audio/PlaybackCoordinator.swift`; `NowPlayingView` and `MiniPlayer` observe
-  it. Chapters (`Audio/AudioChapter.swift`) are an m4b's embedded markers or one per file.
+  it. Chapters (`Audio/AudioChapter.swift`) are an m4b's embedded markers or one per file. Now Playing's bar spans
+  the chapter being played unless the listener switches it to the whole book (`player-bar-book`); what it spans and
+  the place a finger asks for are `PlayerSpan` (`Audio/PlayerPour.swift`, pure, Linux-checked), and the span is held
+  while a finger is on it, so dragging to a chapter's end doesn't move the bar under the finger. The player's colour
+  is `PlayerPour`, in the same file (DESIGN.md says how).
   The sleep timers are one bell rung once at the deadline (`Audio/SleepTiming.swift` is the pure
   arithmetic, Linux-checked): whatever can move it — a seek, the rate, a resume — re-arms it, and
   chapter-end fires exactly on the boundary (a paused player keeps the bell set for `play()` to
