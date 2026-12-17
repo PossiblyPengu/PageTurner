@@ -51,7 +51,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          files=$(git grep -lI -e 'turnleaf-app' -e 'TURNLEAF' -e 'Turnleaf' -e 'turnleaf' -- . ':!.github/workflows/rename-readileaf.yml' || true)
+          # The workflow files are left out: the workflow's own token may not change anything
+          # under .github/workflows (that takes a person's push), so those are renamed after,
+          # by hand, and this file stays until then.
+          files=$(git grep -lI -e 'turnleaf-app' -e 'TURNLEAF' -e 'Turnleaf' -e 'turnleaf' -- . ':!.github/workflows' || true)
           for f in $files; do
             perl -pi -e 's/turnleaf-app/readileaf/g; s/TURNLEAF/READILEAF/g; s/Turnleaf/ReadiLeaf/g; s/turnleaf/readileaf/g' "$f"
           done
@@ -60,7 +63,6 @@ jobs:
           git mv ReadiLeaf.xcodeproj/xcshareddata/xcschemes/Turnleaf.xcscheme ReadiLeaf.xcodeproj/xcshareddata/xcschemes/ReadiLeaf.xcscheme
           git mv ReadiLeaf/App/TurnleafApp.swift ReadiLeaf/App/ReadiLeafApp.swift
           git mv ReadiLeaf/Intents/TurnleafIntents.swift ReadiLeaf/Intents/ReadiLeafIntents.swift
-          rm .github/workflows/rename-readileaf.yml
           xcodegen
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
