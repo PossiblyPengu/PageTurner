@@ -46,9 +46,13 @@ design rules.
   project differs from what xcodegen makes, and uploads the project it made as the `xcodeproj-generated` artifact —
   commit that. XcodeGen is installed at one exact version (`XCODEGEN_VERSION` in `.github/actions/ios-env`, from
   its GitHub release, not brew), so the gate is always strict; raising the version means committing its project too.
-- **Xcode:** CI builds on GitHub's `xcode-27` runner image (macOS 27) with the newest stable Xcode 27.x
-  (`xcode-version: "27"` in `ios-env`). The major is pinned on purpose: moving to Xcode 28 is an edit to `runs-on`
-  in `ios-build.yml` and `ios-sim.yml` and to `ios-env`, made when the app is ready for it.
+- **Xcode:** CI builds on GitHub's `xcode-27` runner image (macOS 27) with Xcode **27.2**, pinned to the minor
+  (`xcode-version: "27.2"` in `ios-env`). It was pinned to the major ("27") until Dec 2026, when the image's default
+  moved to 27.3 and every build failed resolving sherpa-onnx (`failed extracting onnxruntime-macos-shared…xcframework:
+  symlink 'Resources' points to a nonexistent target`, exit 74) — a fresh package resolve, which also invalidated the
+  compiled-package cache below, whose key names the Xcode build. 27.2 builds it. Moving on is a deliberate edit to
+  `ios-env` (and `runs-on` in `ios-build.yml` and `ios-sim.yml` for a new major), made once a build has gone green on
+  the newer one.
 - **The compiled packages are cached between runs** (`.github/actions/ios-env` restores them, `ios-keep-packages` saves
   them after a build that worked): Readium, sherpa-onnx and the rest compile once per Xcode build and package versions,
   not on every push, so a run compiles only the app. The app's own outputs are never cached, so the app always

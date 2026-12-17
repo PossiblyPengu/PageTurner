@@ -12,12 +12,16 @@ inputs:
 runs:
   using: composite
   steps:
-    # The newest Xcode, by its major: the workflows run on GitHub's xcode-27 image (macOS 27), and "27" takes the
-    # newest stable 27.x on it. Pinned to the major on purpose — "latest-stable" once moved the build to a new major
-    # unasked and the app stopped compiling until it was patched. Moving on is a deliberate edit here and in runs-on.
+    # The Xcode to build with. Pinned to an exact minor on purpose: the workflows run on GitHub's xcode-27 image
+    # (macOS 27), whose default moves with the image — "latest-stable" once moved the build to a new major unasked and
+    # the app stopped compiling until it was patched. 27.3 is on the image now and cannot build sherpa-onnx: a fresh
+    # package resolve there fails extracting onnxruntime's binary xcframework ("symlink 'Resources' points to a
+    # nonexistent target", exit 74), which also invalidates the compiled-package cache, whose key names the Xcode
+    # build. 27.2 builds it (and is what the cached packages were compiled with). To move on, raise this and commit
+    # what it makes — deliberately, after a build has gone green on the newer one.
     - uses: maxim-lobanov/setup-xcode@v1
       with:
-        xcode-version: "27"
+        xcode-version: "27.2"
 
     # Readium, sherpa-onnx and the rest compiled again on every run: about five of the IPA build's eleven minutes.
     # Their sources and compiled output (and the build's module cache) are kept between runs instead, so only the
