@@ -27,9 +27,9 @@ runs:
     # Their sources and compiled output (and the build's module cache) are kept between runs instead, so only the
     # app recompiles. The app's own outputs are left out — a fresh checkout dates every app source "now", so they
     # would be rebuilt whatever the cache held. The entry is per Xcode build (a module from another compiler cannot
-    # be reused) and per products folder; the key's tail says which package versions it holds and is written after
-    # the build by ios-keep-packages, which saves a new entry only when that tail changed. The restore asks for no
-    # tail at all, so it always takes the most recent entry for this Xcode.
+    # be reused), per runner image and per products folder; the key's tail says which package versions it holds and
+    # is written after the build by ios-keep-packages, which saves a new entry only when that tail changed. The
+    # restore asks for no tail at all, so it always takes the most recent entry for this Xcode on this image.
     - name: Name the package cache
       id: packages-key
       shell: bash
@@ -38,7 +38,13 @@ runs:
         PRODUCTS: ${{ inputs.products }}
       run: |
         xcode=$(xcodebuild -version | awk '/^Xcode/ {v=$2} /^Build version/ {b=$3} END {print v "-" b}')
-        prefix="ios-packages-v2-${RUNNER_ARCH}-xcode${xcode}-${PRODUCTS}-"
+        # The runner's image too. GitHub rebuilds it every few weeks with the same Xcode build installed afresh, and the
+        # SDK's and toolchain's files then carry new dates, which every package compiles against: from 16 Dec 2026 the
+        # entry restored was the old image's, every package compiled again (4–5 minutes a build), and as nothing in
+        # the key had changed it was never replaced. Each image keeps its own entry, so a rollout's mix of old and new
+        # runners each find theirs. With no ImageVersion, the toolchain's date stands in for it.
+        image="${ImageVersion:-$(stat -f %m "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift" 2>/dev/null || echo unknown)}"
+        prefix="ios-packages-v2-${RUNNER_ARCH}-xcode${xcode}-image${image}-${PRODUCTS}-"
         # A pattern naming a folder takes all of it, so the build folders are listed entry by entry (the `*`) and
         # the app's own entries struck out after them.
         paths=$(printf '%s\n' \
