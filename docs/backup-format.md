@@ -44,7 +44,7 @@ is.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `v` | `1` (number) | Format version. A value above 1 is "made by a newer version"; anything else is a damaged index. Both readers refuse it. |
-| `app` | `"readileaf"` | Identifies the archive. Any other value is not a ReadiLeaf backup. |
+| `app` | `"readileaf"` (or `"pageturner"`, the app's former name, in backups made before the rename) | Identifies the archive. Any other value is not a ReadiLeaf backup. Both readers accept the former name. |
 | `exportedAt` | number | Milliseconds since 1970. Informational; no reader acts on it. |
 | `books` | array of records | Required, may be empty. See below. |
 | `fileMeta` | object | `{ [fileKey]: { name, size, type } }`. `size` must equal the entry's byte length; `name` is the original file name (iOS uses its extension); `type` is the MIME type. |

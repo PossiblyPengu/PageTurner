@@ -76,6 +76,10 @@ final class BackupStore {
     /// are already in Files or Google Drive, and a backup is small and quick without them.
     static let includeFilesKey = "backup-include-files"
 
+    /// The `app` values this build reads: its own, and the Pageturner backups made before the app was renamed (the same
+    /// v1 container, so they restore like any other).
+    static let ownApps: Set<String> = ["readileaf", "pageturner"]
+
     static var includesFiles: Bool { UserDefaults.standard.bool(forKey: includeFilesKey) }
 
     // MARK: - Preferences
@@ -249,7 +253,7 @@ final class BackupStore {
         let checksum = try await archive.extract(entry, bufferSize: 64 * 1024) { bytes.append($0) }
         guard checksum == entry.checksum else { throw BackupError.damagedIndex }
         guard let index = try? JSONSerialization.jsonObject(with: bytes.value) as? [String: Any],
-              (index["app"] as? String) == "readileaf"
+              Self.ownApps.contains(index["app"] as? String ?? "")
         else { throw BackupError.missingIndex }
         if let v = index["v"] as? Int, v > 1 { throw BackupError.futureVersion }
         guard (index["v"] as? Int) == 1 else { throw BackupError.damagedIndex }
@@ -328,7 +332,7 @@ final class BackupStore {
         guard checksum == indexEntry.checksum else { throw BackupError.damagedIndex }
         guard let index = try? JSONSerialization.jsonObject(with: bytes.value) as? [String: Any]
         else { throw BackupError.missingIndex }
-        guard (index["app"] as? String) == "readileaf" else { throw BackupError.foreign }
+        guard Self.ownApps.contains(index["app"] as? String ?? "") else { throw BackupError.foreign }
         if let v = index["v"] as? Int, v > 1 { throw BackupError.futureVersion }
         guard (index["v"] as? Int) == 1 else { throw BackupError.damagedIndex }
         guard let rawBooks = index["books"] as? [[String: Any]] else { throw BackupError.missingIndex }
