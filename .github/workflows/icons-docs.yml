@@ -26,12 +26,16 @@ jobs:
           set -euo pipefail
           src=ReadiLeaf/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           out=docs/icons/icon-192.png
+          if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq imagemagick
+          fi
           if command -v magick >/dev/null 2>&1; then
             magick "$src" -resize 192x192 "$out"
           else
             convert "$src" -resize 192x192 "$out"
           fi
-          identify "$src" "$out"
+          file "$src" "$out"
           grep -n 'icons/icon-192.png' docs/about.html docs/privacy.html
 
       - name: Commit and push
