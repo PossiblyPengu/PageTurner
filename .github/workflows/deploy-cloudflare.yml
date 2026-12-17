@@ -4,7 +4,7 @@ name: Deploy to Cloudflare Pages
 # fails lint/tests/version-check used to ship anyway because this ran on
 # every push in parallel with CI. To redeploy without a push (e.g. to bind a
 # rotated secret), run wrangler locally: wrangler pages deploy docs --branch main,
-# then node scripts/prune-deployments.mjs turnleaf-app.
+# then node scripts/prune-deployments.mjs readileaf.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -32,7 +32,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.151.0"
-          command: pages deploy docs --project-name=turnleaf-app --branch=main
+          command: pages deploy docs --project-name=readileaf --branch=main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
@@ -41,7 +41,7 @@ jobs:
       - name: Delete old deployments
         if: env.CLOUDFLARE_API_TOKEN != ''
         continue-on-error: true
-        run: node scripts/prune-deployments.mjs turnleaf-app
+        run: node scripts/prune-deployments.mjs readileaf
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -51,6 +51,6 @@ jobs:
       - name: Note the skipped deploy
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: |
-          echo "CLOUDFLARE_API_TOKEN isn't set — deploy manually: wrangler pages deploy docs --project-name=turnleaf-app" >> "$GITHUB_STEP_SUMMARY"
+          echo "CLOUDFLARE_API_TOKEN isn't set — deploy manually: wrangler pages deploy docs --project-name=readileaf" >> "$GITHUB_STEP_SUMMARY"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
