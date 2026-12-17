@@ -34,7 +34,7 @@ runs:
         PRODUCTS: ${{ inputs.products }}
       run: |
         xcode=$(xcodebuild -version | awk '/^Xcode/ {v=$2} /^Build version/ {b=$3} END {print v "-" b}')
-        prefix="ios-packages-v1-${RUNNER_ARCH}-xcode${xcode}-${PRODUCTS}-"
+        prefix="ios-packages-v2-${RUNNER_ARCH}-xcode${xcode}-${PRODUCTS}-"
         # A pattern naming a folder takes all of it, so the build folders are listed entry by entry (the `*`) and
         # the app's own entries struck out after them.
         paths=$(printf '%s\n' \

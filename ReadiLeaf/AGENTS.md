@@ -53,8 +53,10 @@ design rules.
   them after a build that worked): Readium, sherpa-onnx and the rest compile once per Xcode build and package versions,
   not on every push, so a run compiles only the app. The app's own outputs are never cached, so the app always
   compiles and the warnings gate always reads a fresh compile. A new entry is saved only when the resolved versions or
-  `project.yml` change. Suspect a stale cache: raise `ios-packages-v1` in `ios-env` (or delete the `ios-packages-*`
-  entries under Actions → Caches) and the next run compiles everything again.
+  `project.yml` change. Suspect a stale cache: raise `ios-packages-v2` in `ios-env` (or delete the `ios-packages-*`
+  entries under Actions → Caches) and the next run compiles everything again. The entry holds paths under the checkout
+  folder (`/Users/runner/work/ReadiLeaf/ReadiLeaf`), so a rename of the repository makes it stale too — v2 because the
+  entry v1 saved as Turnleaf could not be found from ReadiLeaf.
 - `Resources/espeak-ng-data` is espeak-ng's phoneme data, pruned to the languages `NeuralVoices.json` speaks by
   `Tools/prune-espeak-data.py` (dry run without arguments, `--write` to delete; keep `phondata`, `phontab`,
   `phonindex`, `intonations` and `phondata-manifest` whatever the language, and a kept language's regional files —
