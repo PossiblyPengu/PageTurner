@@ -1,7 +1,6 @@
 name: Probe the release API
 
-# One-off: shows what POST /releases and gh release create answer from a workflow's GITHUB_TOKEN.
-# Remove this file after it runs.
+# One-off: runs the publish's release creation with throwaway files. Remove this file after it runs.
 on:
   push:
     branches: [main]
@@ -18,28 +17,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: gh release create
+      - name: create v2.20.524 as the publish does
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh --version
-          echo hello > probe.txt
+          mkdir -p out
+          echo x > out/ReadiLeaf.ipa
+          echo '{}' > out/update.json
+          echo '{}' > out/altstore.json
+          cat > notes.md <<'MD'
+          ReadiLeaf 2.20.524 from [run 1](https://github.com/PossiblyPengu/ReadiLeaf/actions/runs/1), commit [0f597cf](https://github.com/PossiblyPengu/ReadiLeaf/commit/0f597cf). Unsigned: install it with FlareStore (the source https://readileaf.pages.dev/flarestore.json), or with Sideloadly from a computer.
+
+          **This release's IPA:** https://github.com/PossiblyPengu/ReadiLeaf/releases/download/v2.20.524/ReadiLeaf.ipa
+          MD
           set +e
-          out=$(gh release create probe-gh-1 probe.txt --repo "$GITHUB_REPOSITORY" --title "probe" --notes "probe" --draft --target "$GITHUB_SHA" 2>&1)
+          out=$(gh release create v2.20.524 out/ReadiLeaf.ipa out/update.json out/altstore.json \
+            --repo "$GITHUB_REPOSITORY" --title "ReadiLeaf 2.20.524" --notes-file notes.md --draft \
+            --target "0f597cf2940a721432b49f64038cba8eef86513a" 2>&1)
           code=$?
           set -e
           echo "gh exit: $code"
           echo "$out"
-          gh release delete probe-gh-1 --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
-
-      - name: gh release view a missing tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          out=$(gh release view no-such-tag-xyz --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)
-          code=$?
-          set -e
-          echo "view exit: $code"
-          echo "$out"
+          gh release delete v2.20.524 --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
