@@ -132,7 +132,8 @@ private enum UpdateError: LocalizedError {
 /// sideloaded app can’t install itself.
 struct UpdatesSettingsPage: View {
     /// The one source FlareStore adds (`docs/_redirects`: every release, newest first, ReadiLeaf's own builds only),
-    /// and the link that opens it there — the install page's Add to FlareStore.
+    /// and the link that opens it there — the install page's Add to FlareStore. Its icon is the app's own
+    /// (`AppIcon.appiconset/AppIcon.png`), the leaf that is an open book.
     static let flareStoreSource = "https://readileaf.pages.dev/flarestore.json"
     static let flareStoreLink = URL(string: "flarestore://viewSource=\(flareStoreSource)")
 

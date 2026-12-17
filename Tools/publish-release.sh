@@ -56,14 +56,19 @@ python3 "$(dirname "$0")/make-altstore-source.py" "$OUT/ReadiLeaf.ipa" "$REPO" "
   --previous "$OUT/update.json"
 
 # Publish the complete release before touching the rolling one. The feed's rows point at each release's own IPA, so a
-# failed replacement there cannot break them.
+# failed replacement there cannot break them. The tag is made at the build's commit while that is the branch's tip: the
+# workflow's token cannot tag a commit a later push has moved past (it answers 403), and then the tag is made where
+# the branch is now.
+TIP=$(gh api "repos/$REPO/commits/main" --jq .sha 2>/dev/null || true)
+TARGET=""
+if [ "$TIP" = "$SHA" ]; then TARGET=$SHA; fi
 if DRAFT=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null); then
   if [ "$DRAFT" = true ]; then
     gh release upload "$TAG" "$OUT/ReadiLeaf.ipa" "$OUT/update.json" "$OUT/altstore.json" --repo "$REPO" --clobber
   fi
 else
   gh release create "$TAG" "$OUT/ReadiLeaf.ipa" "$OUT/update.json" "$OUT/altstore.json" --repo "$REPO" \
-    --title "ReadiLeaf $VERSION" --notes-file "$NOTES.release" --draft --target "$SHA"
+    --title "ReadiLeaf $VERSION" --notes-file "$NOTES.release" --draft ${TARGET:+--target "$TARGET"}
 fi
 gh release edit "$TAG" --repo "$REPO" --draft=false --latest
 

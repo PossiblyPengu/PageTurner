@@ -23,6 +23,10 @@ beforeEach(() => {
 import fs from "node:fs";
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.RELEASE_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "api") {
+  if (process.env.TIP) process.stdout.write(process.env.TIP + "\\n");
+  process.exit(0);
+}
 if (args[1] === "view") {
   if (args[2] === "ios-latest") process.exit(process.env.ROLLING_EXISTS === "1" ? 0 : 1);
   process.exit(1);
@@ -82,6 +86,21 @@ describe.skipIf(!hasPython)("safe iOS publication", () => {
     expect(source.apps[0].versions[0].date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     expect(source.apps[0].versions[0].localizedDescription).toMatch(/^ReadiLeaf 2\.7\.110/);
     expect(commands.some((c) => c.some((a) => String(a).includes("altstore.json")))).toBe(true);
+  });
+
+  it("tags the release at the build's commit only while it is the branch's tip", () => {
+    const tip = run({ TIP: "a".repeat(40) });
+    expect(tip.status, tip.stderr).toBe(0);
+    const atTip = calls().find((c) => c[1] === "create" && c[2] === "v2.7.110");
+    expect(atTip).toContain("--target");
+    // a later push moves the tip past the build's commit: the workflow's token cannot tag it (it answers
+    // 403), so the tag is made where the branch is and no --target is sent
+    const moved = run({ TIP: "b".repeat(40) });
+    expect(moved.status, moved.stderr).toBe(0);
+    const after = calls()
+      .filter((c) => c[1] === "create" && c[2] === "v2.7.110")
+      .pop();
+    expect(after).not.toContain("--target");
   });
 
   it("lists the builds from before every build was a release below the releases after them", () => {
