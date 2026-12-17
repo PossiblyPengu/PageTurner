@@ -8,9 +8,14 @@ private let coverTintContext = CIContext(options: [.workingColorSpace: NSNull()]
 extension UIImage {
     /// The average colour of the image, for tinting a backdrop to match a cover.
     /// Nil when it can't be worked out; callers fall back to the accent.
-    var averageColor: UIColor? {
+    var averageColor: UIColor? { averageColor(in: CGRect(x: 0, y: 0, width: 1, height: 1)) }
+
+    /// The average colour of a part of the image: `region` in fractions of it, the origin at its bottom left.
+    func averageColor(in region: CGRect) -> UIColor? {
         guard let input = CIImage(image: self) else { return nil }
-        let extent = input.extent
+        let whole = input.extent
+        let extent = CGRect(x: whole.minX + region.minX * whole.width, y: whole.minY + region.minY * whole.height,
+                            width: region.width * whole.width, height: region.height * whole.height)
         guard !extent.isEmpty,
               let filter = CIFilter(name: "CIAreaAverage", parameters: [
                   kCIInputImageKey: input,
@@ -30,7 +35,7 @@ extension UIImage {
 }
 
 extension UIColor {
-    /// 0xRRGGBB, for `PlayerPour` (the player's pour and a cover's spine).
+    /// 0xRRGGBB, for `PlayerPour` and a cover's spine (`SpineTone`).
     var rgb: Int {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         getRed(&r, green: &g, blue: &b, alpha: &a)

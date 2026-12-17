@@ -173,6 +173,13 @@ struct RemoteCover: View {
         self.init(urls: url.map { [$0] } ?? [], icon: icon, contentMode: contentMode, jacket: jacket, onLoad: onLoad)
     }
 
+    /// The colour of the spine of the book this is the face of: its art's edge, or its jacket's cloth.
+    private var spineColour: Int? {
+        if let image { return SpineTone.edge(of: image) }
+        if finished, let jacket, !jacket.title.isEmpty { return BookJacket.colour(title: jacket.title, author: jacket.author) }
+        return nil
+    }
+
     var body: some View {
         // The flat colour is the base and the art an overlay on it: an overlay never changes its base's
         // size, so a jacket that is not quite 2:3 is cropped to the box instead of pushing the box
@@ -197,6 +204,8 @@ struct RemoteCover: View {
                 }
             }
             .clipped()
+            // the book this face belongs to has a spine of its colour (`ptBound`)
+            .spineTone(spineColour)
             .task(id: urls) {
                 // another list is another jacket: the art that was here must not stand under a new title and
                 // author (a card handed another match showed the last one's cover, and its pick took that art)

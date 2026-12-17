@@ -34,8 +34,7 @@ struct BookCoverView: View {
             }
             // a book, not a picture: its corners, spine and hinge, and its pages past the fore-edge — the boards' edges
             // in the jacket's cloth, or the dark default under art
-            .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth,
-                     wrap: cover)
+            .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth)
             .overlay(alignment: .bottom) {
                 if showsBadges { badges }
             }

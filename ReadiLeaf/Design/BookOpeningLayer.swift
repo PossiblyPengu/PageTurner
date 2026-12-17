@@ -142,7 +142,7 @@ private struct OpeningPose: ViewModifier, Animatable {
                 // darker as it turns away from the light
                 .overlay { Color.black.opacity(pose.shade) }
                 .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth,
-                         pages: false, wrap: cover)
+                         pages: false)
                 .projectionEffect(Self.swing(pose.angle, size: size, eye: eye))
                 .opacity(pose.angle < 89.5 ? 1 : 0)
                 .position(centre)

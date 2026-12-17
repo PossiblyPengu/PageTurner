@@ -5,8 +5,8 @@ import SwiftUI
 /// The corners of a bound book are nearly square, a hair softer at the fore-edge than at the spine, so the shape is
 /// the book's and never the call site's. **The art is the front board and nothing else**: all of it shows, with
 /// nothing laid across it but a breath of light from the top leading corner. The rest of the book is built round
-/// it — at the leading edge the spine, a band of the book's width the art keeps clear of, in a deep tone of the
-/// cover's own colour (the cloth where there is no art) rolled like a cylinder, with the hinge's groove cut in its
+/// it — at the leading edge the spine, a band of the book's width the art keeps clear of, in the colour of the cover's
+/// own edge beside it (the cloth where there is no art) rolled like a cylinder, with the hinge's groove cut in its
 /// trailing edge; and past the fore-edge the book's thickness: the edge of the front board, the page block (its
 /// leaves running top to bottom) and the edge of the back board, narrowing as they go away. (The spine's roll and
 /// the hinge groove used to be drawn over the art's first tenth, which put a crease through the lettering; and the
@@ -48,9 +48,11 @@ struct BoardArt: View {
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
-            if CoverFit.fills(artWidth: image.size.width, artHeight: image.size.height, boardWidth: w, boardHeight: h) {
+            let fills = CoverFit.fills(artWidth: image.size.width, artHeight: image.size.height, boardWidth: w, boardHeight: h)
+            if fills {
                 Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: w, height: h).clipped()
+                    .spineTone(SpineTone.edge(of: image))
             } else {
                 ZStack {
                     // a little larger than the board, so the blur's soft edge is past it
@@ -63,19 +65,64 @@ struct BoardArt: View {
                         .frame(width: w, height: h)
                 }
                 .frame(width: w, height: h).clipped()
+                // its edge is the blurred, darkened copy: the whole art's colour, as dark as that is
+                .spineTone(SpineTone.shown(whole: image))
             }
         }
     }
 }
 
-/// The spine, beside the front board and never over it: a band of the cover's own colour, deepened until it is a
-/// book's cloth and not a stripe of the picture, rolled away from the board like a cylinder, with the hinge's groove cut
-/// in its trailing edge where it meets the board.
+/// The colour a cover's spine takes, told up to `ptBound` by whatever draws the cover's face (`BoardArt`, `RemoteCover`):
+/// the face knows its art, the binding does not.
+struct SpineToneKey: PreferenceKey {
+    static var defaultValue: Int? { nil }
+    static func reduce(value: inout Int?, nextValue: () -> Int?) { value = value ?? nextValue() }
+}
+
+extension View {
+    /// Say what colour (0xRRGGBB) the spine of the book this face belongs to should be.
+    func spineTone(_ rgb: Int?) -> some View { preference(key: SpineToneKey.self, value: rgb) }
+}
+
+/// Where a cover's spine takes its colour: the cover's own edge, the strip of art the spine sits beside, so the book
+/// goes round the spine in one colour — kept for as long as the image is, so a shelf of covers samples each once.
+enum SpineTone {
+    /// How much of the art's width, from its leading edge, the spine's colour is taken from.
+    nonisolated static let edgeFraction: CGFloat = 0.06
+    /// What a blurred copy of the art is dimmed to behind the whole art (`BoardArt`).
+    nonisolated static let dimmed = 0.7
+
+    private static let edges = NSCache<UIImage, NSNumber>()
+    private static let averages = NSCache<UIImage, NSNumber>()
+
+    /// The average colour of the art's leading edge.
+    static func edge(of image: UIImage) -> Int? {
+        if let hit = edges.object(forKey: image) { return hit.intValue }
+        let strip = CGRect(x: 0, y: 0, width: edgeFraction, height: 1)
+        guard let rgb = image.averageColor(in: strip)?.rgb else { return nil }
+        edges.setObject(NSNumber(value: rgb), forKey: image)
+        return rgb
+    }
+
+    /// The colour at the board's edge when the art is shown whole on a blurred, dimmed copy of itself: the art's
+    /// average, as dark as the copy is.
+    static func shown(whole image: UIImage) -> Int? {
+        if let hit = averages.object(forKey: image) { return hit.intValue }
+        guard let average = image.averageColor?.rgb else { return nil }
+        func channel(_ shift: Int) -> Int { Int((Double((average >> shift) & 0xFF) * dimmed).rounded()) << shift }
+        let rgb = channel(16) | channel(8) | channel(0)
+        averages.setObject(NSNumber(value: rgb), forKey: image)
+        return rgb
+    }
+}
+
+/// The spine, beside the front board and never over it: a band in the colour of the cover's own edge, rolled away from
+/// the board like a cylinder, with the hinge's groove cut in its trailing edge where it meets the board.
 struct SpineEdge: View {
     /// How much of the book's width the spine takes; the board is narrowed by the same, never cropped.
     nonisolated static let fraction: CGFloat = 0.06
 
-    /// The spine's cloth (0xRRGGBB).
+    /// The spine's colour (0xRRGGBB).
     let tone: Int
 
     var body: some View {
@@ -86,38 +133,24 @@ struct SpineEdge: View {
                 .overlay {
                     LinearGradient(
                         stops: [
-                            .init(color: .black.opacity(0.34), location: 0),
-                            .init(color: .white.opacity(0.16), location: 0.38),
+                            .init(color: .black.opacity(0.26), location: 0),
+                            .init(color: .white.opacity(0.12), location: 0.38),
                             .init(color: .clear, location: 0.66),
-                            .init(color: .black.opacity(0.28), location: 1),
+                            .init(color: .black.opacity(0.22), location: 1),
                         ],
                         startPoint: .leading, endPoint: .trailing)
                 }
                 // the groove: a dark line with a pale lip beside it, cut in the spine's side of the hinge
                 .overlay(alignment: .trailing) {
                     HStack(spacing: 0) {
-                        Color.white.opacity(0.18).frame(width: max(0.5, band * 0.08))
-                        Color.black.opacity(0.45).frame(width: max(0.5, band * 0.14))
+                        Color.white.opacity(0.16).frame(width: max(0.5, band * 0.08))
+                        Color.black.opacity(0.5).frame(width: max(0.5, band * 0.14))
                     }
                     .frame(height: h)
                 }
                 .frame(width: band, height: h)
                 .allowsHitTesting(false)
         }
-    }
-}
-
-/// Where a cover's spine takes its colour: the art's average, deepened as the player's pour is (`PlayerPour`), kept for
-/// as long as the image is, so a shelf of covers samples each once.
-enum SpineTone {
-    private static let cache = NSCache<UIImage, NSNumber>()
-
-    static func rgb(of image: UIImage) -> Int? {
-        if let hit = cache.object(forKey: image) { return hit.intValue }
-        guard let average = image.averageColor else { return nil }
-        let tone = PlayerPour.stops(from: average.rgb).bottom
-        cache.setObject(NSNumber(value: tone), forKey: image)
-        return tone
     }
 }
 
@@ -181,8 +214,9 @@ private struct BookBinding: ViewModifier {
         content
             // the board keeps to its own side of the spine: narrowed a few percent from the trailing edge, not cropped
             .scaleEffect(x: spine ? 1 - SpineEdge.fraction : 1, y: 1, anchor: .trailing)
-            .background(alignment: .leading) {
-                if spine { SpineEdge(tone: wrap.flatMap(SpineTone.rgb(of:)) ?? BookJacket.boardEdge(cloth)) }
+            // the face says what colour its edge is; failing that the art given, then the cloth
+            .backgroundPreferenceValue(SpineToneKey.self) { told in
+                if spine { SpineEdge(tone: wrap.flatMap(SpineTone.edge(of:)) ?? told ?? cloth) }
             }
             .overlay { BindingLight() }
             .clipShape(BookShape())
@@ -203,8 +237,8 @@ private struct BookBinding: ViewModifier {
 
 extension View {
     /// Bind this as a book: its shape, the spine at its leading edge, and — with `pages` — its thickness past the
-    /// fore-edge, the boards in `cloth` (a jacket's own, or the default for a book with art). `wrap` is the art the
-    /// spine takes its colour from; without it the spine is the cloth. `spine: false` for a book whose spine is drawn
+    /// fore-edge, the boards in `cloth` (a jacket's own, or the default for a book with art). The spine is the colour of
+    /// the art's edge — told by the face (`spineTone`), or from `wrap`, the art itself — and the cloth without either. `spine: false` for a book whose spine is drawn
     /// by something else (`BookSolidView` stands it on its own).
     func ptBound(cloth: Int = BookJacket.defaultCloth, pages: Bool = true, spine: Bool = true,
                  wrap: UIImage? = nil) -> some View {

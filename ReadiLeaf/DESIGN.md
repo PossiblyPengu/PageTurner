@@ -66,7 +66,7 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
 - **Covers stay the loudest thing** on a screen that has them, and every cover is a **book**, drawn as BookMaster draws
   its own (`.book` in its `src/styles/app.css`): `ptBound` (`Design/BookBinding.swift`) gives it nearly square corners
   (`BookShape`, a hair softer at the fore-edge), a breath of light from the top leading corner, the spine as a strip at the
-  leading edge (a deep tone of the cover's own colour, rolled, with the hinge's groove cut in it; the cloth with no art) and
+  leading edge (the colour of the cover's own edge, so the book goes round it in one colour; rolled, with the hinge's groove cut in it; the cloth with no art) and
   the page block past the fore-edge with the boards' edges in its cloth — **the art is the front board alone**: whole, never
   cropped by the spine (it keeps to its own side, narrowed 6%), with no roll or hinge groove drawn over it; art that is not
   near 2:3 (an audiobook's square) is shown whole on its own blurred colour, not filled — `BookCoverView` on the shelf, the
