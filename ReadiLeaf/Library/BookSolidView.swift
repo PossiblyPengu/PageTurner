@@ -47,9 +47,9 @@ struct BookSolidView: View {
                     let width = max(geo.size.width, 1), height = max(geo.size.height, 1)
                     PTArrival(delay: delay) { arrived in
                         let base = arrived ? rest : rest - Self.turnIn
-                        let tilt = finger.map { ($0.x - 0.5) * maxTilt } ?? 0
+                        let tilt: Double = finger.map { Double($0.x - 0.5) * maxTilt } ?? 0
                         // a finger at the top leans the top away; at the bottom, the bottom
-                        let lean = Self.restingLean + (finger.map { (0.5 - $0.y) * maxLean } ?? 0)
+                        let lean: Double = Self.restingLean + (finger.map { Double(0.5 - $0.y) * maxLean } ?? 0)
                         SolidBook(book: book, cover: cover, spin: base + tilt, lean: lean, rest: rest)
                             .opacity(arrived ? 1 : 0)
                     }
