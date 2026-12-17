@@ -202,13 +202,14 @@ final class ReaderModel: ObservableObject {
         self.library = library
         // a book with a look of its own opens exactly in it; every other book in the shared one
         let own = BookLooks.look(for: book.id)
-        settings = own ?? ReaderSettings.load()
-        usesOwnLook = own != nil
+        var look = own ?? ReaderSettings.load()
         // a font this phone doesn't have — a look restored from a backup made on another (the fonts aren't in it) —
         // reads in the book's own face, not WebKit's fallback under a name nothing declares
-        if let family = settings.font.customFamily, CustomFonts.shared.font(family: family) == nil {
-            settings.font = .book
+        if let family = look.font.customFamily, CustomFonts.shared.font(family: family) == nil {
+            look.font = .book
         }
+        settings = look
+        usesOwnLook = own != nil
         openedUnfinished = (book.progression ?? 0) < 0.995
         endReached = (book.progression ?? 0) >= 0.995
         #if DEBUG
