@@ -64,7 +64,7 @@ struct ReadingNowView: View {
                 .map { ReadingPace.label(minutesLeft: $0) }
         }
         return ReadingPace.bookMinutesLeft(log.sessions, bookID: book.id, progress: book.progression ?? 0,
-                                           voiceRate: ReaderSettings.load().speechRate)
+                                           voiceRate: BookLooks.settings(for: book.id).speechRate)
             .map { ReadingPace.label(minutesLeft: $0) }
     }
 

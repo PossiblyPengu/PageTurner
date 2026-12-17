@@ -58,7 +58,7 @@ struct ReaderSettingsView: View {
                 Text("This Book")
             } footer: {
                 Text(usesOwnLook
-                     ? "Its page, type and read-aloud speed stay with it, and so does the speed it is listened to at. Reset puts the book back on your shared look."
+                     ? "Its page, type and read-aloud speed stay with it. Reset puts the book back on your shared look."
                      : "On, this book keeps its own page, type and read-aloud speed, apart from your other books.")
             }
         }

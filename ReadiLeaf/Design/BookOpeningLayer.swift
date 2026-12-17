@@ -92,9 +92,11 @@ private struct BookOpeningScene: View {
         }
     }
 
-    /// The colour the reader's page will be: its theme, with the evening's applied, as `ReaderModel.activeSettings`.
+    /// The colour the reader's page will be: the book's theme (its own look's, or the shared one's), with the
+    /// evening's applied, as `ReaderModel.activeSettings`.
     private var pageColour: Color {
-        Color(rgb: ReaderSettings.load().resolved(night: ReaderSettings.isNight(Date())).theme.background)
+        Color(rgb: BookLooks.settings(for: opening.book.id)
+            .resolved(night: ReaderSettings.isNight(Date())).theme.background)
     }
 
     /// The shelf's own thumbnail (cached): the cover that was tapped.

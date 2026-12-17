@@ -291,7 +291,7 @@ struct HighlightsHubView: View {
     /// the book is read in — and hand the picture to the share sheet. Nothing leaves the phone until the reader shares
     /// it.
     private func shareImage(_ item: Item) {
-        let theme = (BookLooks.look(for: item.book.id) ?? ReaderSettings.load()).theme
+        let theme = BookLooks.settings(for: item.book.id).theme
         guard let image = QuoteCard.image(text: item.highlight.text, title: item.book.title,
                                           author: item.book.author, theme: theme) else { return }
         sharing = SharedImage(image: image)

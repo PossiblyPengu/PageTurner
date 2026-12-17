@@ -100,4 +100,21 @@ func readingCalendarChecks() {
           aprilReport.booksFinished == 1 && aprilReport.longestStreak == 2 && aprilReport.daysRead == 4,
           "books \(aprilReport.booksFinished), streak \(aprilReport.longestStreak), days \(aprilReport.daysRead)")
     check("the day read most is the calendar's own", aprilReport.busiest?.date == at(4, 1, 2026))
+
+    // where the clocks go forward at midnight on the 1st (Asunción, 1 October 2023), the month's first day begins at
+    // 01:00 — the days after it still begin at midnight, and are found by the sittings on them
+    if let asuncion = TimeZone(identifier: "America/Asuncion") {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = asuncion
+        let noon = { (day: Int) in local.date(from: DateComponents(year: 2023, month: 10, day: day, hour: 12))! }
+        let read = [session("Dune", on: noon(2), minutes: 20), session("Dune", on: noon(15), minutes: 10)]
+        let october = ReadingCalendar.months(read, ending: noon(20), count: 1, calendar: local).first
+        let found = october?.days.compactMap { $0 }.filter { $0.minutes > 0 }.count ?? 0
+        check("a month that begins at 01:00 still finds its days' sittings",
+              october?.minutes == 30 && found == 2, "\(String(describing: october?.minutes)) on \(found) days")
+        let stats = ReadingStats.compute(read + [session("Dune", on: noon(1), minutes: 5),
+                                                 session("Dune", on: noon(3), minutes: 5)],
+                                         now: noon(3), calendar: local)
+        check("a streak runs on over a day that began at 01:00", stats.currentStreak == 3, "\(stats.currentStreak)")
+    }
 }

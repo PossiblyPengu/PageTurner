@@ -215,7 +215,8 @@ struct ReadingStatsSheet: View {
 
     /// The last twelve months, a month at a time: every day shaded by how much of the month's busiest day was read on
     /// it, today ringed. A day is tapped for its sittings; a swipe — or a chevron — moves a month, and a month nothing
-    /// was read in keeps its grid. The whole grid is one line to VoiceOver.
+    /// was read in keeps its grid. To VoiceOver the month's name says the month (and adjusts to the one before or
+    /// after), and each day is a button for its sittings, as it is to a tap.
     @ViewBuilder
     private var calendarCard: some View {
         let months = ReadingCalendar.months(log.sessions)
@@ -235,9 +236,6 @@ struct ReadingStatsSheet: View {
             .padding(14)
             .ptCard(cornerRadius: 22)
             .gesture(monthSwipe(index: index, count: months.count))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Self.summary(month))
-            .accessibilityHint("Swipes to the month before or after it")
         }
     }
 
@@ -256,6 +254,16 @@ struct ReadingStatsSheet: View {
             Spacer(minLength: 0)
             Text(months[index].date.formatted(.dateTime.month(.wide).year()))
                 .font(.headline)
+                .accessibilityLabel(Self.summary(months[index]))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint("Swipe up or down for the month after or before it")
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: shownMonth = min(index + 1, months.count - 1)
+                    case .decrement: shownMonth = max(index - 1, 0)
+                    @unknown default: break
+                    }
+                }
             Spacer(minLength: 0)
             Button { shownMonth = min(index + 1, months.count - 1) } label: {
                 Image(systemName: "chevron.right")

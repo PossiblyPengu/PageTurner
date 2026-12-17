@@ -98,10 +98,10 @@ struct YearInBooksView: View {
     }
 
     /// The year's goal, when the reader set one: a bar toward it and "12 of 20 books" under it — the same goal the
-    /// Reading tab's card counts.
+    /// Reading tab's card counts. Only this year's: a year gone by is not measured against it.
     @ViewBuilder
     private func goal(_ report: ReadingYear) -> some View {
-        if let aim = ReadingYear.Goal.current {
+        if let aim = ReadingYear.Goal.current(for: report.year) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     PTIconTile(systemImage: aim.done(report) ? "checkmark.seal.fill" : "target", size: 28)
@@ -249,7 +249,7 @@ struct YearInBooksCard: View {
                         .foregroundStyle(ink)
                 }
             }
-            if let aim = ReadingYear.Goal.current {
+            if let aim = ReadingYear.Goal.current(for: report.year) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(aim.done(report) ? "Goal reached" : "Your goal")

@@ -361,29 +361,57 @@ enum BookLooks {
     /// Whether this book keeps a look of its own.
     static func hasLook(for id: UUID) -> Bool { look(for: id) != nil }
 
+    /// What the book is read with: its own look, or the shared one — what the reader opens it in, so what is said of
+    /// it outside the reader (the read-aloud time left, the opening's page) is the same.
+    static func settings(for id: UUID) -> ReaderSettings { look(for: id) ?? ReaderSettings.load() }
+
     /// Keep `look` with the book.
     static func set(_ look: ReaderSettings, for id: UUID) {
-        var looks = all()
-        looks[id.uuidString] = look
-        save(looks)
+        guard let entry = try? JSONEncoder().encode(look) else { return }
+        var entries = stored()
+        entries[id.uuidString] = entry
+        save(entries)
     }
 
     /// Forget the book's own look: it goes back to the shared one.
     static func clear(for id: UUID) {
-        var looks = all()
-        guard looks.removeValue(forKey: id.uuidString) != nil else { return }
-        save(looks)
+        var entries = stored()
+        guard entries.removeValue(forKey: id.uuidString) != nil else { return }
+        save(entries)
     }
 
+    /// Every look that reads in `family` goes back to the book's own face: the font is gone from this phone.
+    static func dropFont(_ family: String) {
+        var entries = stored()
+        var changed = false
+        for (id, entry) in entries {
+            guard var look = try? JSONDecoder().decode(ReaderSettings.self, from: entry), look.font == .custom(family)
+            else { continue }
+            look.font = .book
+            guard let fresh = try? JSONEncoder().encode(look) else { continue }
+            entries[id] = fresh
+            changed = true
+        }
+        if changed { save(entries) }
+    }
+
+    /// The looks this build can read. Each is read on its own: one it can't (a newer build's, with a setting this one
+    /// doesn't know) is left out here and kept as it is in `stored`, rather than every book losing its look.
     private static func all() -> [String: ReaderSettings] {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let looks = try? JSONDecoder().decode([String: ReaderSettings].self, from: data)
-        else { return [:] }
-        return looks
+        stored().compactMapValues { try? JSONDecoder().decode(ReaderSettings.self, from: $0) }
     }
 
-    private static func save(_ looks: [String: ReaderSettings]) {
-        guard let data = try? JSONEncoder().encode(looks) else { return }
+    /// Each book's entry as it is kept, read or not.
+    private static func stored() -> [String: Data] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [:] }
+        return object.compactMapValues { try? JSONSerialization.data(withJSONObject: $0) }
+    }
+
+    private static func save(_ entries: [String: Data]) {
+        let object = entries.compactMapValues { try? JSONSerialization.jsonObject(with: $0) }
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
 }

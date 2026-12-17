@@ -267,8 +267,13 @@ day early in the US), and the update feeds are read too, so a build the source m
   this book** in the Reading sheet stores the whole `ReaderSettings` — theme, type, layout, read-aloud speed and the rest —
   under the book's id in `reader-looks`, and what is changed while it is open is saved there rather than for every book
   (`saveSettings()`). A book with no entry follows the shared `ReaderSettings`, which is what Settings → Reading edits, and
-  opens in it. **Reset to the Shared Look** forgets the book's own, takes the shared one up at once, and drops the book's
-  own audiobook speed (`Book.audioRate`) so listening follows the shared speed again.
+  opens in it. **Reset to the Shared Look** forgets the book's own and takes the shared one up at once (an audiobook's
+  speed, `Book.audioRate`, is the audiobook's own — the reader never opens one). Everything outside the reader that
+  speaks of how a book reads — the Reading tab's time left, the opening's page colour, Highlights' theme — reads
+  `BookLooks.settings(for:)`, the book's own look or the shared one. The looks decode one by one: an entry this build
+  can't read (from a newer one) is skipped, never all of them. A font removed in Settings → Reading leaves every look
+  that used it (shared and each book's) on the book's own face, and a look naming a font not on this phone (a backup
+  restored elsewhere: the fonts aren't in it) opens in the book's own face.
 - A page palette can be made too (`ReaderSettings.ThemeChoice` is a raw string; `PageThemes`/`PagePalette` in
   `Reader/ReaderSettings.swift`): the Reading sheet's tiles end in **New Theme…** (`ThemeComposer` in
   `ReaderSettingsView.swift`) — a medium sheet with a live sample paragraph in the reader's face and ink over the page's
@@ -812,6 +817,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   faster than the chosen speed while the tap reports quiet, never by cutting audio.
 - Bionic reading (`Reader/BionicReading.swift`): a user script in each chapter's web view
   (`navigator(_:setupUserScripts:)`), reversible, checked in headless Chromium. OpenDyslexic is Readium's own bundled font.
+- The reader's own fonts (`Reader/CustomFonts.swift`, Add a Font… in Settings → Reading and the Reading sheet, picked with
+  `FontFilePicker` as a copy): those there when a book opens are Readium font declarations; one added while it is open
+  is an `@font-face` script (`ReaderModel.applyCustomFont`). Readium builds a web view per spread and asks for its
+  scripts per view, so the script goes to every view built after it (`setupUserScripts`) and, on a move into another
+  chapter, to the page in front (`injectFonts`) — a neighbour was often loaded before the font came in.
 - Online catalogues (`Library/OPDSFeed.swift` parses, Linux-checked; `OPDSBrowser.swift` browses and downloads through the
   normal importer; passwords in the Keychain). Plain http is allowed only on the local network (Info.plist).
 - Listening to The Story So Far and Who's This? (`Reader/RecapNarrator.swift`, what is said and whether a voice fits in

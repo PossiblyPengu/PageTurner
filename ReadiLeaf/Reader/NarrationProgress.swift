@@ -14,8 +14,6 @@ enum NarrationProgress {
         "\(Int((fraction(progression) * 100).rounded()))%"
     }
 
-    /// "38%", or with the estimate once there is one worth showing — an estimate of seconds, under a minute
-    /// left says nothing the percent doesn't.
     /// An estimate of the whole book's narration made at one speed, at another: twice as fast takes half as long.
     /// Anything that is no estimate or no speed leaves it as it was.
     static func rescaled(_ duration: TimeInterval?, from old: Double, to new: Double) -> TimeInterval? {
@@ -23,6 +21,8 @@ enum NarrationProgress {
         return duration * old / new
     }
 
+    /// "38%", or with the estimate once there is one worth showing — an estimate of seconds, under a minute
+    /// left says nothing the percent doesn't.
     static func line(progression: Double?, secondsLeft: TimeInterval?) -> String {
         let head = percent(progression)
         guard let secondsLeft, secondsLeft.isFinite, secondsLeft > 0, secondsLeft >= 60 else { return head }

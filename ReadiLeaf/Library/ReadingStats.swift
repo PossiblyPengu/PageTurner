@@ -21,6 +21,10 @@ struct ReadingSession: Codable, Identifiable, Hashable {
 
     /// Read aloud more than read: the voice spoke for at least half of it.
     var mostlyListened: Bool { !audio && (voiceMinutes ?? 0) * 2 >= minutes && (voiceMinutes ?? 0) > 0 }
+
+    /// Whether this sitting finished its book: it began short of the end (0.995) and reached it. A sitting with a book
+    /// already finished — opened again to look a passage up — is not another finish.
+    var finishedBook: Bool { progressStart < 0.995 && progressEnd >= 0.995 }
 }
 
 /// Totals, streaks and a daily chart worked out from the sittings. Pure logic —
@@ -60,7 +64,11 @@ struct ReadingStats: Equatable {
         _ sessions: [ReadingSession], now: Date = Date(), calendar: Calendar = .current, days: Int = 14
     ) -> ReadingStats {
         let today = calendar.startOfDay(for: now)
-        func day(_ offset: Int, from date: Date) -> Date { calendar.date(byAdding: .day, value: offset, to: date) ?? date }
+        // a day's start, as the sittings are keyed: a step from a day that began at 01:00 (the clocks went forward at
+        // midnight) lands at 01:00 on the next, which no sitting is keyed by
+        func day(_ offset: Int, from date: Date) -> Date {
+            calendar.startOfDay(for: calendar.date(byAdding: .day, value: offset, to: date) ?? date)
+        }
 
         var perDay: [Date: Double] = [:]
         var books: [UUID: BookTotal] = [:]
@@ -250,7 +258,10 @@ struct ReadingCalendar: Equatable {
             var days = [Day?](repeating: nil, count: lead)
             var minutes = 0.0
             for day in range {
-                guard let date = calendar.date(byAdding: .day, value: day - 1, to: start) else { continue }
+                // keyed by its start, as the sittings are: a month whose first began at 01:00 (the clocks went
+                // forward at midnight) steps on at 01:00, and no sitting is keyed by that
+                guard let date = calendar.date(byAdding: .day, value: day - 1, to: start).map(calendar.startOfDay)
+                else { continue }
                 let taken = (perDay[date] ?? []).sorted { $0.end < $1.end }
                 let read = taken.reduce(0.0) { $0 + $1.minutes }
                 minutes += read
@@ -286,7 +297,7 @@ struct ReadingMonth: Equatable {
     var listenMinutes = 0.0
     /// The days something was read on.
     var daysRead = 0
-    /// The books a sitting in it reached the end of (`progressEnd` ≥ 0.995).
+    /// The books a sitting in it finished (`ReadingSession.finishedBook`).
     var booksFinished = 0
     /// The longest run of days that count for a streak, run as `ReadingStats` runs them.
     var longestStreak = 0
@@ -313,7 +324,7 @@ struct ReadingMonth: Equatable {
             report.daysRead += 1
             for sitting in day.sessions {
                 if sitting.audio { report.listenMinutes += sitting.minutes }
-                if sitting.progressEnd >= 0.995 { finished.insert(sitting.bookID) }
+                if sitting.finishedBook { finished.insert(sitting.bookID) }
             }
             if day.minutes >= ReadingStats.streakMinutes {
                 run += 1
@@ -652,8 +663,8 @@ struct ReadingYear: Equatable {
             if let author = authors[session.bookID]?.trimmingCharacters(in: .whitespacesAndNewlines), !author.isEmpty {
                 byAuthor[author, default: 0] += session.minutes
             }
-            // a sitting that reached the end of the book finished it
-            if session.progressEnd >= 0.995 { finished.insert(session.bookID) }
+            // a sitting that read on to the end of the book finished it
+            if session.finishedBook { finished.insert(session.bookID) }
         }
 
         report.daysRead = perDay.count
@@ -671,7 +682,11 @@ struct ReadingYear: Equatable {
         var run = 0
         var previous: Date?
         for date in perDay.filter({ $0.value >= ReadingStats.streakMinutes }).keys.sorted() {
-            if let previous, calendar.date(byAdding: .day, value: 1, to: previous) == date { run += 1 } else { run = 1 }
+            if let previous, calendar.date(byAdding: .day, value: 1, to: previous).map(calendar.startOfDay) == date {
+                run += 1
+            } else {
+                run = 1
+            }
             report.longestStreak = max(report.longestStreak, run)
             previous = date
         }
@@ -714,6 +729,12 @@ extension ReadingYear {
         static var current: Goal? {
             guard AppPrefs.annualGoalAmount > 0 else { return nil }
             return Goal(kind: Kind(rawValue: AppPrefs.annualGoalKind) ?? .books, amount: AppPrefs.annualGoalAmount)
+        }
+
+        /// The goal to show with `year`'s figures: the one set now, and only for the year it is set in — this year's
+        /// goal says nothing of a year gone by.
+        static func current(for year: Int, now: Date = Date(), calendar: Calendar = .current) -> Goal? {
+            year == calendar.component(.year, from: now) ? current : nil
         }
 
         static func set(kind: Kind, amount: Int) {

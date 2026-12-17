@@ -73,13 +73,20 @@ jobs:
             git merge-base --is-ancestor "$1" "$SHA" 2>/dev/null &&
               git diff --quiet --no-renames "$1" "$SHA" -- "${reads[@]}" 2>/dev/null
           }
+          # the highest build main has published: a branch run numbered at or below it carries a lower version, and
+          # FlareStore and the update check would take it for an older build — main builds it itself, numbered above
+          published=$(gh api "repos/$REPO/releases?per_page=30" --jq \
+            '[.[] | select(.draft | not) | .tag_name | capture("^v[0-9]+\\.[0-9]+\\.(?<n>[0-9]+)$").n | tonumber] | max // 0' \
+            2>/dev/null || echo 0)
+          [[ "$published" =~ ^[0-9]+$ ]] || published=0
           deadline=$((SECONDS + 30 * 60))   # a build takes about ten minutes
           while :; do
             runs=$(gh api "repos/$REPO/actions/workflows/ios.yml/runs?per_page=50" --jq \
               "[.workflow_runs[] | select(.id != $RUN and .head_branch != \"main\" and (.event == \"push\" or .event == \"workflow_dispatch\"))
-                | {id, head_sha, status, conclusion, html_url}]" 2>/dev/null || echo '[]')
+                | {id, run_number, head_sha, status, conclusion, html_url}]" 2>/dev/null || echo '[]')
             going=""
-            while read -r id sha status conclusion url; do
+            while read -r id number sha status conclusion url; do
+              [ "$number" -gt "$published" ] || continue
               builds_as "$sha" || continue
               if [ "$conclusion" = success ]; then
                 ipa=$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=ReadiLeaf-ipa" \
@@ -92,7 +99,7 @@ jobs:
               elif [ "$status" != completed ] && [ "$id" -lt "$RUN" ]; then
                 going=${going:-$url}
               fi
-            done < <(jq -r '.[] | "\(.id) \(.head_sha) \(.status) \(.conclusion) \(.html_url)"' <<<"$runs")
+            done < <(jq -r '.[] | "\(.id) \(.run_number) \(.head_sha) \(.status) \(.conclusion) \(.html_url)"' <<<"$runs")
             if [ -z "$going" ] || [ "$SECONDS" -ge "$deadline" ]; then
               echo "No branch build of ${SHA:0:7} passed${going:+ in time ($going is still going)}: main builds it" >> "$GITHUB_STEP_SUMMARY"
               exit 0

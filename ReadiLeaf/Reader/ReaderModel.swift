@@ -122,9 +122,9 @@ final class ReaderModel: ObservableObject {
     /// The reader's own font families the open book's navigator was built with, and those a page has been given by
     /// script since — a font added while the book is open is not in the navigator's own declarations.
     private var declaredFonts: Set<String> = []
-    private var injectedFonts: Set<String> = []
-    /// The open book's page scripts, so a font added while it is open reaches the chapters loaded after it.
-    private weak var pageScripts: WKUserContentController?
+    /// Each such family's `@font-face` script. Every chapter's web view is its own: one built after the font came in
+    /// gets these at load (`setupUserScripts`), and one already loaded gets them when it comes into view.
+    private var injectedFonts: [String: String] = [:]
     /// Whether it is after dark right now — kept fresh by `refreshNight`, so a theme that follows the
     /// clock changes while the book is open.
     @Published private(set) var nightNow = ReaderSettings.isNight(Date())
@@ -204,6 +204,11 @@ final class ReaderModel: ObservableObject {
         let own = BookLooks.look(for: book.id)
         settings = own ?? ReaderSettings.load()
         usesOwnLook = own != nil
+        // a font this phone doesn't have — a look restored from a backup made on another (the fonts aren't in it) —
+        // reads in the book's own face, not WebKit's fallback under a name nothing declares
+        if let family = settings.font.customFamily, CustomFonts.shared.font(family: family) == nil {
+            settings.font = .book
+        }
         openedUnfinished = (book.progression ?? 0) < 0.995
         endReached = (book.progression ?? 0) >= 0.995
         #if DEBUG
@@ -308,7 +313,7 @@ final class ReaderModel: ObservableObject {
             if publication.conforms(to: .epub) || publication.conforms(to: .divina) {
                 let fonts = CustomFonts.shared
                 declaredFonts = Set(fonts.fonts.map(\.family))
-                injectedFonts = []
+                injectedFonts = [:]
                 var config = EPUBNavigatorViewController.Configuration(
                     preferences: activeSettings.epubPreferences,
                     fontFamilyDeclarations: fonts.declarations
@@ -1450,15 +1455,14 @@ final class ReaderModel: ObservableObject {
         Log.event("reader", "“\(book.title)” keeps its own look")
     }
 
-    /// Back on the shared look: the book's own is forgotten, the shared settings are taken up at once — and the speed it
-    /// was listened to at goes with it, so its audiobook follows the shared speed again.
+    /// Back on the shared look: the book's own is forgotten, and the shared settings are taken up at once. (An
+    /// audiobook's speed is its own, kept by `AudioPlayer` on the audiobook — the reader never opens one.)
     func resetLook() {
         guard usesOwnLook else { return }
         usesOwnLook = false
         BookLooks.clear(for: book.id)
         settings = ReaderSettings.load()
         applySettings()
-        library.mutate(book.id) { $0.audioRate = nil }
         Log.event("reader", "“\(book.title)” is back on the shared look")
     }
 
@@ -1474,19 +1478,26 @@ final class ReaderModel: ObservableObject {
     // MARK: - Laying the pages out again
 
     /// A font the reader brought in after this book was opened is not in the navigator's declarations, which are
-    /// fixed when it is built: the page in front gets its `@font-face` by script, and the chapters loaded after it
-    /// get it from the script the web view is handed.
+    /// fixed when it is built: the page in front gets its `@font-face` by script, a chapter's web view built after it
+    /// gets it at load (`setupUserScripts`), and one already loaded beside it gets it when it comes into view
+    /// (`injectFonts`).
     private func applyCustomFont() {
         guard let family = settings.font.customFamily,
               !declaredFonts.contains(family),
-              !injectedFonts.contains(family),
+              injectedFonts[family] == nil,
               let font = CustomFonts.shared.font(family: family),
               let script = CustomFonts.shared.styleScript(for: font)
         else { return }
-        injectedFonts.insert(family)
-        pageScripts?.addUserScript(WKUserScript(
-            source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        injectedFonts[family] = script
         Task { _ = await (navigator as? EPUBNavigatorViewController)?.evaluateJavaScript(script) }
+    }
+
+    /// Gives the page in front every font brought in while the book is open: a chapter's web view may have been
+    /// loaded beside the old one before the font came in. A script leaves a page that already has its font alone.
+    private func injectFonts() {
+        guard !injectedFonts.isEmpty, let epub = navigator as? EPUBNavigatorViewController else { return }
+        let scripts = Array(injectedFonts.values)
+        Task { for script in scripts { _ = await epub.evaluateJavaScript(script) } }
     }
 
     /// Whether `fit` has been flipped to make Readium lay its pages out again (see `reloadPages`). Kept, so the
@@ -2254,12 +2265,16 @@ final class ReaderModel: ObservableObject {
 // MARK: - Navigator delegates
 
 extension ReaderModel: EPUBNavigatorDelegate, PDFNavigatorDelegate {
-    /// Every chapter's web view gets the bionic-reading script, started on or off as the reader has it.
+    /// Every chapter's web view gets the bionic-reading script, started on or off as the reader has it, and the
+    /// fonts brought in since the book was opened (each web view has its own scripts: Readium asks for them per view).
     func navigator(_ navigator: EPUBNavigatorViewController, setupUserScripts userContentController: WKUserContentController) {
-        pageScripts = userContentController
         userContentController.addUserScript(WKUserScript(
             source: BionicReading.script(startOn: settings.bionic),
             injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        for script in injectedFonts.values {
+            userContentController.addUserScript(WKUserScript(
+                source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        }
     }
 
     /// What is on the page, top to bottom: the end of the story there, read to and not jumped to, finishes the book;
@@ -2301,6 +2316,8 @@ extension ReaderModel: EPUBNavigatorDelegate, PDFNavigatorDelegate {
         previousLocator = currentLocator
         currentLocator = locator
         lastActivityAt = Date()
+        // into another chapter: its web view may have been loaded before a font was brought in
+        if !(previousLocator?.href.isEquivalentTo(locator.href) ?? false) { injectFonts() }
         // how much of the book a page is, for the hands-free turner: a step within one chapter
         if let before = previousLocator, before.href.isEquivalentTo(locator.href),
            let from = before.locations.totalProgression, let to = locator.locations.totalProgression {

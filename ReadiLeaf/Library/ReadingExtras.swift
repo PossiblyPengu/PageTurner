@@ -14,10 +14,11 @@ struct ReadingGoalCard: View {
     /// visit after it is reached.
     @AppStorage("goal-celebrated-day") private var celebratedDay = 0.0
     @State private var showStats = false
-    /// Called once a day, when the day's goal is first seen reached — the screen throws its paper.
-    private let onReached: () -> Void
+    /// Called once a day, when the day's goal is first seen reached — the screen throws its paper. Nil for a card
+    /// with nothing to throw (BookMaster's stats page), which leaves the day's celebration to the Reading tab.
+    private let onReached: (() -> Void)?
 
-    init(onReached: @escaping () -> Void = {}) {
+    init(onReached: (() -> Void)? = nil) {
         self.onReached = onReached
     }
 
@@ -52,7 +53,7 @@ struct ReadingGoalCard: View {
 
     /// The goal reached, and not yet celebrated today: say so, a moment after the card is in view.
     private func celebrateIfDue() {
-        guard reachedToday else { return }
+        guard reachedToday, let onReached else { return }
         let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
         guard celebratedDay != day else { return }
         celebratedDay = day

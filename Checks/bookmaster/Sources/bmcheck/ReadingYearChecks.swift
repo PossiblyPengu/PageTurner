@@ -37,6 +37,16 @@ func readingYearChecks() {
     check("the days read and the longest run of them",
           report.daysRead == 3 && report.longestStreak == 2, "\(report.daysRead) days, \(report.longestStreak) in a run")
     check("the books a sitting reached the end of", report.booksFinished == 1, "\(report.booksFinished)")
+
+    // a book finished last year, opened again this year to look a passage up, is not finished again
+    let lookedUp = ReadingSession(bookID: piranesi, title: "Piranesi", end: at(1, 3, 2026), minutes: 4,
+                                  progressStart: 1, progressEnd: 1, audio: false)
+    let again = ReadingYear.compute(sessions + [lookedUp], year: 2026, calendar: calendar)
+    check("a sitting with a book already finished is not another finish", again.booksFinished == 1,
+          "\(again.booksFinished)")
+    check("a sitting that reads on to the end finishes its book",
+          ReadingSession(bookID: piranesi, title: "Piranesi", end: at(1, 3, 2026), minutes: 4,
+                         progressStart: 0.99, progressEnd: 1, audio: false).finishedBook)
     check("the month read most",
           report.bestMonth?.month == 1 && report.bestMonth?.minutes == 110,
           "\(String(describing: report.bestMonth))")
