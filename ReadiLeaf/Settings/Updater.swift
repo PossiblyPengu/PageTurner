@@ -28,8 +28,7 @@ struct AppUpdate: Identifiable, Hashable {
 final class Updater: ObservableObject {
     static let shared = Updater()
 
-    /// The one feed: every release, newest first. `docs/_redirects` points it — and the nightly feed an older install
-    /// may still read — at the rolling release.
+    /// The one feed: every release, newest first. `docs/_redirects` points it at the rolling release.
     private static let feed = "https://readileaf.pages.dev/update.json"
 
     /// The last build the reader would rather not hear about again.

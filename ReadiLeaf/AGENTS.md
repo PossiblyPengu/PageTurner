@@ -68,8 +68,7 @@ design rules.
   fifteen at most, one row per build number, read off the IPA itself; each row's `ipa` is that release's own asset,
   never a rolling alias). `ios.yml` publishes it with each release and rolls it onto `ios-latest`
   (`Tools/publish-release.sh`, tested in `tests/ios-release.test.js`). `docs/_redirects` exposes it as
-  `readileaf.pages.dev/update.json` and the IPA as `/ReadiLeaf.ipa`; `/update-nightly.json` and `/ReadiLeaf-beta.ipa`,
-  which older installs and links still read, point at the same.
+  `readileaf.pages.dev/update.json` and the IPA as `/ReadiLeaf.ipa`.
 - **The one store source FlareStore adds**: `Tools/make-altstore-source.py` writes `altstore.json` — one source, one
   address, **every release in one `versions` list**, newest first, fifteen kept, each row under its build's own version.
   FlareStore's version list shows only each row's `version`, date and size, compares `version` to choose the newest,

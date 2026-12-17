@@ -64,9 +64,8 @@ const json = (status, body) =>
 export const onRequest = async ({ request, env, params }) => {
   const path = Array.isArray(params.path) ? params.path.join("/") : params.path || "";
   if (!ROUTES.has(path)) return json(404, { error: "Unknown bridge route" });
-  // The bridge secret: READILEAF_SECRET now; the old names stay taken while the
-  // projects move over (turnleaf-app still holds TURNLEAF_SECRET).
-  const secret = env.READILEAF_SECRET || env.TURNLEAF_SECRET;
+  // The bridge secret, set on this deployment (READILEAF_SECRET).
+  const secret = env.READILEAF_SECRET;
   if (!secret)
     return json(503, { error: "BookMaster sync isn't configured on this deployment" });
 

@@ -73,7 +73,7 @@ To link BookMaster, tap the gear in the library → **Link BookMaster** (or the 
 
 **Settings → Updates** says whether a newer release is published and what changed. **Install with FlareStore** opens ReadiLeaf's source in FlareStore (or, where FlareStore doesn't take the link, copies the source's address); **Copy the Download Link** gives that build's own IPA, which FlareStore can sign from a URL; **Send the IPA to Your Computer** is for Sideloadly. A build you skip is not offered again. The app can't install the update itself (a sideloaded app can't replace itself); FlareStore installs it over the app, which keeps your library when it is signed with the same certificate.
 
-It reads one small feed, `readileaf.pages.dev/update.json`, which redirects to `update.json` on the rolling `ios-latest` release (so does `/update-nightly.json`, which installs from when there were two channels still read). It lists the newest releases first — version, build, date, notes and that release's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
+It reads one small feed, `readileaf.pages.dev/update.json`, which redirects to `update.json` on the rolling `ios-latest` release. It lists the newest releases first — version, build, date, notes and that release's own IPA — written out of the IPA itself by `Tools/make-update-feed.py`.
 
 FlareStore updates the app from one source added once (**App Repositories**) at `https://readileaf.pages.dev/flarestore.json`, which redirects to `altstore.json` on the rolling `ios-latest` release. It lists **every release, newest first** (fifteen kept), each under its own version — the one FlareStore compares to choose the newest, and the one the installed app reports, so FlareStore can tell whether you have the latest — with the permissions the IPA declares beside them. Builds from before every build was a release are listed as 2.20.0.490 (they all said 2.20.0, and a nightly's "2.20.0 nightly 490" read to FlareStore as a pre-release, below October's 2.20.0). `Tools/make-altstore-source.py` writes it out of the IPA, and every release rewrites it in `Tools/publish-release.sh`, so the one link always has the newest. [readileaf.pages.dev](https://readileaf.pages.dev/about.html) has the tap-to-add button, and FlareStore signs with a certificate, so a build signed there does not lapse after 7 days.
 
@@ -113,7 +113,7 @@ Cloudflare Pages, because the app or its installs depend on it:
 - **The backend** — `functions/`: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story`. See **The iOS app** above.
 - **Stable addresses** — `docs/_redirects`: the IPA (`/ReadiLeaf.ipa`), the update feed the app reads (`/update.json`)
   and the one store source FlareStore adds (`/flarestore.json`, every release). They redirect to the rolling
-  `ios-latest` release; `/ReadiLeaf-beta.ipa` and `/update-nightly.json`, from when there were two channels, do too.
+  `ios-latest` release.
 - **Two pages** — `docs/about.html` (the install page, also served at `/`) and `docs/privacy.html` (the privacy policy).
 - **`docs/sw.js`** — a service worker that only retires the old web app in a browser that still has it installed:
   it clears that app's caches and unregisters itself. Delete it once nobody could still have the app installed.
