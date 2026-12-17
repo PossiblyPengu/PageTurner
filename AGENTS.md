@@ -1,15 +1,15 @@
 # AGENTS.md
 
-Turnleaf is an iPhone app. Read this file first, then the reference for the tree being changed.
+ReadiLeaf is an iPhone app. Read this file first, then the reference for the tree being changed.
 
 | Tree | What it is |
 |---|---|
-| `Turnleaf/`, `Turnleaf.xcodeproj/`, `project.yml`, `Resources/` | **Turnleaf**, the native SwiftUI reader and audiobook player, built on Readium 3.11.0 and linked to BookMaster. This is where features go — the Xcode project is at the top of the repository. |
+| `ReadiLeaf/`, `ReadiLeaf.xcodeproj/`, `project.yml`, `Resources/` | **ReadiLeaf**, the native SwiftUI reader and audiobook player, built on Readium 3.11.0 and linked to BookMaster. This is where features go — the Xcode project is at the top of the repository. |
 | `Checks/`, `Tools/`, `screens-baseline/` | Its logic checks (run on Linux), its build, screenshot and publishing scripts (`publish-release.sh` publishes every green build on main as a release, with its IPA and the `update.json` feed the app's Settings → Updates reads (`make-update-feed.py`); `make-altstore-source.py` writes the one `altstore.json` store source FlareStore adds, every release newest first), and the pinned screenshots. |
 | `docs/` | What the Cloudflare Pages site serves besides the functions: the install page (`about.html`, also at `/`), the privacy policy, the stable redirects to the IPAs (installed with FlareStore, or Sideloadly from a computer), the `update*.json` feeds the app reads, the `/flarestore*.json` store source and a `sw.js` that only retires the old web app. **There is no web app.** The PWA that lived here was removed (the last commit with it is `f251bbf`); do not rebuild it. |
 | `functions/` + `wrangler.toml` | Cloudflare Pages Functions: the BookMaster bridge (`/api/bookmaster/*`) and `/api/story` (the server fallback for “The Story So Far” / “Who’s This?”). Both are needed by the app. |
 
-**Always read `Turnleaf/AGENTS.md` before changing anything under `Turnleaf/`.** It holds the build and
+**Always read `ReadiLeaf/AGENTS.md` before changing anything under `ReadiLeaf/`.** It holds the build and
 release pipeline, the Readium gotchas, the Liquid Glass UI rules, the BookMaster link, and the
 read-aloud / audio internals.
 
@@ -37,5 +37,5 @@ getting the same commits, publishes that IPA under the branch run's number inste
 ## Where to read more
 
 - `README.md` — features, install, development commands and the release flow.
-- `Turnleaf/DESIGN.md` — the Liquid Glass and poured leaf-green design rules.
-- `Turnleaf/AGENTS.md` — the full iOS reference (start here for any `Turnleaf/` change).
+- `ReadiLeaf/DESIGN.md` — the Liquid Glass and poured leaf-green design rules.
+- `ReadiLeaf/AGENTS.md` — the full iOS reference (start here for any `ReadiLeaf/` change).

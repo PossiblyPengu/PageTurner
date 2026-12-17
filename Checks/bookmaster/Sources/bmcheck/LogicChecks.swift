@@ -268,7 +268,7 @@ func runLogic() {
               && HighlightExport.shown([.init(title: "T", author: "", highlights: [hl("   ", nil)])]).isEmpty)
     check("the file is named for the one book when every highlight shown is its own",
           HighlightExport.fileName(showing: [.init(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)])]) == "Dune — highlights.md")
-    check("…and for the app when they come from more than one", HighlightExport.fileName(showing: shownParts) == "Turnleaf — highlights.md")
+    check("…and for the app when they come from more than one", HighlightExport.fileName(showing: shownParts) == "ReadiLeaf — highlights.md")
     check("the file name drops what a file system dislikes",
           HighlightExport.fileName(showing: [.init(title: "A/B: C?", author: "", highlights: [hl("x", 0.2)])]) == "A B C — highlights.md")
     check("the single-book export is as it was", HighlightExport.markdown(title: "Dune", author: "Frank Herbert", highlights: [hl("x", 0.2)]).hasPrefix("# Dune\n\n*Frank Herbert*\n\n---\n\n> x\n\n*20%*\n"))
@@ -523,30 +523,30 @@ func runLinkURLChecks() {
     let code = "0123456789abcdef0123456789abcdef"
     func u(_ s: String) -> URL { URL(string: s)! }
 
-    check("the flow starts on BookMaster's link page", BMLinkURL.start.host == "bookmaster.pages.dev" && BMLinkURL.start.path == "/link/turnleaf", BMLinkURL.start.absoluteString)
+    check("the flow starts on BookMaster's link page", BMLinkURL.start.host == "bookmaster.pages.dev" && BMLinkURL.start.path == "/link/readileaf", BMLinkURL.start.absoluteString)
     let from = URLComponents(url: BMLinkURL.start, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "from" }?.value
-    check("…telling it production Turnleaf asked (an origin BookMaster accepts)", from == "https://turnleaf-app.pages.dev", from ?? "nil")
+    check("…telling it production ReadiLeaf asked (an origin BookMaster accepts)", from == "https://readileaf.pages.dev", from ?? "nil")
 
-    check("the return address yields the code", BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev/?bm-link=\(code)")) == code)
-    check("a preview build's address does too", BMLinkURL.code(fromReturn: u("https://feature-x.turnleaf-app.pages.dev/?bm-link=\(code)")) == code)
-    check("a path and fragment around it don't matter", BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev/index.html?x=1&bm-link=\(code)#top")) == code)
+    check("the return address yields the code", BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev/?bm-link=\(code)")) == code)
+    check("a preview build's address does too", BMLinkURL.code(fromReturn: u("https://feature-x.readileaf.pages.dev/?bm-link=\(code)")) == code)
+    check("a path and fragment around it don't matter", BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev/index.html?x=1&bm-link=\(code)#top")) == code)
     check("another host is refused", BMLinkURL.code(fromReturn: u("https://evil.example/?bm-link=\(code)")) == nil)
-    check("a host that merely contains the name is refused", BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev.evil.example/?bm-link=\(code)")) == nil
-          && BMLinkURL.code(fromReturn: u("https://notturnleaf-app.pages.dev/?bm-link=\(code)")) == nil)
-    check("plain http is refused", BMLinkURL.code(fromReturn: u("http://turnleaf-app.pages.dev/?bm-link=\(code)")) == nil)
-    check("no code, no link", BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev/")) == nil
-          && BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev/?bm-link=")) == nil)
-    check("a code that is too short or has odd characters is refused", BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev/?bm-link=abc")) == nil
-          && BMLinkURL.code(fromReturn: u("https://turnleaf-app.pages.dev/?bm-link=abcdefgh%22%3Ex")) == nil)
+    check("a host that merely contains the name is refused", BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev.evil.example/?bm-link=\(code)")) == nil
+          && BMLinkURL.code(fromReturn: u("https://notreadileaf.pages.dev/?bm-link=\(code)")) == nil)
+    check("plain http is refused", BMLinkURL.code(fromReturn: u("http://readileaf.pages.dev/?bm-link=\(code)")) == nil)
+    check("no code, no link", BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev/")) == nil
+          && BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev/?bm-link=")) == nil)
+    check("a code that is too short or has odd characters is refused", BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev/?bm-link=abc")) == nil
+          && BMLinkURL.code(fromReturn: u("https://readileaf.pages.dev/?bm-link=abcdefgh%22%3Ex")) == nil)
 
-    check("the app's own scheme yields the code", BMLinkURL.code(fromAppURL: u("turnleaf://link?code=\(code)")) == code)
-    check("…only on the link host", BMLinkURL.code(fromAppURL: u("turnleaf://open?code=\(code)")) == nil)
+    check("the app's own scheme yields the code", BMLinkURL.code(fromAppURL: u("readileaf://link?code=\(code)")) == code)
+    check("…only on the link host", BMLinkURL.code(fromAppURL: u("readileaf://open?code=\(code)")) == nil)
     check("…and only for this scheme", BMLinkURL.code(fromAppURL: u("other://link?code=\(code)")) == nil)
-    check("either shape through code(from:)", BMLinkURL.code(from: u("turnleaf://link?code=\(code)")) == code
-          && BMLinkURL.code(from: u("https://turnleaf-app.pages.dev/?bm-link=\(code)")) == code
+    check("either shape through code(from:)", BMLinkURL.code(from: u("readileaf://link?code=\(code)")) == code
+          && BMLinkURL.code(from: u("https://readileaf.pages.dev/?bm-link=\(code)")) == code
           && BMLinkURL.code(from: u("https://bookmaster.pages.dev/dashboard")) == nil)
 
-    check("BookMaster's pages open in the sheet", BMLinkURL.isBookMasterPage(u("https://bookmaster.pages.dev/link/turnleaf?from=x")))
+    check("BookMaster's pages open in the sheet", BMLinkURL.isBookMasterPage(u("https://bookmaster.pages.dev/link/readileaf?from=x")))
     check("nothing else does", !BMLinkURL.isBookMasterPage(u("https://evil.example/")) && !BMLinkURL.isBookMasterPage(u("https://bookmaster.pages.dev.evil.example/"))
           && !BMLinkURL.isBookMasterPage(u("http://bookmaster.pages.dev/")) && !BMLinkURL.isBookMasterPage(u("https://sub.bookmaster.pages.dev/")))
 }

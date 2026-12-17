@@ -3,7 +3,7 @@ import Foundation
 import FoundationXML
 #endif
 
-// Checks for the text -> EPUB converter (Turnleaf/Import). No servers needed.
+// Checks for the text -> EPUB converter (ReadiLeaf/Import). No servers needed.
 
 private final class XMLProbe: NSObject, XMLParserDelegate {
     var failed = false

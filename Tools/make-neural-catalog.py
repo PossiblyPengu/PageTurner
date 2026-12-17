@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Turnleaf/Neural/NeuralVoices.json — the neural voices the app can download.
+"""Build ReadiLeaf/Neural/NeuralVoices.json — the neural voices the app can download.
 
 The voices are Piper's (https://huggingface.co/rhasspy/piper-voices), the same set the web
 app offers. The file is pinned to one commit of that repository so every download URL
@@ -16,7 +16,7 @@ PINNED = "c10ece1aade47bb51c153c893d14e5bf8e5b7117"
 
 
 def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "turnleaf-catalog"})
+    req = urllib.request.Request(url, headers={"User-Agent": "readileaf-catalog"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read()
 
@@ -24,7 +24,7 @@ def get(url):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--revision", default=PINNED)
-    ap.add_argument("--out", default="Turnleaf/Neural/NeuralVoices.json")
+    ap.add_argument("--out", default="ReadiLeaf/Neural/NeuralVoices.json")
     args = ap.parse_args()
     base = f"{REPO}/resolve/{args.revision}/"
     voices = json.loads(get(base + "voices.json"))

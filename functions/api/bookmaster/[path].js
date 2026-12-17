@@ -1,9 +1,9 @@
 /**
  * /api/bookmaster/<path> — generic bridge to BookMaster.
  *
- * Pages Function: the TURNLEAF_SECRET bridge credential lives only in this
+ * Pages Function: the READILEAF_SECRET bridge credential lives only in this
  * deployment's environment — client JS never sees it. Proxies verbatim to
- * BookMaster's /api/turnleaf/<path> so status and body reach the page
+ * BookMaster's /api/readileaf/<path> so status and body reach the page
  * unchanged. The whitelist names the routes the bridge may reach — a new
  * BookMaster endpoint joins it deliberately, not by URL shape.
  */
@@ -64,7 +64,7 @@ const json = (status, body) =>
 export const onRequest = async ({ request, env, params }) => {
   const path = Array.isArray(params.path) ? params.path.join("/") : params.path || "";
   if (!ROUTES.has(path)) return json(404, { error: "Unknown bridge route" });
-  if (!env.TURNLEAF_SECRET)
+  if (!env.READILEAF_SECRET)
     return json(503, { error: "BookMaster sync isn't configured on this deployment" });
 
   const method = request.method.toUpperCase();
@@ -73,13 +73,13 @@ export const onRequest = async ({ request, env, params }) => {
   const isGet = method === "GET";
 
   // A few bridge names hide a different upstream path: redeeming a link code
-  // lives at turnleaf/redeem, and the push helpers are BookMaster's
-  // endpoint-keyed routes, not turnleaf ones. Everything else maps
+  // lives at readileaf/redeem, and the push helpers are BookMaster's
+  // endpoint-keyed routes, not readileaf ones. Everything else maps
   // straight into the bridge namespace.
   const upstreamPath = {
-    link: "turnleaf/redeem",
+    link: "readileaf/redeem",
     "push-key": "push/key",
-  }[path] || `turnleaf/${path}`;
+  }[path] || `readileaf/${path}`;
 
   const url = new URL(`${BM(env)}/api/${upstreamPath}`);
   if (isGet) new URL(request.url).searchParams.forEach((v, k) => url.searchParams.set(k, v));
@@ -90,10 +90,10 @@ export const onRequest = async ({ request, env, params }) => {
     upstream = await fetch(url, {
       method,
       headers: {
-        authorization: `Bearer ${env.TURNLEAF_SECRET}`,
+        authorization: `Bearer ${env.READILEAF_SECRET}`,
         ...(isGet ? {} : { "content-type": "application/json" }),
         // The linking device's own credential — BookMaster demands it once
-        // TURNLEAF_REQUIRE_KEY flips on upstream.
+        // READILEAF_REQUIRE_KEY flips on upstream.
         ...(request.headers.get("x-tl-key")
           ? { "x-tl-key": request.headers.get("x-tl-key") }
           : {}),

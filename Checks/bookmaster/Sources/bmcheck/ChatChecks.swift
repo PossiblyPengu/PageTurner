@@ -54,7 +54,7 @@ func runChatChecks() {
     let mixed = [BMNotice(id: "quest-log:1", app: "quest-log", text: "Something new"), BMNotice(id: "k:1", app: "kindred", text: "A question")]
     check("Quest Log's dots are told apart from the rest",
           BMSuite.dotTone(forApp: "quest-log") == .questLog && BMSuite.dotTone(forApp: "kindred") == .regular
-          && BMSuite.dotTone(forApp: "bookmaster") == .regular && BMSuite.dotTone(forApp: "turnleaf") == .regular
+          && BMSuite.dotTone(forApp: "bookmaster") == .regular && BMSuite.dotTone(forApp: "readileaf") == .regular
           && BMSuite.dotTone(forApp: "") == .regular)
     check("a count is Quest Log's only when nothing else waits",
           BMSuite.dotTone(forNotices: [mixed[0]]) == .questLog && BMSuite.dotTone(forNotices: mixed) == .regular

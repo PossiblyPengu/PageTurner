@@ -33,8 +33,8 @@ func runBMWebNavChecks() {
     check("a hand-off, and anywhere else, stays BookMaster's own page", BMRoute.of(handoff) == .web(handoff)
           && route("https://example.com/library/u1") == .web(URL(string: "https://example.com/library/u1")!))
     let asked = BMWebNav.embedded(URL(string: "\(host)/series?sort=new")!)
-    check("asked to be drawn alone, keeping what it asked", asked.absoluteString == "\(host)/series?sort=new&in=turnleaf", asked.absoluteString)
-    let already = URL(string: "\(host)/progress?in=turnleaf")!
+    check("asked to be drawn alone, keeping what it asked", asked.absoluteString == "\(host)/series?sort=new&in=readileaf", asked.absoluteString)
+    let already = URL(string: "\(host)/progress?in=readileaf")!
     check("…once", BMWebNav.embedded(already) == already)
 
     section("BookMaster tab: reading the bridge's answers")

@@ -1,0 +1,439 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2F361A5A7FE7E40B2FCB6043 /* ReadiumZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 02C8FA9FC6E24723AE4F6631 /* ReadiumZIPFoundation */; };
+		5E6DD2048CDED9ED115E5887 /* ReadiumStreamer in Frameworks */ = {isa = PBXBuildFile; productRef = 8FED261AEDD9A27C3C3BDDFE /* ReadiumStreamer */; };
+		9DAC8F297B7AF3E8C6F9A5CB /* ReadiumShared in Frameworks */ = {isa = PBXBuildFile; productRef = DB9847012CE1C2FD8F8B17C2 /* ReadiumShared */; };
+		ACD15B3573F424F371A89040 /* sherpa-onnx in Frameworks */ = {isa = PBXBuildFile; productRef = 70912E4FACEDE9BA8BBC1A41 /* sherpa-onnx */; };
+		BD9CCABC7039184D76086C9F /* espeak-ng-data in Resources */ = {isa = PBXBuildFile; fileRef = 726F823CCB6FC22C23D492A9 /* espeak-ng-data */; };
+		D6A6668449D435992C8CD1AE /* pageturn.wav in Resources */ = {isa = PBXBuildFile; fileRef = 918E1A42715AF91D82C0B830 /* pageturn.wav */; };
+		FD589409DBC829C1606B9FCD /* ReadiumNavigator in Frameworks */ = {isa = PBXBuildFile; productRef = C204189157B319CD26ADF237 /* ReadiumNavigator */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		726F823CCB6FC22C23D492A9 /* espeak-ng-data */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "espeak-ng-data"; path = "Resources/espeak-ng-data"; sourceTree = SOURCE_ROOT; };
+		918E1A42715AF91D82C0B830 /* pageturn.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = pageturn.wav; sourceTree = "<group>"; };
+		BA6229878678FBBF50EED7AC /* ReadiLeaf.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ReadiLeaf.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		267126E99E74A8AD95B6515B /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = B31AFAB15A3FB60FF0F84D1E /* ReadiLeaf */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		E701E63221AD40960D0EFCA1 /* ReadiLeaf */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				267126E99E74A8AD95B6515B /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = ReadiLeaf;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		EB2A6F7D81429D82B3DFE507 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9DAC8F297B7AF3E8C6F9A5CB /* ReadiumShared in Frameworks */,
+				5E6DD2048CDED9ED115E5887 /* ReadiumStreamer in Frameworks */,
+				FD589409DBC829C1606B9FCD /* ReadiumNavigator in Frameworks */,
+				2F361A5A7FE7E40B2FCB6043 /* ReadiumZIPFoundation in Frameworks */,
+				ACD15B3573F424F371A89040 /* sherpa-onnx in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3B533B8BA522DE43ADBB8918 = {
+			isa = PBXGroup;
+			children = (
+				E701E63221AD40960D0EFCA1 /* ReadiLeaf */,
+				4FB8FE28A93B53364442A20F /* Resources */,
+				B0955162FD64C1E336A225B1 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4FB8FE28A93B53364442A20F /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				726F823CCB6FC22C23D492A9 /* espeak-ng-data */,
+				A66A4D2A70BE522AD2E55E07 /* Sounds */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A66A4D2A70BE522AD2E55E07 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				918E1A42715AF91D82C0B830 /* pageturn.wav */,
+			);
+			path = Sounds;
+			sourceTree = "<group>";
+		};
+		B0955162FD64C1E336A225B1 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BA6229878678FBBF50EED7AC /* ReadiLeaf.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B31AFAB15A3FB60FF0F84D1E /* ReadiLeaf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1C83FAC1349ADE09CF539AB /* Build configuration list for PBXNativeTarget "ReadiLeaf" */;
+			buildPhases = (
+				DB44AFCEA24EC1E8C137AA1E /* Sources */,
+				4229EC04A347C0C6CDD113A2 /* Resources */,
+				EB2A6F7D81429D82B3DFE507 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E701E63221AD40960D0EFCA1 /* ReadiLeaf */,
+			);
+			name = ReadiLeaf;
+			packageProductDependencies = (
+				DB9847012CE1C2FD8F8B17C2 /* ReadiumShared */,
+				8FED261AEDD9A27C3C3BDDFE /* ReadiumStreamer */,
+				C204189157B319CD26ADF237 /* ReadiumNavigator */,
+				02C8FA9FC6E24723AE4F6631 /* ReadiumZIPFoundation */,
+				70912E4FACEDE9BA8BBC1A41 /* sherpa-onnx */,
+			);
+			productName = ReadiLeaf;
+			productReference = BA6229878678FBBF50EED7AC /* ReadiLeaf.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		07A763CA7E351F593BBD56FC /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					B31AFAB15A3FB60FF0F84D1E = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 96A72F7DC341972ACADBE871 /* Build configuration list for PBXProject "ReadiLeaf" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 3B533B8BA522DE43ADBB8918;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				446161D467B89BB8DD4B8835 /* XCRemoteSwiftPackageReference "swift-toolkit" */,
+				DDE654820B2B28EAB6E6B898 /* XCRemoteSwiftPackageReference "sherpa-onnx" */,
+				EA9981F9703F9870933D7444 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B0955162FD64C1E336A225B1 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B31AFAB15A3FB60FF0F84D1E /* ReadiLeaf */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4229EC04A347C0C6CDD113A2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BD9CCABC7039184D76086C9F /* espeak-ng-data in Resources */,
+				D6A6668449D435992C8CD1AE /* pageturn.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DB44AFCEA24EC1E8C137AA1E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		02056993838B4D47AFAE3414 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		0A901E7B80D16D82D0D10056 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 95;
+				ENABLE_PREVIEWS = NO;
+				HARDCOVER_API = "";
+				INFOPLIST_FILE = ReadiLeaf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.20.0;
+				OTHER_LDFLAGS = "$(inherited) -weak_framework FoundationModels";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.possiblypengu.readileaf;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D525CC049D670FA2079C1C9D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 95;
+				ENABLE_PREVIEWS = NO;
+				HARDCOVER_API = "";
+				INFOPLIST_FILE = ReadiLeaf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.20.0;
+				OTHER_LDFLAGS = "$(inherited) -weak_framework FoundationModels";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.possiblypengu.readileaf;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D7DAD9962106EF6ABDA8186D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		96A72F7DC341972ACADBE871 /* Build configuration list for PBXProject "ReadiLeaf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D7DAD9962106EF6ABDA8186D /* Debug */,
+				02056993838B4D47AFAE3414 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C1C83FAC1349ADE09CF539AB /* Build configuration list for PBXNativeTarget "ReadiLeaf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D525CC049D670FA2079C1C9D /* Debug */,
+				0A901E7B80D16D82D0D10056 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		446161D467B89BB8DD4B8835 /* XCRemoteSwiftPackageReference "swift-toolkit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/swift-toolkit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 3.11.0;
+			};
+		};
+		DDE654820B2B28EAB6E6B898 /* XCRemoteSwiftPackageReference "sherpa-onnx" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/k2-fsa/sherpa-onnx";
+			requirement = {
+				kind = exactVersion;
+				version = 1.13.8;
+			};
+		};
+		EA9981F9703F9870933D7444 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/ZIPFoundation.git";
+			requirement = {
+				kind = exactVersion;
+				version = 3.0.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		02C8FA9FC6E24723AE4F6631 /* ReadiumZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EA9981F9703F9870933D7444 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ReadiumZIPFoundation;
+		};
+		70912E4FACEDE9BA8BBC1A41 /* sherpa-onnx */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DDE654820B2B28EAB6E6B898 /* XCRemoteSwiftPackageReference "sherpa-onnx" */;
+			productName = "sherpa-onnx";
+		};
+		8FED261AEDD9A27C3C3BDDFE /* ReadiumStreamer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 446161D467B89BB8DD4B8835 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumStreamer;
+		};
+		C204189157B319CD26ADF237 /* ReadiumNavigator */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 446161D467B89BB8DD4B8835 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumNavigator;
+		};
+		DB9847012CE1C2FD8F8B17C2 /* ReadiumShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 446161D467B89BB8DD4B8835 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumShared;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 07A763CA7E351F593BBD56FC /* Project object */;
+}

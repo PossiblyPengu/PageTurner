@@ -5,11 +5,11 @@ import { onRequest } from "../functions/api/bookmaster/[path].js";
 // BookMasterClient). Its secret lives only in the deployment; the client sends a route name
 // and nothing else. These pin what it will and won't carry.
 
-const ENV = { TURNLEAF_SECRET: "bridge" };
+const ENV = { READILEAF_SECRET: "bridge" };
 
 /** A request as Pages hands it over: `path` is the [path] segment, `query` the search. */
 const call = (path, { method = "POST", body = "{}", query = "", headers = {}, env = ENV } = {}) => {
-  const request = new Request(`https://turnleaf-app.pages.dev/api/bookmaster/${path}${query}`, {
+  const request = new Request(`https://readileaf.pages.dev/api/bookmaster/${path}${query}`, {
     method,
     headers: { "content-type": "application/json", ...headers },
     body: method === "GET" || method === "HEAD" ? undefined : body,
@@ -32,7 +32,7 @@ describe("/api/bookmaster/<path>", () => {
   it("carries a named route into BookMaster's own namespace, with the bridge secret", async () => {
     const res = await call("progress");
     const [url, init] = upstream.mock.calls[0];
-    expect(url.toString()).toBe("https://bookmaster.pages.dev/api/turnleaf/progress");
+    expect(url.toString()).toBe("https://bookmaster.pages.dev/api/readileaf/progress");
     expect(init.headers.authorization).toBe("Bearer bridge");
     expect(init.method).toBe("POST");
     expect(init.body).toBe("{}");
@@ -43,7 +43,7 @@ describe("/api/bookmaster/<path>", () => {
   it("sends a link code to redeem, and the push key to its own route", async () => {
     await call("link", { body: '{"code":"abc"}' });
     await call("push-key");
-    expect(upstream.mock.calls[0][0].toString()).toBe("https://bookmaster.pages.dev/api/turnleaf/redeem");
+    expect(upstream.mock.calls[0][0].toString()).toBe("https://bookmaster.pages.dev/api/readileaf/redeem");
     expect(upstream.mock.calls[1][0].toString()).toBe("https://bookmaster.pages.dev/api/push/key");
   });
 
@@ -51,7 +51,7 @@ describe("/api/bookmaster/<path>", () => {
     expect((await call("secrets")).status).toBe(404);
     // a second segment is not a route either, however it is shaped
     expect((await call("book/../secrets")).status).toBe(404);
-    expect((await call("turnleaf/redeem")).status).toBe(404);
+    expect((await call("readileaf/redeem")).status).toBe(404);
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -71,7 +71,7 @@ describe("/api/bookmaster/<path>", () => {
     const res = await call("book", { method: "GET", query: "?username=reader&ub=pin-1" });
     const [url, init] = upstream.mock.calls[0];
     const at = new URL(url.toString());
-    expect(at.pathname).toBe("/api/turnleaf/book");
+    expect(at.pathname).toBe("/api/readileaf/book");
     expect(at.searchParams.get("username")).toBe("reader");
     expect(at.searchParams.get("ub")).toBe("pin-1");
     expect(init.body).toBeUndefined();

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Write the update feed (update.json) for a built Turnleaf.ipa — what Settings → Updates reads to say a newer build
-is published. Turnleaf is installed with FlareStore (or Sideloadly from a computer): the feed only says which build is newest, what
+"""Write the update feed (update.json) for a built ReadiLeaf.ipa — what Settings → Updates reads to say a newer build
+is published. ReadiLeaf is installed with FlareStore (or Sideloadly from a computer): the feed only says which build is newest, what
 changed and where its IPA is.
 
-usage: make-update-feed.py <Turnleaf.ipa> <download-url> <out.json> [--notes FILE] [--previous FILE]
+usage: make-update-feed.py <ReadiLeaf.ipa> <download-url> <out.json> [--notes FILE] [--previous FILE]
 
 Every green build on main is a release, and this is their one feed. `download-url` is the immutable URL of *this*
 build's IPA (its own release tag), so a row always downloads the build it names. `--previous`
@@ -15,10 +15,10 @@ The version, build number, minimum iOS and bundle id are read from the IPA itsel
 the file it points at. A damaged IPA stops the script before anything is written.
 
 {
-  "app": "Turnleaf",
-  "bundleIdentifier": "io.github.possiblypengu.turnleaf",
+  "app": "ReadiLeaf",
+  "bundleIdentifier": "io.github.possiblypengu.readileaf",
   "builds": [
-    {"version": "2.20.495", "build": 495, "date": "2026-12-12", "notes": "…", "ipa": "https://…/Turnleaf.ipa",
+    {"version": "2.20.495", "build": 495, "date": "2026-12-12", "notes": "…", "ipa": "https://…/ReadiLeaf.ipa",
      "size": 41234567, "minOSVersion": "17.0"}
   ]
 }
@@ -90,6 +90,6 @@ if previous:
     except Exception as e:
         print(f"warning: could not carry the previous feed forward ({e}) — starting the history fresh", file=sys.stderr)
 
-feed = {"app": "Turnleaf", "bundleIdentifier": bundle, "builds": builds}
+feed = {"app": "ReadiLeaf", "bundleIdentifier": bundle, "builds": builds}
 Path(out).write_text(json.dumps(feed, indent=2) + "\n")
 print(f"{bundle} {version} ({build}), {row['size']} bytes, {len(builds)} build(s) -> {out}")

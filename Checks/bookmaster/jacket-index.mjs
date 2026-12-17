@@ -1,6 +1,6 @@
 // The jacket rule as BookMaster's pages draw it, run here so the checks' pinned indices come from a
 // plain JavaScript hash and not from a copy of the Swift: `node Checks/bookmaster/jacket-index.mjs "Dune" "Frank Herbert"`.
-// BookMaster's src/lib/cloth.ts holds the same hash; the colours here are Turnleaf's own pairs.
+// BookMaster's src/lib/cloth.ts holds the same hash; the colours here are ReadiLeaf's own pairs.
 const COVER_CLOTH = [
   ["#2f4858", "#e9dcc2"], ["#5b3a29", "#f1e3c8"], ["#264653", "#e9c46a"],
   ["#6d2e46", "#f2d0a9"], ["#3d5a40", "#e8e1c5"], ["#1d3557", "#f1faee"],

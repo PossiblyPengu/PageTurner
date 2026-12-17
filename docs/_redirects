@@ -1,14 +1,14 @@
-# Turnleaf is an iPhone app; this site is only its backend (functions/) and these stable addresses.
+# ReadiLeaf is an iPhone app; this site is only its backend (functions/) and these stable addresses.
 # Every green build on main is a release, and the IPA (for FlareStore, or Sideloadly), the update feed (read by
 # Settings → Updates) and the store source live as assets of the rolling ios-latest release, which every release
 # rewrites. These paths never change, because the app and the install page point at them.
-/Turnleaf.ipa         https://github.com/PossiblyPengu/Turnleaf/releases/download/ios-latest/Turnleaf.ipa   302
-/update.json            https://github.com/PossiblyPengu/Turnleaf/releases/download/ios-latest/update.json      302
+/ReadiLeaf.ipa         https://github.com/PossiblyPengu/ReadiLeaf/releases/download/ios-latest/ReadiLeaf.ipa   302
+/update.json            https://github.com/PossiblyPengu/ReadiLeaf/releases/download/ios-latest/update.json      302
 # What the app and the install page read when there were two channels, a stable one and a nightly one: both are the
 # one list of releases now, so an install that still follows either hears of every release.
-/Turnleaf-beta.ipa    https://github.com/PossiblyPengu/Turnleaf/releases/download/ios-latest/Turnleaf.ipa   302
-/update-nightly.json    https://github.com/PossiblyPengu/Turnleaf/releases/download/ios-latest/update.json      302
+/ReadiLeaf-beta.ipa    https://github.com/PossiblyPengu/ReadiLeaf/releases/download/ios-latest/ReadiLeaf.ipa   302
+/update-nightly.json    https://github.com/PossiblyPengu/ReadiLeaf/releases/download/ios-latest/update.json      302
 # The one store source FlareStore adds: every release, newest first.
-/flarestore.json         https://github.com/PossiblyPengu/Turnleaf/releases/download/ios-latest/altstore.json    302
+/flarestore.json         https://github.com/PossiblyPengu/ReadiLeaf/releases/download/ios-latest/altstore.json    302
 # The address itself (BookMaster's link flow also lands here with ?bm-link=, which the app intercepts) shows the install page.
 /                       /about.html   200

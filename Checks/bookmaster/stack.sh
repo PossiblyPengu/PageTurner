@@ -1,6 +1,6 @@
 #!/bin/sh
 # stack.sh reset | start-bm | start-pt | stop-bm-only | stop
-#   BookMaster on :8788 (fresh local D1), the Turnleaf bridge on :8789 pointing at it,
+#   BookMaster on :8788 (fresh local D1), the ReadiLeaf bridge on :8789 pointing at it,
 #   two accounts (pengu, kristenkrae) and a one-time link code in .work/code.
 # Needs BOOKMASTER_REPO — a BookMaster checkout with `npm ci` done.
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -27,12 +27,12 @@ detach() {
 case "$1" in
 start-bm)
   # a throwaway signing key and the bridge secret; removed again by `stop`
-  printf 'JWT_SECRET=local-check-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAPP_URL=http://localhost:8788\nTURNLEAF_SECRET=%s\n' "$SECRET" > "$BOOKMASTER_REPO/.dev.vars"
+  printf 'JWT_SECRET=local-check-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAPP_URL=http://localhost:8788\nREADILEAF_SECRET=%s\n' "$SECRET" > "$BOOKMASTER_REPO/.dev.vars"
   (cd "$BOOKMASTER_REPO" && detach "$WRANGLER" pages dev --port 8788 --ip 127.0.0.1) </dev/null >"$WORK/bm.log" 2>&1 &
   ;;
 start-pt)
   (cd "$PT_ROOT" && detach "$WRANGLER" pages dev docs --port 8789 --ip 127.0.0.1 \
-    --binding BOOKMASTER_URL=http://127.0.0.1:8788 --binding TURNLEAF_SECRET="$SECRET") </dev/null >"$WORK/pt.log" 2>&1 &
+    --binding BOOKMASTER_URL=http://127.0.0.1:8788 --binding READILEAF_SECRET="$SECRET") </dev/null >"$WORK/pt.log" 2>&1 &
   ;;
 stop-bm-only)
   # take BookMaster down mid-run (the outage check); workerd goes too, so the caller restarts the bridge
@@ -49,7 +49,7 @@ stop)
   ;;
 reset)
   "$0" stop; sleep 2
-  printf 'JWT_SECRET=local-check-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAPP_URL=http://localhost:8788\nTURNLEAF_SECRET=%s\n' "$SECRET" > "$BOOKMASTER_REPO/.dev.vars"
+  printf 'JWT_SECRET=local-check-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAPP_URL=http://localhost:8788\nREADILEAF_SECRET=%s\n' "$SECRET" > "$BOOKMASTER_REPO/.dev.vars"
   (cd "$BOOKMASTER_REPO" && rm -rf .wrangler/state && "$WRANGLER" d1 migrations apply bookmaster-db --local >/dev/null 2>&1)
   # one after the other: started together, the two workerds race for a port they share, and the loser dies with
   # "Address already in use"
@@ -74,7 +74,7 @@ reset)
   rm -f "$WORK/cj1" "$WORK/cj2"
   curl -sS -c "$WORK/cj1" -X POST $B/api/auth/register -H 'content-type: application/json' -d '{"username":"pengu","display_name":"Andrew","password":"correct-horse-battery"}' >/dev/null
   curl -sS -c "$WORK/cj2" -X POST $B/api/auth/register -H 'content-type: application/json' -d '{"username":"kristenkrae","display_name":"Kristen","password":"correct-horse-battery"}' >/dev/null
-  curl -sS -b "$WORK/cj1" -X POST $B/api/turnleaf/link | python3 -c 'import sys,json;print(json.load(sys.stdin)["code"])' > "$WORK/code"
+  curl -sS -b "$WORK/cj1" -X POST $B/api/readileaf/link | python3 -c 'import sys,json;print(json.load(sys.stdin)["code"])' > "$WORK/code"
   echo "stack ready"
   ;;
 *) echo "usage: $0 reset|start-bm|start-pt|stop"; exit 2 ;;

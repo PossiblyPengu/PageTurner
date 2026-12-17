@@ -1,8 +1,8 @@
 {
-  "name": "turnleaf",
+  "name": "readileaf",
   "version": "2.20.0",
   "build": 95,
-  "description": "Turnleaf — an e-reader and audiobook player for iOS, linked to BookMaster",
+  "description": "ReadiLeaf — an e-reader and audiobook player for iOS, linked to BookMaster",
   "directories": {
     "doc": "docs"
   },
@@ -23,7 +23,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/PossiblyPengu/Turnleaf.git"
+    "url": "git+https://github.com/PossiblyPengu/ReadiLeaf.git"
   },
   "keywords": [
     "ebook",
@@ -36,9 +36,9 @@
   "author": "",
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://github.com/PossiblyPengu/Turnleaf/issues"
+    "url": "https://github.com/PossiblyPengu/ReadiLeaf/issues"
   },
-  "homepage": "https://turnleaf-app.pages.dev",
+  "homepage": "https://readileaf.pages.dev",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@resvg/resvg-js": "^2.6.2",

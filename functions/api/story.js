@@ -74,11 +74,11 @@ async function readerOk(env, user, key) {
   const id = `${user}\n${key}`;
   if ((known.get(id) ?? 0) > Date.now()) return true;
   if ((refused.get(id) ?? 0) > Date.now()) return false;
-  const url = new URL(`${BM(env)}/api/turnleaf/quotes`);
+  const url = new URL(`${BM(env)}/api/readileaf/quotes`);
   url.searchParams.set("username", user);
   url.searchParams.set("ub", "-");
   const res = await fetch(url, {
-    headers: { authorization: `Bearer ${env.TURNLEAF_SECRET}`, "x-tl-key": key },
+    headers: { authorization: `Bearer ${env.READILEAF_SECRET}`, "x-tl-key": key },
     signal: AbortSignal.timeout(10_000),
   });
   if (res.status === 404 || res.status === 401) {
@@ -96,7 +96,7 @@ const looksTooLong = (message) => /context|too long|too many tokens|max.*tokens|
 
 export const onRequestPost = async ({ request, env }) => {
   if (!env.AI) return json(503, { error: "Summaries aren't set up on this deployment" });
-  if (!env.TURNLEAF_SECRET) return json(503, { error: "Summaries aren't set up on this deployment" });
+  if (!env.READILEAF_SECRET) return json(503, { error: "Summaries aren't set up on this deployment" });
   const key = request.headers.get("x-tl-key") || "";
   const user = request.headers.get("x-tl-user") || "";
   if (key.length < 16 || key.length > 256 || !user || user.length > 64)

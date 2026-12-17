@@ -27,7 +27,7 @@ func runWebAppsChecks() {
 
     // ---- the chat, the one BookMaster page still shown as BookMaster's own
     check("the chat is its own page, already alone, so is not asked again — only for a close button the app catches",
-          BMWebTab.chat.url.absoluteString == "https://bookmaster.pages.dev/embed/chat?close=turnleaf")
+          BMWebTab.chat.url.absoluteString == "https://bookmaster.pages.dev/embed/chat?close=readileaf")
     check("the chat page is known by its address, whatever it is asked",
           BMWebPolicy.isChat(BMWebTab.chat.url) && BMWebPolicy.isChat(u("https://bookmaster.pages.dev/embed/chat/"))
           && !BMWebPolicy.isChat(u("https://bookmaster.pages.dev/chat"))
@@ -38,7 +38,7 @@ func runWebAppsChecks() {
           && !BMWebPolicy.announcesOwnClose(["type": "something else"] as [String: Any])
           && !BMWebPolicy.announcesOwnClose("chat-header")
           && !BMWebPolicy.announcesOwnClose([String: Any]())
-          && BMWebPolicy.messageHandler == "turnleaf")
+          && BMWebPolicy.messageHandler == "readileaf")
     check("the chat's close address is caught only on BookMaster's own host, over https",
           BMWebPolicy.isChatClose(u("https://bookmaster.pages.dev/embed/chat/close"))
           && BMWebPolicy.isChatClose(u("https://BookMaster.pages.dev/embed/chat/close/"))
@@ -81,7 +81,7 @@ func runWebAppsChecks() {
     check("a notice finds its app and address",
           BMWebApp.destination(noticeApp: "kindred", path: "/ask")?.app == .kindred
           && BMWebApp.destination(noticeApp: "quest-log", path: "/quest-log")?.url.absoluteString == "https://bookmaster.pages.dev/quest-log"
-          && BMWebApp.destination(noticeApp: "turnleaf", path: "/x") == nil
+          && BMWebApp.destination(noticeApp: "readileaf", path: "/x") == nil
           && BMWebApp.destination(noticeApp: "mystery", path: "/x") == nil
           && BMWebApp.destination(noticeApp: "kindred", path: nil) == nil)
 
@@ -107,7 +107,7 @@ func runWebAppsChecks() {
     check("plain http is never shown", main(u("http://bookmaster.pages.dev/"), true) == .external && main(u("http://bookmaster.pages.dev/"), false) == .block)
     check("mail and phone links go to iOS", main(u("mailto:a@b.example"), true) == .external && main(u("tel:+15551234"), true) == .external)
     check("a page cannot steer the app, or reach the disk",
-          main(u("turnleaf://link?code=abcdef0123456789"), true) == .block
+          main(u("readileaf://link?code=abcdef0123456789"), true) == .block
           && main(u("file:///etc/passwd"), true) == .block
           && main(u("javascript:alert(1)"), true) == .block
           && main(u("itms-apps://apps.apple.com/app/x"), true) == .block)

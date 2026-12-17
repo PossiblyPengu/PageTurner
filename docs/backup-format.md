@@ -1,8 +1,8 @@
 # Backup format (v1)
 
-A Turnleaf backup is one zip holding `data.json` plus every book file and
+A ReadiLeaf backup is one zip holding `data.json` plus every book file and
 cover. The web app (`docs/js/backup.js`) and the iOS app
-(`Turnleaf/Library/BackupStore.swift`) write and read the same v1
+(`ReadiLeaf/Library/BackupStore.swift`) write and read the same v1
 container, so a library moves between them. `tests/backup-contract.test.js`
 pins the format with a checked-in golden archive,
 `tests/fixtures/backup-v1.zip`.
@@ -44,7 +44,7 @@ is.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `v` | `1` (number) | Format version. A value above 1 is "made by a newer version"; anything else is a damaged index. Both readers refuse it. |
-| `app` | `"turnleaf"` | Identifies the archive. Any other value is not a Turnleaf backup. |
+| `app` | `"readileaf"` | Identifies the archive. Any other value is not a ReadiLeaf backup. |
 | `exportedAt` | number | Milliseconds since 1970. Informational; no reader acts on it. |
 | `books` | array of records | Required, may be empty. See below. |
 | `fileMeta` | object | `{ [fileKey]: { name, size, type } }`. `size` must equal the entry's byte length; `name` is the original file name (iOS uses its extension); `type` is the MIME type. |

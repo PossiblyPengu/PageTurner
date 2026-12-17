@@ -1,6 +1,6 @@
 import Foundation
 
-/// Everything Turnleaf says on its own (`NoticeKind`): what each one is called in iOS's list, which kind an
+/// Everything ReadiLeaf says on its own (`NoticeKind`): what each one is called in iOS's list, which kind an
 /// identifier belongs to, where a tap on one leads and whether it may be shown with the app in front — and the plan
 /// that is told two mornings out (`PlanNotice`): when that morning is, and when a plan is too near to be worth it.
 func noticeChecks() {

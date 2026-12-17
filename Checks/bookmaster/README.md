@@ -1,6 +1,6 @@
 # BookMaster contract check, and the app's logic
 
-Compiles the app's **real** BookMaster Swift sources (`Turnleaf/BookMaster/*`
+Compiles the app's **real** BookMaster Swift sources (`ReadiLeaf/BookMaster/*`
 and the `Book` model) on Linux or macOS, and drives them against a live local
 BookMaster — so a change to either side that breaks the wire shows up here,
 not on a phone. The same target also compiles and runs the app's UIKit-free logic —
@@ -12,7 +12,7 @@ prefers, the speed scale), the neural voice catalogue and the conversion of a Pi
 engine loads, and the date round-trip of the catalogue.
 
 ```
-Swift client  ->  Turnleaf Pages Function (:8789)  ->  BookMaster (:8788)  ->  local D1
+Swift client  ->  ReadiLeaf Pages Function (:8789)  ->  BookMaster (:8788)  ->  local D1
 ```
 
 It checks, with the database as the judge: linking and one-time codes; progress,
@@ -35,8 +35,8 @@ Checks/bookmaster/run.sh data                                       # just the c
 one-time code), runs, and tears everything down — including the throwaway
 `.dev.vars` it writes into the BookMaster checkout.
 
-Re-run it after changing `Turnleaf/BookMaster/`, `functions/api/bookmaster/`,
-or BookMaster's `functions/_lib/routes/turnleaf.ts`.
+Re-run it after changing `ReadiLeaf/BookMaster/`, `functions/api/bookmaster/`,
+or BookMaster's `functions/_lib/routes/readileaf.ts`.
 
 `assemble.sh` copies the app's sources into `Sources/bmcheck/generated/`, which git ignores — they
 are made again on every run, so no copy in the repository can go stale behind the source it came

@@ -10,23 +10,23 @@ func runAutoBackupChecks() {
     // Sat 17 Oct 2026, 03:30 UTC
     let now = Date(timeIntervalSince1970: 1_792_207_800)
 
-    check("a backup is named by its day", AutoBackupPlan.fileName(for: now, calendar: cal) == "turnleaf-backup-2026-10-17.zip",
+    check("a backup is named by its day", AutoBackupPlan.fileName(for: now, calendar: cal) == "readileaf-backup-2026-10-17.zip",
           AutoBackupPlan.fileName(for: now, calendar: cal))
     check("…with the month and day padded",
-          AutoBackupPlan.fileName(for: Date(timeIntervalSince1970: 1_767_225_600 + 5 * 86_400), calendar: cal) == "turnleaf-backup-2026-01-06.zip")
+          AutoBackupPlan.fileName(for: Date(timeIntervalSince1970: 1_767_225_600 + 5 * 86_400), calendar: cal) == "readileaf-backup-2026-01-06.zip")
     var west = cal
     west.timeZone = TimeZone(identifier: "America/Los_Angeles")!
     check("…the day as the reader's calendar sees it (3:30 UTC is still the 16th in Los Angeles)",
-          AutoBackupPlan.fileName(for: now, calendar: west) == "turnleaf-backup-2026-10-16.zip")
+          AutoBackupPlan.fileName(for: now, calendar: west) == "readileaf-backup-2026-10-16.zip")
 
     check("its own files are known, and nothing else in the folder",
-          AutoBackupPlan.isBackupFile("turnleaf-backup-2026-10-17.zip")
-          && !AutoBackupPlan.isBackupFile("turnleaf-backup-2026-10-17.zip.icloud")
-          && !AutoBackupPlan.isBackupFile("turnleaf-backup-2026-1-17.zip")
-          && !AutoBackupPlan.isBackupFile("turnleaf-backup-2026-10-1x.zip")
-          && !AutoBackupPlan.isBackupFile("turnleaf-backup-2026_10_17.zip")
+          AutoBackupPlan.isBackupFile("readileaf-backup-2026-10-17.zip")
+          && !AutoBackupPlan.isBackupFile("readileaf-backup-2026-10-17.zip.icloud")
+          && !AutoBackupPlan.isBackupFile("readileaf-backup-2026-1-17.zip")
+          && !AutoBackupPlan.isBackupFile("readileaf-backup-2026-10-1x.zip")
+          && !AutoBackupPlan.isBackupFile("readileaf-backup-2026_10_17.zip")
           && !AutoBackupPlan.isBackupFile("holiday-photos.zip")
-          && !AutoBackupPlan.isBackupFile("turnleaf-backup-.zip")
+          && !AutoBackupPlan.isBackupFile("readileaf-backup-.zip")
           && !AutoBackupPlan.isBackupFile(""))
 
     let t = now.timeIntervalSince1970
@@ -43,10 +43,10 @@ func runAutoBackupChecks() {
           && AutoBackupPlan.nextRun(last: t - 30 * 86_400, now: now, interval: .weekly) == now
           && AutoBackupPlan.nextRun(last: 0, now: now, interval: .weekly) == now)
 
-    let names = ["turnleaf-backup-2026-10-03.zip", "notes.txt", "turnleaf-backup-2026-10-17.zip", "turnleaf-backup-2026-09-26.zip",
-                 "turnleaf-backup-2026-10-10.zip", "holiday.zip"]
+    let names = ["readileaf-backup-2026-10-03.zip", "notes.txt", "readileaf-backup-2026-10-17.zip", "readileaf-backup-2026-09-26.zip",
+                 "readileaf-backup-2026-10-10.zip", "holiday.zip"]
     check("only the oldest copies beyond the ones kept are cleared, oldest first",
-          AutoBackupPlan.stale(names, keep: 2) == ["turnleaf-backup-2026-09-26.zip", "turnleaf-backup-2026-10-03.zip"],
+          AutoBackupPlan.stale(names, keep: 2) == ["readileaf-backup-2026-09-26.zip", "readileaf-backup-2026-10-03.zip"],
           "\(AutoBackupPlan.stale(names, keep: 2))")
     check("keeping more than there are clears nothing", AutoBackupPlan.stale(names, keep: 9).isEmpty)
     check("at least one copy is always kept", AutoBackupPlan.stale(names, keep: 0).count == 3 && AutoBackupPlan.stale(names, keep: -4).count == 3)

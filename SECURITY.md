@@ -1,6 +1,6 @@
-# Turnleaf Security Notes
+# ReadiLeaf Security Notes
 
-Turnleaf is a local-first iPhone app. Books, covers, positions, highlights and
+ReadiLeaf is a local-first iPhone app. Books, covers, positions, highlights and
 settings live in the app's container on the device; there is no account system and
 no server that holds a library. (There used to be a web version too; it was removed,
 and nothing here describes it.)
@@ -15,7 +15,7 @@ and nothing here describes it.)
 - **BookMaster** (optional): reading progress, sessions, ratings, quotes, shelf
   changes and chat go to BookMaster through the Cloudflare Pages Function
   `/api/bookmaster/*` (`functions/api/bookmaster/[path].js`), which holds
-  `TURNLEAF_SECRET` so the app never does. The app's link to an account is a
+  `READILEAF_SECRET` so the app never does. The app's link to an account is a
   one-time code traded for a token kept in the Keychain.
 - **The Story So Far / Who's This?** are written on the phone by Apple's model.
   What it refuses (or everything, where Apple Intelligence is off) is sent to
@@ -29,7 +29,7 @@ and nothing here describes it.)
 
 ## The site
 
-`turnleaf-app.pages.dev` serves the two functions above, the install page and privacy
+`readileaf.pages.dev` serves the two functions above, the install page and privacy
 policy, and the stable redirects to the IPAs, the app's update feeds and the store
 source FlareStore adds. Cloudflare Pages
 sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
@@ -45,4 +45,4 @@ unpacking, and entry names are display strings only, never written out as paths.
 
 ## Reporting
 
-Open an issue at https://github.com/PossiblyPengu/Turnleaf/issues.
+Open an issue at https://github.com/PossiblyPengu/ReadiLeaf/issues.

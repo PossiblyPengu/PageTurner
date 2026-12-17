@@ -1,6 +1,6 @@
 import Foundation
 
-// Checks for Google Drive in Turnleaf: reading Drive's answers, the queries and sign-in addresses, which files
+// Checks for Google Drive in ReadiLeaf: reading Drive's answers, the queries and sign-in addresses, which files
 // are books, what is new in a watched folder, which backups to clear away, and what an error says.
 
 @MainActor
@@ -49,7 +49,7 @@ func runDriveChecks() {
     check("a quote in a name cannot end the query", GoogleDrive.quoted("it's a \\ test") == "'it\\'s a \\\\ test'")
     check("a folder's children, not in the bin", GoogleDrive.children(of: "abc") == "'abc' in parents and trashed = false")
     check("a folder is found by name inside its parent",
-          GoogleDrive.inFolder("Turnleaf Backups", parent: "root") == "'root' in parents and trashed = false and name = 'Turnleaf Backups' and mimeType = 'application/vnd.google-apps.folder'")
+          GoogleDrive.inFolder("ReadiLeaf Backups", parent: "root") == "'root' in parents and trashed = false and name = 'ReadiLeaf Backups' and mimeType = 'application/vnd.google-apps.folder'")
     let url = GoogleDrive.listURL(query: GoogleDrive.children(of: "abc"), pageToken: "tok")
     let items = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
     func item(_ name: String) -> String? { items.first { $0.name == name }?.value }
@@ -156,7 +156,7 @@ func runDriveChecks() {
 
     // ---- backups in Drive
     func zip(_ id: String, _ day: String) -> GoogleDrive.File {
-        GoogleDrive.File(id: id, name: "turnleaf-backup-\(day).zip", mimeType: "application/zip", size: 1)
+        GoogleDrive.File(id: id, name: "readileaf-backup-\(day).zip", mimeType: "application/zip", size: 1)
     }
     let files = [zip("1", "2026-10-01"), zip("3", "2026-10-15"), zip("2", "2026-10-08"), GoogleDrive.File(id: "x", name: "holiday.zip", mimeType: "application/zip"), folderFile]
     check("this app's backups are the newest first, and only them", GoogleDrive.backups(files).map(\.id) == ["3", "2", "1"])

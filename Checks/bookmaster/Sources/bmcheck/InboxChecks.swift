@@ -1,6 +1,6 @@
 import Foundation
 
-// Checks for Turnleaf's own notifications: the inbox that keeps what the reader has been told, where
+// Checks for ReadiLeaf's own notifications: the inbox that keeps what the reader has been told, where
 // each item leads, and the rules for holding the app awake in the background.
 
 @MainActor

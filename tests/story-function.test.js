@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { onRequestPost, DEFAULT_MODEL } from "../functions/api/story.js";
 
 const KEY = "k".repeat(32);
-const ENV = { TURNLEAF_SECRET: "bridge" };
+const ENV = { READILEAF_SECRET: "bridge" };
 let bookmaster;
 beforeEach(() => {
   bookmaster = vi.fn(async (_url, init) =>
@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const call = (body, { key = KEY, user = "reader", ai, env = ENV, ip } = {}) => {
   const run = ai ?? vi.fn(async () => ({ response: " A summary. " }));
-  const request = new Request("https://turnleaf-app.pages.dev/api/story", {
+  const request = new Request("https://readileaf.pages.dev/api/story", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -63,7 +63,7 @@ describe("/api/story", () => {
     expect((await read(wrong.response)).status).toBe(401);
     expect(wrong.run).not.toHaveBeenCalled();
     const [url, init] = bookmaster.mock.calls[0];
-    expect(new URL(url).pathname).toBe("/api/turnleaf/quotes");
+    expect(new URL(url).pathname).toBe("/api/readileaf/quotes");
     expect(new URL(url).searchParams.get("username")).toBe("someone");
     expect(init.headers.authorization).toBe("Bearer bridge");
 
@@ -148,7 +148,7 @@ describe("/api/story", () => {
   };
   const post = (module, env, { user = "shared", ip } = {}) => {
     const run = vi.fn(async () => ({ response: "A summary." }));
-    const request = new Request("https://turnleaf-app.pages.dev/api/story", {
+    const request = new Request("https://readileaf.pages.dev/api/story", {
       method: "POST",
       headers: {
         "content-type": "application/json",

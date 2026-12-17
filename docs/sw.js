@@ -1,4 +1,4 @@
-// Turnleaf is an iPhone app now; the web version it replaced is gone.
+// ReadiLeaf is an iPhone app now; the web version it replaced is gone.
 //
 // This file exists only for a browser that still has that web app installed: its old service worker
 // checks here for an update, finds this, and this removes the app's caches, unregisters itself and
