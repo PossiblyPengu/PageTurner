@@ -244,9 +244,12 @@ day early in the US), and the update feeds are read too, so a build the source m
   display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
   `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured leaf green is white** — small
   text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are books, as BookMaster draws them: `BookCoverView` bound by `ptBound` (`Design/BookBinding.swift`:
-  near-square corners, the spine as a strip beside the board and the page block past the fore-edge, the art itself the
-  front board and nothing else — nothing is drawn across it but a breath of light, so no crease bends the lettering —
-  never a `corner` of the call site's), and the one big
+  near-square corners, the spine as a band at the leading edge (6% of the width, a deep tone of the cover's own colour —
+  `SpineTone`, sampled once per image through `PlayerPour` — with the hinge's groove cut in it; the board is narrowed by
+  the same, never cropped) and the page block past the fore-edge, the art itself the front board and nothing else —
+  nothing is drawn across it but a breath of light, so no crease bends the lettering. Art near 2:3 fills the board; any
+  other shape (an audiobook's square art, a letter-size PDF page) is shown whole on a blurred copy of itself (`BoardArt`,
+  rule in `Design/CoverFit.swift`, Linux-checked); the shape is never a `corner` of the call site's), and the one big
   cover on a screen standing turned on its spine (`BookSolidView`, geometry in `Library/BookSolid.swift`, Linux-checked) —
   with a jacket in one of twelve cloths where there is no art (`Library/BookJacket.swift`, the same
   hash and palette as BookMaster's `src/lib/cloth.ts`, Linux-checked), and the shelf names each book **on its own art** in

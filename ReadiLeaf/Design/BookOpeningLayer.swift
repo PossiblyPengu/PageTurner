@@ -142,7 +142,7 @@ private struct OpeningPose: ViewModifier, Animatable {
                 // darker as it turns away from the light
                 .overlay { Color.black.opacity(pose.shade) }
                 .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth,
-                         pages: false)
+                         pages: false, wrap: cover)
                 .projectionEffect(Self.swing(pose.angle, size: size, eye: eye))
                 .opacity(pose.angle < 89.5 ? 1 : 0)
                 .position(centre)
@@ -154,7 +154,7 @@ private struct OpeningPose: ViewModifier, Animatable {
     @ViewBuilder
     private var face: some View {
         if let cover {
-            Color.clear.overlay { Image(uiImage: cover).resizable().scaledToFill() }.clipped()
+            Color.clear.overlay { BoardArt(image: cover) }.clipped()
         } else {
             JacketView(title: book.title, author: book.author)
         }

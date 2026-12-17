@@ -3,13 +3,15 @@ import SwiftUI
 /// A cover is a book, not a picture — the same book BookMaster draws (`.book` in its src/styles/app.css).
 ///
 /// The corners of a bound book are nearly square, a hair softer at the fore-edge than at the spine, so the shape is
-/// the book's and never the call site's. **The art is the front board and nothing else**: all of it shows, edge to
-/// edge, with nothing laid across it but a breath of light from the top leading corner. The rest of the book is
-/// built round it — the spine, a strip of cloth beside the leading edge, and past the fore-edge the book's thickness:
-/// the edge of the front board, the page block (its leaves running top to bottom) and the edge of the back board,
-/// narrowing as they go away. (The spine's roll and the hinge groove used to be drawn over the art's first tenth, which
-/// put a crease through the lettering.) Everything is in the book's own width, so a thumbnail is the same book as a
-/// tile.
+/// the book's and never the call site's. **The art is the front board and nothing else**: all of it shows, with
+/// nothing laid across it but a breath of light from the top leading corner. The rest of the book is built round
+/// it — at the leading edge the spine, a band of the book's width the art keeps clear of, in a deep tone of the
+/// cover's own colour (the cloth where there is no art) rolled like a cylinder, with the hinge's groove cut in its
+/// trailing edge; and past the fore-edge the book's thickness: the edge of the front board, the page block (its
+/// leaves running top to bottom) and the edge of the back board, narrowing as they go away. (The spine's roll and
+/// the hinge groove used to be drawn over the art's first tenth, which put a crease through the lettering; and the
+/// art ran to the very edge, as though a book had no spine.) Everything is in the book's own width, so a thumbnail
+/// is the same book as a tile.
 struct BookShape: Shape {
     func path(in rect: CGRect) -> Path {
         let w = rect.width
@@ -37,30 +39,85 @@ private struct BindingLight: View {
     }
 }
 
-/// The spine, beside the front board and never over it: a strip of the cloth, rolling away from the board, standing a
-/// hair taller than the pages' head and foot do on the other side.
-struct SpineEdge: View {
-    let bookWidth: CGFloat
-    /// The cloth the book is bound in (0xRRGGBB).
-    let cloth: Int
-
-    static func width(for bookWidth: CGFloat) -> CGFloat { max(2, bookWidth * 0.03) + 1 }
+/// A cover's art as the front board. Art near the board's own shape fills it; art of another shape — an audiobook's
+/// square, a letter-size PDF page — is shown whole, on a blurred, darkened copy of itself, so no letter of the title or
+/// the author is cropped off (`CoverFit`).
+struct BoardArt: View {
+    let image: UIImage
 
     var body: some View {
-        let radius = max(1, bookWidth * 0.008)
-        UnevenRoundedRectangle(cornerRadii: .init(topLeading: radius, bottomLeading: radius), style: .continuous)
-            .fill(Color(rgb: BookJacket.boardEdge(cloth)))
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.4), location: 0),
-                        .init(color: .white.opacity(0.14), location: 0.42),
-                        .init(color: .black.opacity(0.1), location: 0.8),
-                        .init(color: .black.opacity(0.35), location: 1),
-                    ],
-                    startPoint: .leading, endPoint: .trailing)
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            if CoverFit.fills(artWidth: image.size.width, artHeight: image.size.height, boardWidth: w, boardHeight: h) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: w, height: h).clipped()
+            } else {
+                ZStack {
+                    // a little larger than the board, so the blur's soft edge is past it
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: w, height: h)
+                        .scaleEffect(1.3)
+                        .blur(radius: 18)
+                        .overlay { Color.black.opacity(0.3) }
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(width: w, height: h)
+                }
+                .frame(width: w, height: h).clipped()
             }
-            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// The spine, beside the front board and never over it: a band of the cover's own colour, deepened until it is a
+/// book's cloth and not a stripe of the picture, rolled away from the board like a cylinder, with the hinge's groove cut
+/// in its trailing edge where it meets the board.
+struct SpineEdge: View {
+    /// How much of the book's width the spine takes; the board is narrowed by the same, never cropped.
+    nonisolated static let fraction: CGFloat = 0.06
+
+    /// The spine's cloth (0xRRGGBB).
+    let tone: Int
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            let band = w * Self.fraction
+            Color(rgb: tone)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.34), location: 0),
+                            .init(color: .white.opacity(0.16), location: 0.38),
+                            .init(color: .clear, location: 0.66),
+                            .init(color: .black.opacity(0.28), location: 1),
+                        ],
+                        startPoint: .leading, endPoint: .trailing)
+                }
+                // the groove: a dark line with a pale lip beside it, cut in the spine's side of the hinge
+                .overlay(alignment: .trailing) {
+                    HStack(spacing: 0) {
+                        Color.white.opacity(0.18).frame(width: max(0.5, band * 0.08))
+                        Color.black.opacity(0.45).frame(width: max(0.5, band * 0.14))
+                    }
+                    .frame(height: h)
+                }
+                .frame(width: band, height: h)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Where a cover's spine takes its colour: the art's average, deepened as the player's pour is (`PlayerPour`), kept for
+/// as long as the image is, so a shelf of covers samples each once.
+enum SpineTone {
+    private static let cache = NSCache<UIImage, NSNumber>()
+
+    static func rgb(of image: UIImage) -> Int? {
+        if let hit = cache.object(forKey: image) { return hit.intValue }
+        guard let average = image.averageColor else { return nil }
+        let tone = PlayerPour.stops(from: average.rgb).bottom
+        cache.setObject(NSNumber(value: tone), forKey: image)
+        return tone
     }
 }
 
@@ -117,9 +174,16 @@ struct PageEdge: View {
 private struct BookBinding: ViewModifier {
     let cloth: Int
     let pages: Bool
+    let spine: Bool
+    let wrap: UIImage?
 
     func body(content: Content) -> some View {
         content
+            // the board keeps to its own side of the spine: narrowed a few percent from the trailing edge, not cropped
+            .scaleEffect(x: spine ? 1 - SpineEdge.fraction : 1, y: 1, anchor: .trailing)
+            .background(alignment: .leading) {
+                if spine { SpineEdge(tone: wrap.flatMap(SpineTone.rgb(of:)) ?? BookJacket.boardEdge(cloth)) }
+            }
             .overlay { BindingLight() }
             .clipShape(BookShape())
             // pale art (a white PDF page) still has an edge
@@ -127,15 +191,9 @@ private struct BookBinding: ViewModifier {
             .background {
                 if pages {
                     GeometryReader { proxy in
-                        let edge = PageEdge.width(for: proxy.size.width)
-                        let spine = SpineEdge.width(for: proxy.size.width)
-                        // the thickness, built round the front board: the spine on its leading side, the pages on its
-                        // trailing one — the board itself is all art
-                        SpineEdge(bookWidth: proxy.size.width, cloth: cloth)
-                            .frame(width: spine, height: proxy.size.height)
-                            .offset(x: -spine + 1)
+                        // the thickness past the fore-edge, built round the front board
                         PageEdge(bookWidth: proxy.size.width, cloth: cloth)
-                            .frame(width: edge, height: proxy.size.height)
+                            .frame(width: PageEdge.width(for: proxy.size.width), height: proxy.size.height)
                             .offset(x: proxy.size.width - 1)
                     }
                 }
@@ -144,9 +202,12 @@ private struct BookBinding: ViewModifier {
 }
 
 extension View {
-    /// Bind this as a book: its shape, its spine and hinge, and — with `pages` — its thickness past the fore-edge, the
-    /// boards in `cloth` (a jacket's own, or the default for a book with art).
-    func ptBound(cloth: Int = BookJacket.defaultCloth, pages: Bool = true) -> some View {
-        modifier(BookBinding(cloth: cloth, pages: pages))
+    /// Bind this as a book: its shape, the spine at its leading edge, and — with `pages` — its thickness past the
+    /// fore-edge, the boards in `cloth` (a jacket's own, or the default for a book with art). `wrap` is the art the
+    /// spine takes its colour from; without it the spine is the cloth. `spine: false` for a book whose spine is drawn
+    /// by something else (`BookSolidView` stands it on its own).
+    func ptBound(cloth: Int = BookJacket.defaultCloth, pages: Bool = true, spine: Bool = true,
+                 wrap: UIImage? = nil) -> some View {
+        modifier(BookBinding(cloth: cloth, pages: pages, spine: spine, wrap: wrap))
     }
 }

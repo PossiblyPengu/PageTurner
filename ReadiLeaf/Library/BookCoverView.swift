@@ -21,20 +21,21 @@ struct BookCoverView: View {
 
     var body: some View {
         // The 2:3 box is a clear base and the art an overlay on it: an overlay never changes its
-        // base's size, so a PDF's or a comic's cover (not exactly 2:3) is cropped to the cell instead
-        // of making the cell wider than its neighbours.
+        // base's size, so a PDF's or a comic's cover (not exactly 2:3) can't make the cell wider than its neighbours:
+        // `BoardArt` crops only a jacket's trim and shows any other shape whole, on its own blurred colour.
         Color.clear
             .aspectRatio(2 / 3, contentMode: .fit)
             .overlay {
                 if let cover {
-                    Image(uiImage: cover).resizable().scaledToFill()
+                    BoardArt(image: cover)
                 } else {
                     jacket
                 }
             }
             // a book, not a picture: its corners, spine and hinge, and its pages past the fore-edge — the boards' edges
             // in the jacket's cloth, or the dark default under art
-            .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth)
+            .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth,
+                     wrap: cover)
             .overlay(alignment: .bottom) {
                 if showsBadges { badges }
             }

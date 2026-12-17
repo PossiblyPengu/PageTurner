@@ -306,7 +306,7 @@ struct NowPlayingView: View {
                 Image(uiImage: cover)
                     .resizable()
                     .scaledToFit()
-                    .ptBound()
+                    .ptBound(wrap: cover)
             } else {
                 // no art: the book's own jacket, as on the shelf
                 BookCoverView(book: player.record, cover: nil, showsBadges: false)
@@ -753,16 +753,6 @@ private struct PlayerBar: View {
         }
         .frame(height: 30)
         .ptAnimation(.spring(duration: 0.25, bounce: 0.2), value: active)
-    }
-}
-
-private extension UIColor {
-    /// 0xRRGGBB, for `PlayerPour`.
-    var rgb: Int {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        getRed(&r, green: &g, blue: &b, alpha: &a)
-        func byte(_ x: CGFloat) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
-        return byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 }
 

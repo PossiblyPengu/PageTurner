@@ -131,7 +131,7 @@ private struct SolidBook: View, Animatable {
         switch face {
         case .front:
             // the solid draws its own page block: the board alone
-            CoverArt(book: book, cover: cover).ptBound(pages: false)
+            CoverArt(book: book, cover: cover).ptBound(pages: false, spine: false)
         case .spine:
             ZStack {
                 Color(rgb: spineCloth)
@@ -250,7 +250,7 @@ private struct CoverArt: View {
         Color.clear
             .overlay {
                 if let cover {
-                    Image(uiImage: cover).resizable().scaledToFill()
+                    BoardArt(image: cover)
                 } else {
                     JacketView(title: book.title, author: book.author)
                 }

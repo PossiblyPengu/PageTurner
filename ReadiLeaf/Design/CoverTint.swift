@@ -29,6 +29,16 @@ extension UIImage {
     }
 }
 
+extension UIColor {
+    /// 0xRRGGBB, for `PlayerPour` (the player's pour and a cover's spine).
+    var rgb: Int {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: &a)
+        func byte(_ x: CGFloat) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
+        return byte(r) << 16 | byte(g) << 8 | byte(b)
+    }
+}
+
 /// The book's colour, flat behind its page, so the page belongs to the book without a fade from a picture to a panel.
 struct CoverTintBackdrop: View {
     let tint: Color
