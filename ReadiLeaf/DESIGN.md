@@ -77,6 +77,10 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   and its shadow on the table show (`Library/BookSolid.swift` is the geometry, Linux-checked: each face is projected and
   drawn flat through `projectionEffect`) — its front board bound exactly as a flat cover is, spine strip and groove included,
   and its side spine the same band (`SpineBand`) seen edge-on, so a book is the same book in a grid and standing.
+  The standing book is **lit by one window** at its upper left: each face brightens and dims as the turn takes it toward and
+  from the light, a glossy cover throws the window back as a glare that crosses it as the book turns, the page block's leaves
+  are uneven, the shadow is cast from the base where the book meets the table, and turning the phone sways the book the
+  other way so the light moves over it (`BookSheen`, `BookSolid.lit`, `LeafMarks`, `BookMotion`).
   A corner is never the call site's to choose. Book Info pours the cover's colour
   in from the top (`CoverTintBackdrop`), lighter under the top fifth so muted text keeps 4.5:1.
 - **The player is a pour of the book's own colour.** Now Playing is the one screen poured edge to edge: `PTPour` (the

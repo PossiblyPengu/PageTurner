@@ -263,7 +263,20 @@ day early in the US), and the update feeds are read too, so a build the source m
   Info's cover picker and the Reading tab's card are unaffected. Now Playing stands the same book facing you
   (`rest: 0`, a finger across it turns it ±28° and top to bottom leans it ±8° — `maxTilt`/`maxLean`; `BookSolid.fitted`'s `lean`
   moves nothing in the box, Linux-checked), its spine and boards' edges in the cover's most prominent colour (`SpineTone`). **The standing book has the flat cover's spine**: its front board
-  is `ptBound` like any cover (the strip and groove beside the art) and its side spine is the same `SpineBand`, so the two never differ. An ebook tapped on the shelf **opens from its cover**
+  is `ptBound` like any cover (the strip and groove beside the art) and its side spine is the same `SpineBand`, so the two never differ.
+  **The standing book is lit, not drawn flat** (all pure and Linux-checked: `BookSolid.lit`/`relit`/`footprint`, `Library/BookLight.swift`):
+  there is one light, a window to the book's upper left (`BookSolid.lightDirection`), and every face is brightened or dimmed
+  by how the book's turn has taken it toward or from the light, *relative to where the book rests* (`relit`: the faces' own
+  gradients are their light at rest, so a book at rest looks as it did and only a turn changes it); a glossy board throws the
+  window back as a glare that crosses the cover as the book turns (`BookSheen` — the board bowed 44°, the glare where its
+  surface bisects light and eye; `Glare` draws it, inside the front board's clip); the page block's lines are uneven and gathered
+  in signatures (`LeafMarks`, seeded, so a book's edge never changes between draws); the shadow is cast from the base
+  where it meets the table (`footprint`: contact, pool, throw), so it turns with the book; and the viewer stands nearer and
+  higher than BookMaster's (`BookSolidView.distance`/`eyeHeight` passed to `fitted`, so the fore-edge looms). A turn of the
+  phone sways the book the other way and it settles (`BookMotion` feeds `BookSway`, a leaky integral of the gyroscope's
+  rate about the phone's long axis — no permission needed; off under Reduce Motion and Low Power Mode, and the
+  simulator has no gyroscope). The sign of the sway could not be tried on a device: if the book turns *with* the phone,
+  flip the sign in `BookSway.turn`. An ebook tapped on the shelf **opens from its cover**
   (`Design/BookOpeningLayer.swift`, over the whole shell): the cover comes off the shelf and grows to fill the screen while
   it swings open on its spine — the flip turn's projection, hinged on the leading edge — over a page in the reader's own
   colour, and the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked;

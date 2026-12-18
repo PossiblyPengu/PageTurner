@@ -45,6 +45,9 @@ struct BookSolid: Equatable {
         var height: Double
         var corners: [Point]
         var visible: Bool
+        /// How brightly the light falls on it, 0…1 (`BookSolid.lit`): faces turn toward the light and away from it as
+        /// the book turns.
+        var light: Double = 1
     }
 
     /// The book's face, as laid out (points).
@@ -63,6 +66,30 @@ struct BookSolid: Equatable {
     /// how high, as a fraction of the height measured down from the head (BookMaster's `perspective-origin: 50% -25%`).
     var distance = 5.0
     var eyeHeight = -0.25
+
+    /// Which way the light is, as a unit vector from the book toward it, in the viewer's space (x right, y down, z toward
+    /// the viewer): above, to the left, and in front — a window beside a table.
+    static let lightDirection: Point3 = {
+        let (x, y, z) = (-0.628, -0.523, 0.576)
+        let length = (x * x + y * y + z * z).squareRoot()
+        return Point3(x: x / length, y: y / length, z: z / length)
+    }()
+
+    /// How brightly a face whose outward normal is `normal` (turned, unit) is lit: half-Lambert, so a face turned from
+    /// the light is dim and not black, over an ambient floor — 0.35 (away) to 1 (square to the light).
+    static func lit(normal: Point3) -> Double {
+        let l = lightDirection
+        let cosine = max(-1, min(1, normal.x * l.x + normal.y * l.y + normal.z * l.z))
+        return 0.35 + 0.65 * (cosine * 0.5 + 0.5)
+    }
+
+    /// The shade laid over a face drawn flat to show how its light has changed from where the book rests: a face the
+    /// turn has brought toward the light is brightened, one it has turned from is darkened, and one that is as it was is
+    /// left as drawn (the faces' own gradients are their light at rest).
+    static func relit(now: Double, rest: Double) -> (white: Double, black: Double) {
+        let change = now - rest
+        return (min(0.35, max(0, change) * 0.9), min(0.5, max(0, -change) * 1.2))
+    }
 
     private var t: Double { thickness * width }
     private var b: Double { board * width }
@@ -140,7 +167,16 @@ struct BookSolid: Equatable {
         let toEye = Point3(x: eye.x - p.x, y: eye.y - p.y, z: eye.z - p.z)
         let facing = normal.x * toEye.x + normal.y * toEye.y + normal.z * toEye.z
         return Projected(face: face, width: laid.width, height: laid.height,
-                         corners: corners3.map(projected), visible: facing > 1e-9)
+                         corners: corners3.map(projected), visible: facing > 1e-9, light: Self.lit(normal: normal))
+    }
+
+    /// Where the book's base meets the table, on screen: back-leading, back-trailing, front-trailing, front-leading.
+    /// The ground shadow is drawn from it, so it turns with the book and is wider the more the book is turned.
+    var footprint: [Point] {
+        let front = t / 2
+        return [Point3(x: 0, y: height, z: -front), Point3(x: width, y: height, z: -front),
+                Point3(x: width, y: height, z: front), Point3(x: 0, y: height, z: front)]
+            .map { projected(turned($0, about: middle)) }
     }
 
     /// The faces to draw, back to front.
@@ -167,13 +203,16 @@ struct BookSolid: Equatable {
     /// needs, and that resting book is what is centred — so a book turning in (`spin` away from the rest) turns in
     /// place, neither growing nor sliding as it goes. `lean` is how far it leans on the horizontal axis (the resting
     /// book's is BookMaster's -3°); a finger leaning it does not move it in the box either.
-    static func fitted(boxWidth: Double, boxHeight: Double, spin: Double,
-                       rest: Double = -30, lean: Double = -3) -> (solid: BookSolid, dx: Double, dy: Double) {
+    ///
+    /// `distance` and `eyeHeight` are how near and how high the viewer stands (the defaults are BookMaster's): nearer
+    /// and higher make the fore-edge loom and show more of the head, a stronger sense of a thing with depth.
+    static func fitted(boxWidth: Double, boxHeight: Double, spin: Double, rest: Double = -30, lean: Double = -3,
+                       distance: Double = 5, eyeHeight: Double = -0.25) -> (solid: BookSolid, dx: Double, dy: Double) {
         guard boxWidth > 0, boxHeight > 0 else { return (BookSolid(width: 0, height: 0, spin: spin), 0, 0) }
         var w = min(boxWidth, boxHeight * 2 / 3)
-        let first = BookSolid(width: w, height: w * 1.5, spin: rest).bounds
+        let first = BookSolid(width: w, height: w * 1.5, spin: rest, distance: distance, eyeHeight: eyeHeight).bounds
         w *= min(1, boxWidth / (first.maxX - first.minX), boxHeight / (first.maxY - first.minY))
-        let resting = BookSolid(width: w, height: w * 1.5, spin: rest)
+        let resting = BookSolid(width: w, height: w * 1.5, spin: rest, distance: distance, eyeHeight: eyeHeight)
         let b = resting.bounds
         var solid = resting
         solid.spin = spin

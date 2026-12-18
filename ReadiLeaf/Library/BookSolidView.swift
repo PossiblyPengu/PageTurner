@@ -10,6 +10,12 @@ import SwiftUI
 /// top to bottom — and holding it down presses it slightly, so the standing book answers a hand instead of only being
 /// looked at. The heroes stand turned as BookMaster's do; the player's book faces you (`rest: 0`) and tilts further.
 ///
+/// What makes it a thing and not a picture is its light, which is a window to the book's upper left: every face is
+/// brighter or dimmer as the turn takes it toward or from the light (`BookSolid.lit`); a glossy cover throws the window
+/// back as a glare that crosses it as the book turns (`BookSheen`); the leaves of the page block are uneven
+/// (`LeafMarks`); the book stands in its own shadow, cast from the base where it meets the table
+/// (`BookSolid.footprint`); and turning the phone sways it the other way and it settles (`BookMotion`).
+///
 /// For the one big cover on a screen (Book Info, the Reading tab's hero, the player); covers in a grid or a list are
 /// `BookCoverView`, bound but flat.
 struct BookSolidView: View {
@@ -23,6 +29,8 @@ struct BookSolidView: View {
     /// top and the bottom lean it (0: not at all).
     var maxTilt: Double = BookSolidView.defaultTilt
     var maxLean: Double = 0
+    /// A turn of the phone sways the book (not under Reduce Motion or Low Power Mode).
+    var sways = true
 
     /// Where the heroes stand — BookMaster's `--spin` — and how far from rest a book turns in.
     nonisolated static let standing = -30.0
@@ -31,12 +39,19 @@ struct BookSolidView: View {
     nonisolated static let defaultTilt = 14.0
     /// The lean at rest (BookMaster's `-3°`).
     nonisolated static let restingLean = -3.0
+    /// How near and how high the viewer stands: nearer and higher than BookMaster's 5 and -0.25, so the fore-edge looms
+    /// and more of the head shows — the book has depth.
+    nonisolated static let distance = 4.2
+    nonisolated static let eyeHeight = -0.32
 
     /// Where the finger is on the book, as shares of its width and height (0 = left edge / top, 1 = right / bottom),
     /// nil untouched.
     @State private var finger: CGPoint?
     /// The finger is holding the book down.
     @State private var pressed = false
+    /// How far a turn of the phone has swayed the book, in degrees.
+    @State private var swayed = 0.0
+    @State private var watcher = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -50,7 +65,7 @@ struct BookSolidView: View {
                         let tilt: Double = finger.map { Double($0.x - 0.5) * maxTilt } ?? 0
                         // a finger at the top leans the top away; at the bottom, the bottom
                         let lean: Double = Self.restingLean + (finger.map { Double(0.5 - $0.y) * maxLean } ?? 0)
-                        SolidBook(book: book, cover: cover, spin: base + tilt, lean: lean, rest: rest)
+                        SolidBook(book: book, cover: cover, spin: base + tilt + swayed, lean: lean, rest: rest)
                             .opacity(arrived ? 1 : 0)
                     }
                     // a cover is artwork with a fixed shape: its lettering doesn't grow with the text size
@@ -81,7 +96,16 @@ struct BookSolidView: View {
                     .scaleEffect(pressed ? 0.96 : 1)
                     .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.3), value: pressed)
                     .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: finger)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.12), value: swayed)
                 }
+            }
+            .onAppear {
+                guard sways, !reduceMotion, !LowPower.on else { return }
+                BookMotion.shared.watch(watcher) { swayed = $0 }
+            }
+            .onDisappear {
+                BookMotion.shared.forget(watcher)
+                swayed = 0
             }
     }
 }
@@ -123,14 +147,20 @@ private struct SolidBook: View, Animatable {
     var body: some View {
         GeometryReader { proxy in
             let placed = BookSolid.fitted(boxWidth: proxy.size.width, boxHeight: proxy.size.height, spin: spin,
-                                          rest: rest, lean: lean)
+                                          rest: rest, lean: lean, distance: BookSolidView.distance,
+                                          eyeHeight: BookSolidView.eyeHeight)
             let solid = placed.solid
+            // how each face was lit where the book rests: what its own drawing is shaded for
+            let resting = BookSolid(width: 100, height: 150, spin: rest, lean: BookSolidView.restingLean)
+            // the glare: where it falls on the cover, and how strongly
+            let glare = BookSheen.centre(spin: spin, lean: lean)
             ZStack(alignment: .topLeading) {
                 tableShadow(solid, dx: placed.dx, dy: placed.dy)
                 ForEach(solid.faces, id: \.face.rawValue) { face in
                     if let map = Homography(width: face.width, height: face.height, to: face.corners)?
                         .fitted(scale: 1, dx: placed.dx, dy: placed.dy) {
-                        content(of: face.face, in: solid)
+                        let shade = BookSolid.relit(now: face.light, rest: resting.project(face.face).light)
+                        content(of: face.face, in: solid, shade: shade, glare: glare)
                             .frame(width: face.width, height: face.height)
                             .projectionEffect(map.transform)
                     }
@@ -141,34 +171,67 @@ private struct SolidBook: View, Animatable {
         .allowsHitTesting(false)
     }
 
-    /// The book's shadow on the table it stands on — flat and soft, wider toward the fore-edge, as BookMaster draws it.
+    /// The book's shadow on the table it stands on, drawn from where its base meets the table (`BookSolid.footprint`), so
+    /// it turns with the book: a tight dark line where the boards touch, a soft pool round the foot that is wider
+    /// toward the viewer, and a long soft shadow thrown to the right, away from the light.
     private func tableShadow(_ solid: BookSolid, dx: Double, dy: Double) -> some View {
-        let w = solid.width, h = solid.height
-        return Ellipse()
-            .fill(EllipticalGradient(stops: [
-                .init(color: .black.opacity(0.6), location: 0),
-                .init(color: .black.opacity(0.2), location: 0.6),
-                .init(color: .clear, location: 1),
-            ], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
-            .frame(width: w * 1.16, height: h * 0.11)
-            .blur(radius: max(2, w * 0.04))
-            .offset(x: dx + w * 0.02, y: dy + h * (1 + 0.045 - 0.11))
+        let w = solid.width
+        let base = solid.footprint.map { (x: $0.x + dx, y: $0.y + dy) }
+        let cx = base.map(\.x).reduce(0, +) / 4, cy = base.map(\.y).reduce(0, +) / 4
+        func point(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
+        let foot = base.map { point($0.x, $0.y) }
+        // the pool: the base grown, most toward the viewer
+        let pool = base.map { point(cx + ($0.x - cx) * 1.12, cy + ($0.y - cy) * 1.9 + w * 0.012) }
+        // the throw: the base slid right and back, away from the light
+        let cast = base.map { point($0.x + w * 0.24, $0.y - w * 0.02) }
+        return ZStack {
+            FootprintShape(points: cast).fill(Color.black.opacity(0.26)).blur(radius: max(3, w * 0.055))
+            FootprintShape(points: pool).fill(Color.black.opacity(0.34)).blur(radius: max(2, w * 0.03))
+            FootprintShape(points: foot).fill(Color.black.opacity(0.6)).blur(radius: max(1, w * 0.01))
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The shade a face's light has changed by, laid over its drawing (inside its clip, so it never shows past its edge).
+    private func shaded(_ shade: (white: Double, black: Double)) -> some View {
+        ZStack {
+            Color.black.opacity(shade.black)
+            Color.white.opacity(shade.white)
+        }
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
-    private func content(of face: BookSolid.Face, in solid: BookSolid) -> some View {
+    private func content(of face: BookSolid.Face, in solid: BookSolid, shade: (white: Double, black: Double),
+                         glare: Double) -> some View {
         let w = solid.width
         switch face {
         case .front:
             // the solid draws its own page block: the board, with the spine strip a flat cover has beside its art
             CoverArt(book: book, cover: cover).ptBound(cloth: boundCloth, pages: false)
+                .overlay { shaded(shade) }
+                // the window thrown back off the gloss of the board, crossing it as the book turns
+                .overlay { Glare(centre: glare) }
+                // the board's edges catch the light: its head, and its fore-edge beside the edge of the board
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.white.opacity(0.34), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: max(1, w * 0.014))
+                }
+                .overlay(alignment: .trailing) {
+                    LinearGradient(colors: [.clear, .white.opacity(0.24)], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: max(0.8, w * 0.01))
+                }
+                .allowsHitTesting(false)
+                .clipShape(BookShape())
         case .spine:
             // the same spine as the flat cover's (`SpineBand`), seen from the side; its hinge groove is on the board
             SpineBand(tone: spineCloth, groove: false)
+                .overlay { shaded(shade) }
         case .frontEdge, .backEdge:
             ZStack {
                 Color(rgb: backCloth)
                 LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.45)], startPoint: .leading, endPoint: .trailing)
+                shaded(shade)
             }
         case .backBoard:
             ZStack {
@@ -178,6 +241,7 @@ private struct SolidBook: View, Animatable {
                     .init(color: .black.opacity(0.2), location: 0.7),
                     .init(color: .black.opacity(0.45), location: 1),
                 ], startPoint: .leading, endPoint: .trailing)
+                shaded(shade)
             }
             .clipShape(UnevenRoundedRectangle(cornerRadii: .init(topLeading: w * 0.006, bottomLeading: w * 0.006,
                                                                  bottomTrailing: w * 0.016, topTrailing: w * 0.016)))
@@ -186,6 +250,7 @@ private struct SolidBook: View, Animatable {
             ZStack {
                 Color(rgb: backCloth)
                 LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
+                shaded(shade)
             }
             .clipShape(CaseTopShape(outline: solid.caseTopOutline))
         case .pages:
@@ -197,14 +262,18 @@ private struct SolidBook: View, Animatable {
                         .init(color: Self.paperShade.opacity(0.18), location: 1),
                     ], startPoint: .leading, endPoint: .trailing)
                 }
+                // the boards shade the paper where it runs in under them: deep at the head and the foot
                 .overlay {
                     LinearGradient(stops: [
-                        .init(color: Self.paperShade.opacity(0.4), location: 0),
-                        .init(color: .clear, location: 0.03),
-                        .init(color: .clear, location: 0.97),
-                        .init(color: Self.paperShade.opacity(0.45), location: 1),
+                        .init(color: Self.paperShade.opacity(0.55), location: 0),
+                        .init(color: Self.paperShade.opacity(0.12), location: 0.05),
+                        .init(color: .clear, location: 0.12),
+                        .init(color: .clear, location: 0.88),
+                        .init(color: Self.paperShade.opacity(0.14), location: 0.95),
+                        .init(color: Self.paperShade.opacity(0.6), location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 }
+                .overlay { shaded(shade) }
         case .head:
             Leaves(across: true, unit: w / 100)
                 .overlay {
@@ -215,11 +284,12 @@ private struct SolidBook: View, Animatable {
                 }
                 .overlay {
                     LinearGradient(stops: [
-                        .init(color: Self.paperShade.opacity(0.2), location: 0),
+                        .init(color: Self.paperShade.opacity(0.3), location: 0),
                         .init(color: .clear, location: 0.4),
-                        .init(color: Self.paperShade.opacity(0.25), location: 1),
+                        .init(color: Self.paperShade.opacity(0.35), location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 }
+                .overlay { shaded(shade) }
         }
     }
 
@@ -228,7 +298,8 @@ private struct SolidBook: View, Animatable {
 }
 
 /// The page block's leaves: paper with a darker line between each leaf, `unit` being a hundredth of the book's width.
-/// Down the fore-edge the leaves run top to bottom; across the head (`across`), side to side.
+/// Down the fore-edge the leaves run top to bottom; across the head (`across`), side to side. The lines are uneven, as
+/// real leaves are (`LeafMarks`).
 private struct Leaves: View {
     let across: Bool
     let unit: Double
@@ -237,17 +308,60 @@ private struct Leaves: View {
         Canvas { context, size in
             let all = CGRect(origin: .zero, size: size)
             context.fill(Path(all), with: .color(Color(rgb: 0xF2EADB)))
-            let line = Color(rgb: across ? 0xDDD1B6 : 0xD9CCB0)
+            let line = Color(rgb: across ? 0xD6C9AC : 0xD2C4A6)
             let light = max(0.32 * unit, 0.6), dark = max(0.14 * unit, 0.3)
-            var at = light
             let end = Double(across ? size.height : size.width)
-            while at < end {
-                let leaf = across ? CGRect(x: 0, y: at, width: size.width, height: dark)
-                    : CGRect(x: at, y: 0, width: dark, height: size.height)
-                context.fill(Path(leaf), with: .color(line))
-                at += light + dark
+            for mark in LeafMarks.marks(length: end, leaf: light + dark, seed: across ? 11 : 7) {
+                let rect = across ? CGRect(x: 0, y: mark.at, width: size.width, height: mark.thickness)
+                    : CGRect(x: mark.at, y: 0, width: mark.thickness, height: size.height)
+                context.fill(Path(rect), with: .color(line.opacity(mark.tone)))
             }
         }
+    }
+}
+
+/// The glare on the front board (`BookSheen`): a soft band of light slanting across it, with a thin bright streak
+/// beside it, at `centre` (0 at the spine edge … 1 at the fore-edge) and as strong as `BookSheen.strength` says.
+private struct Glare: View {
+    let centre: Double
+
+    var body: some View {
+        let strength = BookSheen.strength(centre: centre)
+        GeometryReader { proxy in
+            let w = Double(proxy.size.width), h = Double(proxy.size.height)
+            if strength > 0.01 {
+                ZStack {
+                    band(width: w * 0.5, height: h * 2, peak: 0.24 * strength)
+                        .offset(x: CGFloat((centre - 0.5) * w))
+                    band(width: w * 0.07, height: h * 2, peak: 0.3 * strength)
+                        .offset(x: CGFloat((centre - 0.5) * w + w * 0.2))
+                }
+                .frame(width: w, height: h)
+                .rotationEffect(.degrees(16))
+                .frame(width: w, height: h)
+                .clipped()
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func band(width: Double, height: Double, peak: Double) -> some View {
+        LinearGradient(stops: BookSheen.profile.map {
+            Gradient.Stop(color: .white.opacity($0.opacity * peak), location: $0.location)
+        }, startPoint: .leading, endPoint: .trailing)
+        .frame(width: width, height: height)
+    }
+}
+
+/// A polygon through `points`, in the coordinates of the view it fills: the base of the book on the table.
+private struct FootprintShape: Shape {
+    let points: [CGPoint]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addLines(points.map { CGPoint(x: rect.minX + $0.x, y: rect.minY + $0.y) })
+        path.closeSubpath()
+        return path
     }
 }
 
