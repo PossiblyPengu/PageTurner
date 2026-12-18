@@ -607,6 +607,42 @@ func runGroupingChecks() {
     let chOrder = AudioGrouping.groups(of: [item("/in/Dune - 10.mp3"), item("/in/Dune - 2.mp3")])
     check("'ch2' sorts before 'ch10'", chOrder[0].map { $0.url.lastPathComponent } == ["Dune - 2.mp3", "Dune - 10.mp3"])
 
+    // "(1 of 6)": the file's place among the book's files is not a part of the book's name
+    check("'(n of m)' is numbering, not a title", AudioGrouping.stem("Tender Is the Flesh (1 of 6).mp3") == "tender is the flesh"
+          && AudioGrouping.stem("Tender Is the Flesh [2 of 6].mp3") == "tender is the flesh"
+          && AudioGrouping.stem("Tender Is the Flesh - 3 of 6.mp3") == "tender is the flesh"
+          && AudioGrouping.stem("Tender Is the Flesh - Part 4 of 6.mp3") == "tender is the flesh"
+          && AudioGrouping.stem("Tender Is the Flesh 05 of 06.mp3") == "tender is the flesh")
+    check("a title with 'of' in it keeps its words", AudioGrouping.stem("Lord of the Flies - 01.mp3") == "lord of the flies"
+          && AudioGrouping.stem("Catch of 22.mp3") == "catch of 22")
+    let ofSix = AudioGrouping.groups(of: (1...6).map { item("/in/Tender Is the Flesh (\($0) of 6).mp3") })
+    check("six files numbered '(n of 6)' are one book", ofSix.count == 1 && ofSix[0].count == 6, "\(ofSix.count)")
+
+    // chapter files with a name each: numbered at their front, they are one book's chapters
+    let chapters = AudioGrouping.groups(of: ["01 The Beginning", "02 The Middle", "03 The End", "04 Afterword"].map {
+        item("/Tender Is the Flesh/\($0).mp3") })
+    check("numbered chapters in one folder are one book", chapters.count == 1 && chapters[0].count == 4, "\(chapters.count)")
+    check("in the order of their numbers", chapters.first?.map { $0.url.lastPathComponent }
+          == ["01 The Beginning.mp3", "02 The Middle.mp3", "03 The End.mp3", "04 Afterword.mp3"])
+    let ten = AudioGrouping.groups(of: ["10 Ten", "2 Two", "1 One"].map { item("/Book/\($0).mp3") })
+    check("'2' before '10'", ten.count == 1 && ten[0].map { $0.url.lastPathComponent } == ["1 One.mp3", "2 Two.mp3", "10 Ten.mp3"])
+    check("two numbered files may be two books", AudioGrouping.groups(of: [item("/in/01 Mistborn.mp3"), item("/in/02 Elantris.mp3")]).count == 2)
+    check("a series folder of .m4b books is not one book", AudioGrouping.groups(of: [
+        item("/Mistborn/01 Mistborn.m4b"), item("/Mistborn/02 The Well of Ascension.m4b"),
+        item("/Mistborn/03 The Hero of Ages.m4b")]).count == 3)
+    check("the same number twice is not a run of chapters", AudioGrouping.groups(of: [
+        item("/in/01 Dune.mp3"), item("/in/01 Emma.mp3"), item("/in/02 Persuasion.mp3")]).count == 3)
+    check("un-numbered files in the folder are not pulled in", AudioGrouping.groups(of: [
+        item("/in/01 One.mp3"), item("/in/02 Two.mp3"), item("/in/03 Three.mp3"), item("/in/Emma.mp3")]).count == 2)
+    check("a year at the front is no track number", AudioGrouping.groups(of: [
+        item("/in/1984 Orwell.mp3"), item("/in/2001 Clarke.mp3"), item("/in/1922 King.mp3")]).count == 3)
+    check("another book's numbered files in another folder stay apart", AudioGrouping.groups(of: [
+        item("/A/01 a.mp3"), item("/A/02 b.mp3"), item("/A/03 c.mp3"),
+        item("/B/01 a.mp3"), item("/B/02 b.mp3"), item("/B/03 c.mp3")]).count == 2)
+    check("a shared album tag still beats the folder", AudioGrouping.groups(of: [
+        item("/in/01 One.mp3", album: "Dune"), item("/in/02 Two.mp3", album: "Dune"),
+        item("/in/03 Three.mp3", album: "Emma")]).count == 2)
+
     func urls(_ names: String...) -> [URL] { names.map { URL(fileURLWithPath: "/in/\($0)") } }
     check("a shared stem names the group", AudioGrouping.title(for: urls("Dune - 01.mp3", "Dune - 09.mp3")) == "Dune")
     check("a one-file group has no stem title", AudioGrouping.title(for: urls("Dune - 01.mp3")) == nil)

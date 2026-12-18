@@ -706,6 +706,8 @@ extension MetadataLookup {
             for _ in 0 ..< 3 { start() }
             while await group.next() != nil { start() }
         }
+        // chapter files taken for books of their own, now all named for the same one: one book
+        library.joinDrivePieces()
     }
 
     /// "Dune - Frank Herbert (1965)" → ("Dune", "Frank Herbert"); "Dune by Frank Herbert" the same; brackets and

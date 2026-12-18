@@ -24,6 +24,7 @@ enum AudioGrouping {
             if buckets[key] == nil { order.append(key); buckets[key] = [] }
             buckets[key]!.append(item)
         }
+        joinChapters(&buckets, order: &order)
         return order.map { key in
             (buckets[key] ?? []).sorted {
                 $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending
@@ -42,6 +43,45 @@ enum AudioGrouping {
         }
         let s = stem(item.url.lastPathComponent)
         return s.isEmpty ? "dir|\(dir.path)" : "stem|\(dir.path)|\(s)"
+    }
+
+    /// Chapter files named for their chapters ("01 The Beginning", "02 The Middle") have a different stem each, so
+    /// every one made a book of its own. A folder holding several files like that — each alone under its stem, each
+    /// numbered first — is the chapters of one book. Never an `.m4b`: one of those is a whole book, and a series folder
+    /// numbers its books the same way ("01 Mistborn.m4b", "02 The Well of Ascension.m4b").
+    private static func joinChapters(_ buckets: inout [String: [Item]], order: inout [String]) {
+        var chapters: [String: [String]] = [:]   // folder → the keys of the lone, numbered files in it
+        for key in order where key.hasPrefix("stem|") {
+            guard let items = buckets[key], items.count == 1, let item = items.first, isChapter(item.url) else { continue }
+            chapters[item.url.deletingLastPathComponent().path, default: []].append(key)
+        }
+        for (dir, keys) in chapters where keys.count >= minimumChapters {
+            // the same number twice is two books numbered alike (or a re-upload), not one book's chapters
+            let numbers = keys.compactMap { buckets[$0]?.first.flatMap { trackNumber($0.url.lastPathComponent) } }
+            guard Set(numbers).count == keys.count else { continue }
+            let joined = "tracks|\(dir)"
+            let files = keys.flatMap { buckets[$0] ?? [] }
+            order[order.firstIndex(of: keys[0])!] = joined
+            order.removeAll { keys.contains($0) }
+            for key in keys { buckets[key] = nil }
+            buckets[joined] = files
+        }
+    }
+
+    /// Fewer than this many numbered files in a folder are left as the books they look like: two numbered files may be
+    /// two books of a series. (Whatever they are, a lookup that names them the same joins them later.)
+    nonisolated static let minimumChapters = 3
+
+    /// A file numbered at its front with a name after the number, and not an `.m4b`.
+    private static func isChapter(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() != "m4b" && trackNumber(url.lastPathComponent) != nil
+    }
+
+    /// The number a file's name begins with ("07 - Dune" → 7), when a name follows it.
+    private static func trackNumber(_ name: String) -> Int? {
+        let base = (name as NSString).deletingPathExtension
+        guard let range = base.range(of: #"^\d{1,3}(?=[\-_.\s]*\p{L})"#, options: .regularExpression) else { return nil }
+        return Int(base[range])
     }
 
     /// Parent folders holding more than one disc-named folder of this batch:
@@ -123,6 +163,10 @@ enum AudioGrouping {
         var prev = ""
         while s != prev {
             prev = s
+            // "(2 of 6)", "part 2 of 6": the file's place among the book's files, whatever the book is called
+            s = s.replacingOccurrences(
+                of: #"[-_.\s]*[\(\[]?\s*(?:(?:cd|disc|disk|part|pt|chapter|ch|track|trk|file|vol|volume)\s*[-_.]?\s*)?\d+\s*of\s*\d+\s*[\)\]]?$"#,
+                with: "", options: .regularExpression)
             // a part-word with its number: " cd 2", " pt4", "- part 03"
             s = s.replacingOccurrences(
                 of: #"[-_.\s]*(cd|disc|disk|part|pt|chapter|ch|track|trk|bk|file|vol)\s*[-_.]?\s*\d+[a-z]?$"#,

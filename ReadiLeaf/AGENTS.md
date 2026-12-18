@@ -1009,6 +1009,14 @@ day early in the US), and the update feeds are read too, so a build the source m
   `DriveBooks.plan` (pure, Linux-checked) groups the files the way the Files importer does (sibling "CD n" folders merge, file-name stems keep
   two books in one folder apart, `AudioGrouping.folderTitle`) and skips what the library holds (`LibraryStore.driveFileIDs`); a zip or a
   text file cannot be an entry before it is opened, so the browser still downloads those at once and the watcher leaves them (and says so).
+  **One audiobook must never become several cards.** A chapter file whose name differs from its siblings' used to be a book of its own,
+  and the lookup then named all of them for the same book (six identical cards). Two guards: `AudioGrouping` reads "(2 of 6)" / "Part 2 of 6"
+  as numbering and joins three or more numbered, differently named files of one folder (`joinChapters`; never `.m4b`, never a repeated
+  number — "01 Mistborn.m4b", "02 The Well of Ascension.m4b" are a series), and `DriveMerge` (pure, Linux-checked) folds cards the lookup
+  has named alike: `LibraryStore.joinDrivePieces` runs at the end of `enrichDriveBooks` and on every return to the front, for Drive
+  audiobooks with the same folded title + author and the same `Source.folder`, nothing on the phone, nothing downloading, nothing the
+  reader has made (no place, opened, marks, set aside), and not a lone `.m4b` (that is a whole book: two of a title are two editions).
+  The first card (by file name, or the one with a picked cover) takes every file in natural name order, the others go; Drive is untouched.
   A Drive book without its files is `LibraryStore.inCloud` (not `missing`): its cover wears a cloud badge, a tap opens its page
   (`AppRouter.open` → `detail`) with **Download**, and the context menu and select bar have it too. `DriveDownloads` does the work with a
   **background `URLSession`** (iOS runs it: it goes on with the app closed, waits for connectivity, and is reconnected at launch —

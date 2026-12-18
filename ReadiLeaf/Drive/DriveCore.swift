@@ -181,6 +181,10 @@ enum GoogleDrive {
         var guessedTitle: String
         /// What the downloaded files say about the book (title, author, cover…) has been read.
         var finished = false
+        /// The Drive folder its files sit in ("Tender Is the Flesh", "Dune/CD 1" and "Dune/CD 2" → "Dune"), below the
+        /// folder being watched or browsed; nil for a book added before this was kept. Two audiobooks from different
+        /// folders are not one book in pieces, whatever they are called (`DriveMerge`).
+        var folder: String?
 
         var bytes: Int64 { parts.reduce(0) { $0 + ($1.size ?? 0) } }
     }

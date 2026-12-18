@@ -94,12 +94,26 @@ enum DriveBooks {
             }
             audiobooks.append(Plan(
                 title: title, isAudio: true,
-                source: GoogleDrive.Source(parts: files.map { GoogleDrive.FileRef($0.file) }, guessedTitle: title),
+                source: GoogleDrive.Source(
+                    parts: files.map { GoogleDrive.FileRef($0.file) }, guessedTitle: title,
+                    folder: commonFolder(of: files.map(\.folder))),
                 trackTitles: tracks))
         }
 
         let books = (ebooks + audiobooks).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         return Result(books: books, direct: direct, known: already)
+    }
+
+    /// The folder that holds every one of `folders`: the folder itself, or the deepest one above them all ("Dune/CD 1",
+    /// "Dune/CD 2" → "Dune"). "" is the top.
+    static func commonFolder(of folders: [String]) -> String {
+        let paths = folders.map { $0.split(separator: "/").map(String.init) }
+        guard var shared = paths.first else { return "" }
+        for path in paths.dropFirst() {
+            let same = zip(shared, path).prefix { $0 == $1 }.count
+            shared = Array(shared.prefix(same))
+        }
+        return shared.joined(separator: "/")
     }
 
     private static func stem(of name: String) -> String {

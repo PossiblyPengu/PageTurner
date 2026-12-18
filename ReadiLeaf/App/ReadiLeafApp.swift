@@ -186,6 +186,8 @@ struct ReadiLeafApp: App {
                     await BookMaster.shared.flush()
                     await FolderWatcher.shared.scan(library: library)
                     await DriveSync.shared.scanIfDue(library: library)
+                    // books named alike since the last look (the lookup runs on a few at a time, and from their page)
+                    library.joinDrivePieces()
                     // the shelf pull (and the cover sync it starts) is the expensive part: every few minutes, not every
                     // foreground
                     if BookMaster.shared.autoPullDue() {

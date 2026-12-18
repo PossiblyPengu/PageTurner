@@ -1804,6 +1804,46 @@ final class LibraryStore: ObservableObject {
         return added
     }
 
+    /// Drive audiobooks that were added in pieces — each chapter file taken for a book, then every one named for the same
+    /// book by the lookup — become one: the first card takes the others' files, in order, and they go. Only cards with
+    /// nothing on this phone, nothing coming down and nothing the reader has made (`DriveMerge`). Returns how many
+    /// cards went.
+    @discardableResult
+    func joinDrivePieces() -> Int {
+        let plans = DriveMerge.plans(books) { [self] book in
+            DriveDownloads.shared.states[book.id] == nil
+                && fileURLs(for: book).allSatisfy { !fm.fileExists(atPath: $0.path) }
+        }
+        var gone = 0
+        for plan in plans {
+            let others = books.filter { plan.remove.contains($0.id) }
+            guard books.contains(where: { $0.id == plan.keep }), !others.isEmpty else { continue }
+            // the files take their places in the one book's own names
+            let names = plan.parts.enumerated().map {
+                DriveBooks.localName(book: plan.keep, index: $0.offset, part: $0.element, audio: true)
+            }
+            mutate(plan.keep) { book in
+                book.drive?.parts = plan.parts
+                book.fileNames = names
+                book.fileName = names[0]
+                book.trackTitles = plan.trackTitles
+                book.chapterCache = nil
+                for other in others {
+                    for name in other.collections where !book.collections.contains(name) { book.collections.append(name) }
+                    if book.bookmasterId == nil { book.bookmasterId = other.bookmasterId }
+                    if book.series == nil { book.series = other.series; book.seriesIndex = other.seriesIndex }
+                    if book.bookDescription == nil { book.bookDescription = other.bookDescription }
+                    if book.year == nil { book.year = other.year }
+                    if book.isbn == nil { book.isbn = other.isbn }
+                }
+            }
+            for other in others { delete(other) }
+            gone += others.count
+            Log.event("library", "joined \(others.count + 1) Drive pieces of “\(others[0].title)” into one book")
+        }
+        return gone
+    }
+
     /// The book the library already has for this one, however it got here (the Files app, an earlier Drive download): the
     /// same size of file, or the same name — a name like "David Wong - John Dies at the End" matching that title by that
     /// author. `exact`: the files are the very same size, so the copy on the phone *is* the Drive file. `sizes`: what each

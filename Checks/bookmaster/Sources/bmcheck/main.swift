@@ -192,6 +192,7 @@ func runData() async {
     runInboxChecks()
     runDriveChecks()
     runDriveBooksChecks()
+    runDriveMergeChecks()
     runQolChecks()
     runOPDSChecks()
     runVoiceDSPChecks()
