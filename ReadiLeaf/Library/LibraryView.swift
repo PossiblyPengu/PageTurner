@@ -7,8 +7,19 @@ struct LibraryView: View {
     @Environment(AppRouter.self) private var router
     @AppStorage("librarySort") private var sortOrder = LibraryStore.SortOrder.recent.rawValue
     @AppStorage("libraryShelf") private var shelfKey = LibraryView.allKey
-    /// One book per line instead of a wall of covers — kept between launches.
-    @AppStorage("libraryListView") private var listView = false
+    /// How the shelf is laid out — covers, one per line, or a bookcase of spines — kept between launches.
+    @AppStorage("libraryLayout") private var layoutRaw = ""
+    /// The old list switch, read only until a layout is chosen, so an install already showing the list stays on it.
+    @AppStorage("libraryListView") private var legacyListView = false
+
+    /// The layout in use: the chosen one, else what the old list switch said.
+    private var layout: LibraryLayout {
+        LibraryLayout(rawValue: layoutRaw) ?? (legacyListView ? .list : .covers)
+    }
+
+    private var layoutChoice: Binding<LibraryLayout> {
+        Binding(get: { layout }, set: { layoutRaw = $0.rawValue })
+    }
 
     // select mode
     @State private var selecting = false
@@ -41,6 +52,8 @@ struct LibraryView: View {
     @State private var showDownloads = false
     /// Every bookmark in every book, from the toolbar's ⋯ menu.
     @State private var showBookmarks = false
+    /// The shelf being put in the reader's own order (`ShelfArrangeView`).
+    @State private var arranging: ShelfArrangeTarget?
     private let downloads = DriveDownloads.shared
     private let links = LinkDownload.shared
     /// Removing the ticked books is being asked — over the select bar's Remove, not the middle of the screen.
@@ -94,7 +107,22 @@ struct LibraryView: View {
     private static var allSmart: [(key: String, label: String, includes: (Book) -> Bool)] { smartShelves + laterShelves }
 
     private var order: LibraryStore.SortOrder {
-        LibraryStore.SortOrder(rawValue: sortOrder) ?? .recent
+        // the reader's own order is only a shelf's: anywhere else, the last real sort stands
+        let chosen = LibraryStore.SortOrder(rawValue: sortOrder) ?? .recent
+        if chosen == .yours, library.shelfOrder(activeShelfKey) == nil { return .recent }
+        return chosen
+    }
+
+    /// Whether the shelf being shown is one the reader made, and so can be arranged.
+    private var arrangesShelf: Bool { library.shelves.contains(activeShelfKey) && authorFilter == nil }
+
+    /// The orders the sort menu offers: the reader's own for a shelf they arranged, and never for the whole library.
+    private var offeredOrders: [LibraryStore.SortOrder] {
+        var orders = LibraryStore.SortOrder.allCases.filter { $0 != .yours }
+        if library.shelfOrder(activeShelfKey) != nil {
+            orders.insert(.yours, at: 0)
+        }
+        return orders
     }
 
     private var shelfKeys: [String] {
@@ -152,6 +180,10 @@ struct LibraryView: View {
 
     private var visible: [Book] {
         var list = library.sortedBooks(order: order, query: query)
+        // a shelf arranged by hand is read in that order, and in both the grid and the bookcase
+        if order == .yours, let arranged = library.shelfOrder(activeShelfKey) {
+            list = BookSort.inOrder(list, order: arranged)
+        }
         guard !searching else { return list }
         // a PDF's text version is reached from the PDF (its cover is badged for it), not a second card on the shelf
         let ids = Set(library.books.map(\.id))
@@ -236,6 +268,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showLink) { LinkBookSheet(address: Self.debugLinkAddress) { showCatalogs = true } }
             .sheet(isPresented: $showDownloads) { DownloadsSheet() }
             .sheet(isPresented: $showBookmarks) { BookmarksSheet() }
+            .sheet(item: $arranging) { ShelfArrangeView(shelf: $0.shelf) }
             // the misses "Find Details" couldn't match, one lookup sheet at a time
             #if DEBUG
             // the simulator run's photograph of this sheet: a fixed answer set, no network
@@ -283,6 +316,12 @@ struct LibraryView: View {
             .onChange(of: library.books.map(\.id)) { _, ids in
                 selected = selected.intersection(Set(ids))
                 if ids.isEmpty { selecting = false }
+            }
+            // a shelf's own order gone with it (deleted or renamed elsewhere): the sort falls back, not on a dead choice
+            .onChange(of: library.shelfOrders) { _, _ in
+                if sortOrder == LibraryStore.SortOrder.yours.rawValue, library.shelfOrder(activeShelfKey) == nil {
+                    sortOrder = LibraryStore.SortOrder.recent.rawValue
+                }
             }
             .onChange(of: router.librarySearch, initial: true) { _, search in
                 guard let search else { return }
@@ -379,13 +418,13 @@ struct LibraryView: View {
                 ForEach(seriesSections(books), id: \.title) { section in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(section.title).font(.ptDisplay(.title3)).padding(.horizontal, 18)
-                        BookGrid(books: section.books, selection: selecting ? $selected : nil, listStyle: listView,
+                        BookGrid(books: section.books, selection: selecting ? $selected : nil, layout: layout,
                                  dragsToShelves: true)
                     }
                 }
             } else {
                 // the wall keeps a margin from the edges of the screen — a cover cut by the bezel is no cover
-                BookGrid(books: books, selection: selecting ? $selected : nil, listStyle: listView, dragsToShelves: true)
+                BookGrid(books: books, selection: selecting ? $selected : nil, layout: layout, dragsToShelves: true)
                     .padding(.horizontal, 18)
             }
         } else if !searching {
@@ -606,7 +645,7 @@ struct LibraryView: View {
                 .tint(.ptAccent)
                 .accessibilityHint(SeriesShelf.place(of: next) ?? "")
             }
-            BookGrid(books: series.books, selection: selecting ? $selected : nil, listStyle: listView, dragsToShelves: true)
+            BookGrid(books: series.books, selection: selecting ? $selected : nil, layout: layout, dragsToShelves: true)
         }
     }
 
@@ -676,6 +715,19 @@ struct LibraryView: View {
                     }
                     .accessibilityLabel("\(shelfLabel(key)), \(shelfCount(key)) \(Self.countNoun(key))")
                     .accessibilityAddTraits(active ? .isSelected : [])
+                    // a shelf of the reader's own: held, it offers to be arranged
+                    .contextMenu {
+                        if library.shelves.contains(key) {
+                            Button {
+                                shelfKey = key
+                                authorFilter = nil
+                                sortOrder = LibraryStore.SortOrder.yours.rawValue
+                                arranging = ShelfArrangeTarget(shelf: key)
+                            } label: {
+                                Label("Arrange Shelf…", systemImage: "hand.draw")
+                            }
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 18)
@@ -911,14 +963,26 @@ struct LibraryView: View {
                 // sorting and how the shelf is laid out — nothing else (filters are the chips)
                 Menu {
                     Picker("Sort", selection: $sortOrder) {
-                        ForEach(LibraryStore.SortOrder.allCases) { o in
+                        ForEach(offeredOrders) { o in
                             Text(o.label).tag(o.rawValue)
                         }
                     }
                     Divider()
-                    Button { listView.toggle() } label: {
-                        Label(listView ? "Show as Covers" : "Show as List",
-                              systemImage: listView ? "square.grid.2x2" : "list.bullet")
+                    Picker("Layout", selection: layoutChoice) {
+                        ForEach(LibraryLayout.allCases) { choice in
+                            Label(choice.label, systemImage: choice.symbol).tag(choice)
+                        }
+                    }
+                    // a shelf of the reader's own can be put in the order they want it in
+                    if arrangesShelf {
+                        Divider()
+                        Button {
+                            // the shelf reads in that order from here: the arrangement just made is what is shown
+                            sortOrder = LibraryStore.SortOrder.yours.rawValue
+                            arranging = ShelfArrangeTarget(shelf: activeShelfKey)
+                        } label: {
+                            Label("Arrange Shelf…", systemImage: "hand.draw")
+                        }
                     }
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")

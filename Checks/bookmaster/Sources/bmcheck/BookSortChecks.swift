@@ -80,4 +80,21 @@ func runBookSortChecks() {
           bySeries[0].title == "Dune" && bySeries[1].title == "Dune Messiah")
     check("series sort files series before stray books",
           bySeries.last?.title == "Kitchen Confidential")
+
+    // a shelf the reader arranged: the order names the books and the list follows it
+    section("A shelf in your own order")
+
+    check("the arranged order is the order the shelf is read in",
+          BookSort.inOrder([kitchen, dune1, kkc], order: [kkc.id, kitchen.id, dune1.id]).map(\.title)
+              == ["The Name of the Wind", "Kitchen Confidential", "Dune"])
+    check("a book added since stands at the end",
+          BookSort.inOrder([kitchen, dune1, kkc], order: [kkc.id, dune1.id]).map(\.title)
+              == ["The Name of the Wind", "Dune", "Kitchen Confidential"])
+    check("a book taken off the shelf leaves the others where they were",
+          BookSort.inOrder([kitchen, kkc], order: [kkc.id, dune1.id, kitchen.id]).map(\.title)
+              == ["The Name of the Wind", "Kitchen Confidential"])
+    check("no order at all leaves the shelf as it was",
+          BookSort.inOrder([kitchen, dune1], order: []).map(\.title) == ["Kitchen Confidential", "Dune"])
+    check("your own order never re-sorts what it is given",
+          BookSort.sorted([kitchen, dune1], order: .yours).map(\.title) == ["Kitchen Confidential", "Dune"])
 }

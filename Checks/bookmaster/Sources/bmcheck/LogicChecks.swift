@@ -322,6 +322,54 @@ func runLogic() {
         return kept.color == "pink" && kept.note == "remember this"
     }())
 
+    section("A bookmark's note and colour")
+    func bm(_ title: String, _ progression: Double?, note: String? = nil, color: String? = nil) -> Bookmark {
+        Bookmark(title: title, locatorJSON: "{}", progression: progression, note: note, color: color)
+    }
+    let named = bm("Chapter 3", 0.42, note: "  the bit about the whale  ")
+    check("a bookmark with a note offers Edit Note, one without Add Note",
+          BookmarkNote.label(named.note) == "Edit Note" && BookmarkNote.label(nil) == "Add Note"
+              && BookmarkNote.label("  \n ") == "Add Note", BookmarkNote.label(named.note))
+    check("a bookmark's note is kept without the spaces round it",
+          BookmarkNote.kept("  two lines\nkept  ") == "two lines\nkept", BookmarkNote.kept("  two lines\nkept  ") ?? "nil")
+    check("a bookmark's note emptied keeps nothing",
+          BookmarkNote.kept("") == nil && BookmarkNote.kept("  \n ") == nil && BookmarkNote.kept(nil) == nil)
+    check("a bookmark never coloured is the standard yellow",
+          BookmarkNote.colour(bm("Chapter 1", 0.1)) == .yellow
+              && BookmarkNote.colour(bm("Chapter 1", 0.1, color: "mauve")) == .yellow)
+    check("a bookmark's colour comes back as it was kept",
+          BookmarkNote.colour(bm("Chapter 1", 0.1, color: "purple")) == .purple)
+    check("saving keeps the note and colour on the bookmark, and nothing else about it changes", {
+        let saved = BookmarkNote.saving("  remember this  ", color: .pink, on: named)
+        return saved.note == "remember this" && saved.color == "pink" && saved.id == named.id
+            && saved.title == named.title && saved.locatorJSON == named.locatorJSON
+            && saved.progression == named.progression && saved.createdAt == named.createdAt
+    }(), BookmarkNote.saving("  remember this  ", color: .pink, on: named).note ?? "nil")
+    check("a bookmark's note emptied removes it, and keeps the colour chosen",
+          BookmarkNote.saving("   ", color: .blue, on: named).note == nil
+              && BookmarkNote.saving("   ", color: .blue, on: named).color == "blue")
+    check("the standard yellow is kept as no colour at all",
+          BookmarkNote.saving("note", color: .yellow, on: named).color == nil)
+    check("no colour given leaves the bookmark's colour as it was", {
+        let pink = BookmarkNote.saving("note", color: .pink, on: named)
+        return BookmarkNote.saving("note", on: pink).color == "pink"
+    }())
+    check("a bookmark written before notes and colours decodes with neither", {
+        let json = """
+        {"id":"\(UUID().uuidString)","title":"Chapter 2","locatorJSON":"{}","progression":0.3,"createdAt":1700000000}
+        """
+        guard let old = try? JSONDecoder().decode(Bookmark.self, from: Data(json.utf8)) else { return false }
+        return old.note == nil && old.color == nil && old.title == "Chapter 2"
+    }())
+    check("a bookmark's note and colour survive the catalogue's own encoding", {
+        let saved = BookmarkNote.saving("  kept  ", color: .green, on: named)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        guard let data = try? encoder.encode(saved),
+              let back = try? JSONDecoder().decode(Bookmark.self, from: data) else { return false }
+        return back.note == "kept" && back.color == "green" && back.id == saved.id
+    }())
+
     section("Copying a highlight")
     check("the passage goes on the pasteboard, its note under it when it has one",
           HighlightCopy.words(hl("  War is peace  ", 0.4, note: "  the party's slogan  ")) == "War is peace\n\nthe party's slogan",

@@ -162,20 +162,28 @@ private struct FloatModifier: ViewModifier {
     let tilt: Double
     let period: Double
     let active: Bool
+    /// One end of the float, turned by the task below. Kept as state in a single view tree: switching to a different
+    /// tree for "still" tore the book down and built it again on every pause, and its arrival made it vanish first.
+    @State private var up = false
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if reduceMotion || !active || !PTMotion.ambient {
-            content
-        } else {
-            content.phaseAnimator([false, true]) { view, up in
-                view
-                    .offset(y: up ? -lift : lift * 0.35)
-                    .rotation3DEffect(.degrees(up ? tilt : -tilt), axis: (x: 0.25, y: 1, z: 0), perspective: 0.5)
-            } animation: { _ in
-                .easeInOut(duration: period / 2)
+        let moving = active && !reduceMotion && PTMotion.ambient
+        return content
+            .offset(y: moving ? (up ? -lift : lift * 0.35) : 0)
+            .rotation3DEffect(.degrees(moving ? (up ? tilt : -tilt) : 0),
+                              axis: (x: 0.25, y: 1, z: 0), perspective: 0.5)
+            .animation(.easeInOut(duration: moving ? period / 2 : 0.35), value: up)
+            .task(id: moving) {
+                guard moving else {
+                    up = false
+                    return
+                }
+                while !Task.isCancelled {
+                    up.toggle()
+                    guard !Task.isCancelled else { return }
+                    try? await Task.sleep(nanoseconds: UInt64(max(period / 2, 0.1) * 1_000_000_000))
+                }
             }
-        }
     }
 }
 

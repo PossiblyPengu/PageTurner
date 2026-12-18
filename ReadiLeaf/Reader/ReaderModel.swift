@@ -1333,6 +1333,34 @@ final class ReaderModel: ObservableObject {
         flushSave()
     }
 
+    /// The bookmark keeping this page, when there is one — the one the bookmark button holds to name.
+    var bookmarkHere: Bookmark? {
+        guard let locator = currentLocator else { return nil }
+        return bookmark(matching: locator)
+    }
+
+    /// Hold the bookmark button (or add one and hold it): the page's bookmark, made if it has none, ready to be named
+    /// and coloured — `EditingBookmark` is what the sheet is shown for.
+    func bookmarkHereForEditing() -> Bookmark? {
+        guard let locator = currentLocator, let json = try? locator.jsonString() else { return nil }
+        if let existing = bookmark(matching: locator) { return existing }
+        let title = locator.title
+            ?? chapterTitle(for: locator)
+            ?? "Bookmark \(book.bookmarks.count + 1)"
+        let made = Bookmark(title: title, locatorJSON: json, progression: locator.locations.totalProgression)
+        book.bookmarks.append(made)
+        isCurrentLocationBookmarked = true
+        flushSave()
+        return made
+    }
+
+    /// A bookmark's note and colour saved from its sheet: onto the page's own bookmark, and written with the book.
+    func setBookmarkNote(_ id: UUID, note: String?, color: HighlightColor) {
+        guard let i = book.bookmarks.firstIndex(where: { $0.id == id }) else { return }
+        book.bookmarks[i] = BookmarkNote.saving(note, color: color, on: book.bookmarks[i])
+        flushSave()
+    }
+
     func goToBookmark(_ bookmark: Bookmark) {
         guard let locator = try? Locator(jsonString: bookmark.locatorJSON) else { return }
         go(to: locator)

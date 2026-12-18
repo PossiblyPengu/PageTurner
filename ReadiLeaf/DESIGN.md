@@ -92,7 +92,9 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   art. `BookVine` (`BookVineStem`): a fine vine follows two shallow bends along the foot of the cover,
   growing from the spine as far as the reader is through the book and putting out small alternating leaves
   as it reaches them — the same leaf green rolled at its sides, each leaf's vein in ink, casting a shadow
-  on the art: never a straight track or a bar of fill. The art stays whole but for what hangs over it.
+  on the art: never a straight track or a bar of fill. A finished book ends in a small white bloom at the
+  vine's tip, its petals rolled as the leaves are and its heart a warm gold. The art stays whole but for
+  what hangs over it.
 - **The player is a pour of the book's own colour.** Now Playing is the one screen poured edge to edge: `PTPour` (the
   hero's gradient, glow, shade and light, straight down) in the cover's average colour — or its jacket's — deepened by
   `PlayerPour` (`Audio/PlayerPour.swift`, Linux-checked) until white small text keeps 4.5:1 under the glow, hue kept,
@@ -129,8 +131,8 @@ TabView                       (its own bar hidden; the dock over it — the tabs
 │               what is left of it in white, a white Read pill — and the latest of the other kind (the audiobook, or the
 │               book read when the audiobook was opened last) as a second hero the same; today's goal as a card with a big serif figure, the
 │               next in a series as a half-width tile, the other reader, what you kept, and "Also reading" as a wall of covers
-├─ Library      NavigationStack: a shelf strip across the top · the covers below it in a soft grid, named on their own
-│               art (series sections, or the wall) · search finds passages too
+├─ Library      NavigationStack: a shelf strip across the top · the books below it in a soft grid of covers, one per
+│               line, or a bookcase of spines, named on their own art (series sections, or the wall) · search finds passages too
 ├─ BookMaster   tracking: this phone's reading time always; linked: streak, goals, achievements, shelf, partner,
 │               suggestions — badge = suggestions waiting
 └─ Search       role: .search — library search, books and audiobooks
@@ -153,7 +155,7 @@ Settings:  gear in the Library toolbar → sheet: the account card (BookMaster),
 | Screen | Liquid Glass treatment |
 |---|---|
 | Reading | The hero: the cover on the poured leaf green, its title in the display serif, a white progress bar and a white pill (a second, the same, for the audiobook being listened to); the goal card, the next-in-series tile, the partner and notes cards, "Also reading" |
-| Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title |
+| Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title; or the same books as a **bookcase** — spines bound in each cover's most prominent colour with the title and author running down them, standing on paper shelves, a tapped spine pulled out under its shelf as a card with its cover and Read |
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
 | Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the book (`BookSolidView`, the Read tab's solid) standing centred, facing you, tilting under a finger; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |

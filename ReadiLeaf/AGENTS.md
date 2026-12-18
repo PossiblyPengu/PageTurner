@@ -290,7 +290,13 @@ day early in the US), and the update feeds are read too, so a build the source m
   them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).
   New motion is added there, not as a `withAnimation` or `#available` at a call site.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,
-  BookMaster), each a wall of covers. The library's shelves are **one** strip across the top of the wall
+  BookMaster), each a wall of covers. The library has three layouts behind the sort menu (`LibraryLayout` in
+  `Library/BookcaseView.swift`, remembered under `libraryLayout`, with the old `libraryListView` read until one is
+  chosen): covers, one book per line, and a **bookcase** (`BookcaseView.swift`) — each book a spine in its cover's most
+  prominent colour (`SpineTone`) or its jacket's cloth, title and author running down it, standing on paper shelves that
+  wrap to the width (`BookGrid.bookcaseRows`). A spine tapped pulls its book out under that shelf as `BookcasePullout`
+  (cover, title, Read/Listen/Download); tapping the book or the spine again opens it. Select mode ticks spines instead,
+  and the hold menu, drag-to-shelf, search, sort and the shelf chips are the same as in the grid. **A shelf the reader made can be arranged** (`ShelfArrangeView`, from the sort menu's or the shelf chip's hold menu's Arrange Shelf…, or the sheet's drag handles): the order is kept per shelf in `shelf-orders` (`LibraryStore.shelfOrders`, `setShelfOrder` — renamed and deleted with the shelf), the sort menu then offers **Your Order** for it (`BookSort.Order.yours`, `BookSort.inOrder`), and the grid, the list and the bookcase all read it; a book added since stands at the end, and a book taken off leaves the others where they were. The library's shelves are **one** strip across the top of the wall
   (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. A cover
   lifted off the wall and dropped on a chip is filed on that shelf (`BookGrid.dragsToShelves`; `BookDrag` carries the
   book's id, `LibraryView.file(_:on:)` puts it on) — only a shelf of the reader's own takes one, and a book already there is
@@ -591,7 +597,17 @@ day early in the US), and the update feeds are read too, so a build the source m
   seconds (`ReaderModel.undoable`, a `Removal` holding what was removed; `offerUndo` announces it once to VoiceOver):
   the shell's glass `UndoNote` is drawn at the top of the page and inside the Contents sheet (`ReaderUndoNote` in
   `ReaderView`) and Undo puts it back exactly as it was and writes the book at once (`undoRemoval`), painting a
-  highlight again; leaving the reader lets the deletion stand (`finishRemoval`). PDFs are searched by Readium itself (its PDF parser
+  highlight again; leaving the reader lets the deletion stand (`finishRemoval`). **A bookmark carries a note and a colour of its own**
+  (`Bookmark.note`/`color`, both optional: an old bookmark decodes with neither; a highlight's five colours, the
+  standard yellow kept as no colour — `BookmarkNote`, pure and Linux-checked). Holding the reader's bookmark button —
+  or its VoiceOver action — names the page's bookmark (`ReaderView.namingBookmark` → `BookmarkNoteSheet`, the page's
+  place at the top in the chosen colour, the five swatches, then the field), making the bookmark first if the page has
+  none (`ReaderModel.bookmarkHereForEditing`), and Contents ▸ Bookmarks offers **Add/Edit Note** and **Change Colour**
+  on a bookmark's row (a swipe from the leading edge, or a hold; the sheet opens once Contents has gone,
+  `bookmarkAfterContents`). Rows there and in the library's Bookmarks list wear the colour down their leading edge and
+  say the note under the place; that list's Edit Note / Change Colour write through `LibraryStore.setBookmark`, and a
+  bookmark's row still opens the book at its place. Both fields ride in the catalogue and so in a backup (`Bookmark`'s
+  `init(from:)` reads them leniently). PDFs are searched by Readium itself (its PDF parser
   registers a content search service).
 
 ### BookMaster link (`ReadiLeaf/BookMaster/`)

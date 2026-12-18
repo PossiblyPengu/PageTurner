@@ -15,13 +15,20 @@ struct Bookmark: Identifiable, Codable, Hashable {
     /// 0…1 through the whole book when saved.
     var progression: Double?
     var createdAt: Date
+    /// What the reader wrote about the page, if anything (`BookmarkNote`).
+    var note: String?
+    /// The colour the bookmark is marked in (`HighlightColor`'s raw value); nil is the standard yellow.
+    var color: String?
 
-    init(id: UUID = UUID(), title: String, locatorJSON: String, progression: Double?, createdAt: Date = Date()) {
+    init(id: UUID = UUID(), title: String, locatorJSON: String, progression: Double?, createdAt: Date = Date(),
+         note: String? = nil, color: String? = nil) {
         self.id = id
         self.title = title
         self.locatorJSON = locatorJSON
         self.progression = progression
         self.createdAt = createdAt
+        self.note = note
+        self.color = color
     }
 }
 
@@ -288,6 +295,9 @@ extension Bookmark {
         locatorJSON = try c.decode(String.self, forKey: .locatorJSON)
         progression = try c.decodeIfPresent(Double.self, forKey: .progression)
         createdAt = StoredDate.read(try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? Date()
+        // a bookmark kept before notes and colours existed has neither
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        color = try c.decodeIfPresent(String.self, forKey: .color)
     }
 }
 
@@ -303,6 +313,37 @@ extension Highlight {
         chapter = try c.decodeIfPresent(String.self, forKey: .chapter)
         progression = try c.decodeIfPresent(Double.self, forKey: .progression)
         quoted = try c.decodeIfPresent(Bool.self, forKey: .quoted)
+    }
+}
+
+/// A bookmark's note and colour, named and picked from a small sheet over the page (`BookmarkNoteSheet`) or from the
+/// Bookmarks list. A note emptied removes it; the standard yellow is kept as no colour at all, exactly as a
+/// highlight's is (`HighlightNote`). Pure, so `Checks` runs it.
+enum BookmarkNote {
+    /// What a bookmark's row offers: **Edit Note** for one with a note, **Add Note** for one without.
+    static func label(_ note: String?) -> String {
+        kept(note) == nil ? "Add Note" : "Edit Note"
+    }
+
+    /// The field's words as they are kept: spaces and new lines at the edges dropped, and nil when nothing is left.
+    static func kept(_ note: String?) -> String? {
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The bookmark's colour as a `HighlightColor`, the standard yellow for one never coloured.
+    static func colour(_ bookmark: Bookmark) -> HighlightColor {
+        HighlightColor(saved: bookmark.color)
+    }
+
+    /// The bookmark with its note and colour as the sheet's Done saves them: the words kept, or no note at all when
+    /// the field was emptied, and the colour picked — the standard yellow kept as no colour. Everything else about the
+    /// bookmark stays as it was; no colour given leaves the one it had.
+    static func saving(_ note: String?, color: HighlightColor? = nil, on bookmark: Bookmark) -> Bookmark {
+        var saved = bookmark
+        saved.note = kept(note)
+        if let color { saved.color = color == .standard ? nil : color.rawValue }
+        return saved
     }
 }
 
@@ -483,6 +524,9 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var books: [Book] = []
     /// Shelves (BookMaster calls them collections) in the order they were made.
     @Published private(set) var shelves: [String] = UserDefaults.standard.stringArray(forKey: "shelves") ?? []
+    /// The order the reader arranged for a shelf of their own, by shelf name (`Order.yours`): the library's sort
+    /// offers it for that shelf alone, and a shelf never arranged has none.
+    @Published private(set) var shelfOrders: [String: [UUID]] = LibraryStore.loadShelfOrders()
     @Published var importing = false
     /// Books whose file is no longer on the device (deleted in the Files app): marked, and they do not open.
     @Published private(set) var missing: Set<UUID> = []
@@ -1982,6 +2026,41 @@ final class LibraryStore: ObservableObject {
 
     private func saveShelves() { UserDefaults.standard.set(shelves, forKey: "shelves") }
 
+    /// Where a shelf's own order is kept between launches (one dictionary for every shelf: name → book ids).
+    nonisolated static let shelfOrdersKey = "shelf-orders"
+
+    nonisolated private static func loadShelfOrders() -> [String: [UUID]] {
+        guard let data = UserDefaults.standard.data(forKey: shelfOrdersKey),
+              let held = try? JSONDecoder().decode([String: [UUID]].self, from: data)
+        else { return [:] }
+        return held
+    }
+
+    private func saveShelfOrders() {
+        guard let data = try? JSONEncoder().encode(shelfOrders) else { return }
+        UserDefaults.standard.set(data, forKey: Self.shelfOrdersKey)
+    }
+
+    /// A shelf of the reader's own, put in the order they dragged its books into (`ShelfArrangeView`). Empty forgets
+    /// the shelf's order, and the sort menu stops offering theirs for it.
+    func setShelfOrder(_ ids: [UUID], for shelf: String) {
+        guard shelves.contains(shelf) else { return }
+        if ids.isEmpty {
+            guard shelfOrders[shelf] != nil else { return }
+            shelfOrders[shelf] = nil
+        } else {
+            guard shelfOrders[shelf] != ids else { return }
+            shelfOrders[shelf] = ids
+        }
+        saveShelfOrders()
+    }
+
+    /// The order arranged for a shelf, when it has one.
+    func shelfOrder(_ shelf: String) -> [UUID]? {
+        guard let order = shelfOrders[shelf], !order.isEmpty else { return nil }
+        return order
+    }
+
     /// Make a shelf; returns its name as stored, or the existing one when the
     /// name is taken (case-insensitively). Blank names are refused.
     @discardableResult
@@ -2009,6 +2088,11 @@ final class LibraryStore: ObservableObject {
         for j in books.indices {
             books[j].collections = books[j].collections.map { $0 == old ? new : $0 }
         }
+        // the shelf's own order goes with its name
+        if let order = shelfOrders.removeValue(forKey: old) {
+            shelfOrders[new] = order
+            saveShelfOrders()
+        }
         saveShelves()
         save()
     }
@@ -2016,6 +2100,8 @@ final class LibraryStore: ObservableObject {
     func deleteShelf(_ name: String) {
         shelves.removeAll { $0 == name }
         for j in books.indices { books[j].collections.removeAll { $0 == name } }
+        // a shelf gone takes its order with it
+        if shelfOrders.removeValue(forKey: name) != nil { saveShelfOrders() }
         saveShelves()
         save()
     }
@@ -2029,6 +2115,15 @@ final class LibraryStore: ObservableObject {
             if !member, has { books[j].collections.removeAll { $0 == name } }
         }
         save()
+    }
+
+    /// A bookmark's note and colour saved from its sheet or the Bookmarks list: onto the book as it stands now, so a
+    /// note written in either place is the one both read.
+    func setBookmark(_ saved: Bookmark, in bookID: UUID) {
+        mutate(bookID) { book in
+            guard let i = book.bookmarks.firstIndex(where: { $0.id == saved.id }) else { return }
+            book.bookmarks[i] = saved
+        }
     }
 
     enum ShelfState { case none, some, all }

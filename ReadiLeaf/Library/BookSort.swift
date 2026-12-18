@@ -4,9 +4,10 @@ import Foundation
 /// UIKit) so the same rules the grid shows run in the Linux checks. The store's
 /// `sortedBooks(order:query:)` is these two, one after the other.
 enum BookSort {
-    /// The orders the sort menu offers.
+    /// The orders the sort menu offers. `yours` is the order the reader arranged for a shelf of their own
+    /// (`LibraryStore.shelfOrders`): the list is already in it when the sort is applied (`inOrder`).
     enum Order: String, CaseIterable, Identifiable {
-        case recent, added, title, author, series, progress, rating
+        case recent, added, title, author, series, progress, rating, yours
         var id: String { rawValue }
         var label: String {
             switch self {
@@ -17,8 +18,23 @@ enum BookSort {
             case .series: return "Series"
             case .progress: return "Progress"
             case .rating: return "Rating"
+            case .yours: return "Your Order"
             }
         }
+    }
+
+    /// The books in the reader's own order for a shelf: those the order names, first to last, then any book added
+    /// since — at the end, in the order they came in. A book the order names but the shelf no longer holds is passed
+    /// over, so removing one leaves the others where they were. No order at all leaves the list as it is.
+    static func inOrder(_ books: [Book], order: [UUID]) -> [Book] {
+        guard !order.isEmpty else { return books }
+        var left = books
+        var placed: [Book] = []
+        for id in order {
+            guard let at = left.firstIndex(where: { $0.id == id }) else { continue }
+            placed.append(left.remove(at: at))
+        }
+        return placed + left
     }
 
     /// Every word of the query must match the title, the author or the series,
@@ -90,6 +106,10 @@ enum BookSort {
                 return ra != rb ? ra > rb
                     : a.sortTitle.localizedStandardCompare(b.sortTitle) == .orderedAscending
             }
+        case .yours:
+            // the shelf is arranged by hand and comes in that order (`LibraryView.visible` was given it): nothing to
+            // sort here, and no title tie-break, which would undo the arrangement
+            return list
         }
     }
 }
