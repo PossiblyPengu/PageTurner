@@ -4,11 +4,10 @@ import SwiftUI
 /// jacket in a colour chosen from the title so the shelf isn't a wall of one
 /// gradient — bound as a book (`ptBound`: nearly square corners, the spine and
 /// hinge, the page block past the fore-edge), as BookMaster draws its covers.
-/// What the book is (an audiobook, a download, a file missing) and how far it
-/// has been read hang over the art as bookmarks: a ribbon from the head for
-/// the place and a short ribbon for each mark (`BookRibbon`), never glass. The
-/// one big cover on a screen is `BookSolidView`, the same book standing
-/// turned in the light.
+/// What the book is (an audiobook, a download, a file missing) hangs over
+/// the art as a short ribbon from the head (`BookRibbon`), and where the
+/// reader is a vine growing along its foot (`BookVine`) — never glass or a bar of fill. The one big cover on a screen is
+/// `BookSolidView`, the same book standing turned in the light.
 struct BookCoverView: View {
     let book: Book
     let cover: UIImage?
@@ -20,8 +19,8 @@ struct BookCoverView: View {
     var missing = false
     /// A PDF that has a text version.
     var hasTextVersion = false
-    /// Whether the cover carries its ribbons (the place and the marks): off where the facts are said beside it (a
-    /// list row, a sheet, a finished book).
+    /// Whether the cover carries its marks (its ribbons and the vine at its place): off where the facts are
+    /// said beside it (a list row, a sheet, a finished book).
     var showsRibbons = true
 
     var body: some View {
@@ -72,50 +71,51 @@ struct BookCoverView: View {
         return min(max(p, 0), 1)
     }
 
-    /// The ribbons hanging from the book's head: the place — a long ribbon down the board where the reader is (its
-    /// length is how far through the book they are) — then a short ribbon for each mark, the download first: a ribbon's
-    /// width each, so the art is left whole but for a slim strip and every mark is in ink on its ribbon, never a glass
-    /// orb. Past the spine strip at the leading edge.
+    /// The marks on the cover. From the book's head, past the spine strip, a short ribbon for each thing the
+    /// book is — a download in Google Drive (its ring the progress), a file missing, a text version, an
+    /// audiobook and set aside — in the poured leaf green, or a quiet, amber or brick ribbon for the reader's
+    /// own mark, one that needs a look or one that failed. Along the foot, a vine grows from the spine as far as
+    /// the reader is through the book (`BookVine`), putting out small alternating leaves. A ribbon is never a bar
+    /// of fill, the vine never a straight track and no mark is glass: the art stays whole but for what one hangs over.
     private var ribbons: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
             let tab = max(12, min(16, w * 0.095))
             let tabHeight = tab * 1.65
             let gap = max(3, tab * 0.3)
-            let place = max(9, min(12, w * 0.075))
-            HStack(alignment: .top, spacing: gap) {
-                if let progress {
-                    BookRibbon(width: place, height: min(h, max(tabHeight, h * progress)), tint: .leaf) { EmptyView() }
-                }
-                if let cloud {
-                    CloudRibbon(badge: cloud, width: tab, height: tabHeight)
-                }
-                if missing {
-                    // a file removed to free the space is not a fault: a quiet ribbon, not the warning
-                    BookRibbon(width: tab, height: tabHeight, tint: book.fileRemoved ? .quiet : .warning,
-                               label: book.fileRemoved ? "File removed" : "File missing") {
-                        Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
+            ZStack(alignment: .topLeading) {
+                HStack(alignment: .top, spacing: gap) {
+                    if let cloud {
+                        CloudRibbon(badge: cloud, width: tab, height: tabHeight)
+                    }
+                    if missing {
+                        // a file removed to free the space is not a fault: a quiet ribbon, not the warning
+                        BookRibbon(width: tab, height: tabHeight, tint: book.fileRemoved ? .quiet : .warning,
+                                   label: book.fileRemoved ? "File removed" : "File missing") {
+                            Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
+                        }
+                    }
+                    if hasTextVersion {
+                        BookRibbon(width: tab, height: tabHeight, tint: .leaf, label: "Has a text version") {
+                            Image(systemName: "doc.plaintext")
+                        }
+                    }
+                    if book.isAudio {
+                        BookRibbon(width: tab, height: tabHeight, tint: .leaf, label: "Audiobook") {
+                            Image(systemName: "headphones")
+                        }
+                    }
+                    if book.setAside {
+                        // set aside is the reader's own mark, not a fault: a quiet ribbon (`SetAside`)
+                        BookRibbon(width: tab, height: tabHeight, tint: .quiet, label: "Set aside") {
+                            Image(systemName: "book.closed")
+                        }
                     }
                 }
-                if hasTextVersion {
-                    BookRibbon(width: tab, height: tabHeight, tint: .leaf, label: "Has a text version") {
-                        Image(systemName: "doc.plaintext")
-                    }
-                }
-                if book.isAudio {
-                    BookRibbon(width: tab, height: tabHeight, tint: .leaf, label: "Audiobook") {
-                        Image(systemName: "headphones")
-                    }
-                }
-                if book.setAside {
-                    // set aside is the reader's own mark, not a fault: a quiet ribbon (`SetAside`)
-                    BookRibbon(width: tab, height: tabHeight, tint: .quiet, label: "Set aside") {
-                        Image(systemName: "book.closed")
-                    }
-                }
+                .frame(width: w, height: h, alignment: .topLeading)
+                .padding(.leading, w * 0.06 + gap)
+                if let progress { BookVine(progress: progress, width: w, height: h) }
             }
-            .frame(width: w, height: h, alignment: .topLeading)
-            .padding(.leading, w * 0.06 + gap)
         }
         .allowsHitTesting(false)
     }
@@ -177,7 +177,7 @@ struct JacketView: View {
 }
 
 /// A ribbon's shape: from the book's head straight down, its sides parallel, and its foot cut to a point — the
-/// ribbon a book marks its place with, wound at the head and hanging to where the reader is.
+/// ribbon a book's marks hang from, wound at the head and cut to a point at its foot.
 struct BookmarkRibbon: Shape {
     /// How deep the point at its foot is.
     var notch: CGFloat = 4
@@ -219,7 +219,7 @@ struct BookRibbon<Content: View>: View {
     let width: CGFloat
     let height: CGFloat
     var tint: RibbonTint = .leaf
-    /// What VoiceOver calls the mark; nil for the place's own ribbon, which is only the length.
+    /// What VoiceOver calls the mark; nil for a ribbon that says nothing of its own.
     var label: String?
     @ViewBuilder let content: () -> Content
 
@@ -292,6 +292,169 @@ struct CloudRibbon: View {
         } else {
             ProgressView().controlSize(.mini).tint(Color.ptOnAccent)
         }
+    }
+}
+
+private struct VineCurve {
+    let start: CGPoint
+    let control1: CGPoint
+    let control2: CGPoint
+    let end: CGPoint
+}
+
+/// The vine's stem: two shallow bends across the foot of the cover, never a straight progress track.
+struct BookVineStem: Shape {
+    func path(in rect: CGRect) -> Path {
+        let curves = Self.curves(in: rect)
+        var path = Path()
+        path.move(to: curves[0].start)
+        for curve in curves {
+            path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2)
+        }
+        return path
+    }
+
+    /// A point on the stem and its direction, for attaching a leaf by the foot of its stalk.
+    static func frame(at progress: Double, in rect: CGRect) -> (point: CGPoint, tangent: CGPoint) {
+        let curves = Self.curves(in: rect)
+        let first = progress <= 0.5
+        let curve = curves[first ? 0 : 1]
+        let t = CGFloat(first ? progress * 2 : (progress - 0.5) * 2)
+        let u = 1 - t
+        func value(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
+            u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
+        }
+        func slope(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
+            3 * u * u * (b - a) + 6 * u * t * (c - b) + 3 * t * t * (d - c)
+        }
+        return (
+            CGPoint(x: value(curve.start.x, curve.control1.x, curve.control2.x, curve.end.x),
+                    y: value(curve.start.y, curve.control1.y, curve.control2.y, curve.end.y)),
+            CGPoint(x: slope(curve.start.x, curve.control1.x, curve.control2.x, curve.end.x),
+                    y: slope(curve.start.y, curve.control1.y, curve.control2.y, curve.end.y))
+        )
+    }
+
+    private static func curves(in rect: CGRect) -> [VineCurve] {
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
+        }
+        return [
+            VineCurve(start: point(0, 0.64), control1: point(0.18, 0.12),
+                      control2: point(0.34, 0.98), end: point(0.52, 0.53)),
+            VineCurve(start: point(0.52, 0.53), control1: point(0.69, 0.08),
+                      control2: point(0.82, 0.82), end: point(1, 0.30)),
+        ]
+    }
+}
+
+private struct VineShoot: Identifiable {
+    let at: Double
+    let side: Double
+    var id: Double { at }
+}
+
+/// How far a book has been read, grown as a vine along the foot of its cover: the stem follows two shallow bends
+/// from the spine and small alternating leaves open as it reaches them. Organic rather than a filled bar, and low
+/// enough to leave the cover's title and art alone.
+struct BookVine: View {
+    let progress: Double
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let progress = min(max(self.progress, 0), 1)
+        let bandHeight = max(14, width * 0.13)
+        let rect = CGRect(x: width * 0.10, y: height - max(5, width * 0.05) - bandHeight,
+                          width: width * 0.82, height: bandHeight)
+        let stem = BookVineStem().path(in: rect)
+        let stemWidth = max(1.2, width * 0.012)
+        let shoots = [
+            VineShoot(at: 0.17, side: -1), VineShoot(at: 0.38, side: 1),
+            VineShoot(at: 0.61, side: -1), VineShoot(at: 0.83, side: 1),
+        ]
+        ZStack {
+            // A dark edge keeps the fine stem legible over pale and busy jackets alike.
+            stem.trim(from: 0, to: progress)
+                .stroke(Color.black.opacity(0.3),
+                        style: StrokeStyle(lineWidth: stemWidth + 1.4, lineCap: .round, lineJoin: .round))
+            stem.trim(from: 0, to: progress)
+                .stroke(LinearGradient.ptGem,
+                        style: StrokeStyle(lineWidth: stemWidth, lineCap: .round, lineJoin: .round))
+            ForEach(shoots) { shoot in
+                if progress > shoot.at - 0.05 {
+                    leaf(shoot, in: rect, progress: progress)
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .shadow(color: .black.opacity(0.34), radius: 1.5, x: 0.5, y: 1)
+        .accessibilityLabel("\(Int((progress * 100).rounded())) percent read")
+    }
+
+    private func leaf(_ shoot: VineShoot, in rect: CGRect, progress: Double) -> some View {
+        let growth = min(max((progress - shoot.at) / 0.05 + 1, 0), 1)
+        let leafWidth = max(5, width * 0.045) * CGFloat(growth)
+        let leafHeight = leafWidth * 1.45
+        let attachment = BookVineStem.frame(at: shoot.at, in: rect)
+        let lean = atan2(attachment.tangent.y, attachment.tangent.x) * 0.25
+        let angle = CGFloat(shoot.side * 0.82) + lean
+        // BookmarkLeaf's stalk is at the bottom centre; put that point on the vine after turning the leaf.
+        let centre = CGPoint(x: attachment.point.x + sin(angle) * leafHeight / 2,
+                             y: attachment.point.y - cos(angle) * leafHeight / 2)
+        return VineLeaf(width: leafWidth, height: leafHeight)
+            .rotationEffect(.radians(Double(angle)))
+            .opacity(growth)
+            .position(centre)
+    }
+}
+
+/// A leaf's shape: its stalk at the foot and its blade swelling out either side to a point at the head.
+struct BookmarkLeaf: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height
+        let stem = h * 0.14
+        let stalk = w * 0.12
+        let base = rect.maxY - stem
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX - stalk / 2, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.midX - stalk / 2, y: base))
+        path.addCurve(to: CGPoint(x: rect.midX, y: rect.minY),
+                      control1: CGPoint(x: rect.midX - w * 0.66, y: rect.maxY - h * 0.34),
+                      control2: CGPoint(x: rect.midX - w * 0.5, y: rect.minY + h * 0.2))
+        path.addCurve(to: CGPoint(x: rect.midX + stalk / 2, y: base),
+                      control1: CGPoint(x: rect.midX + w * 0.5, y: rect.minY + h * 0.2),
+                      control2: CGPoint(x: rect.midX + w * 0.66, y: rect.maxY - h * 0.34))
+        path.addLine(to: CGPoint(x: rect.midX + stalk / 2, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// One small leaf on the vine, with the same poured green and rolled light as the cover's ribbons.
+private struct VineLeaf: View {
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let shape = BookmarkLeaf()
+        ZStack {
+            shape.fill(LinearGradient.ptGem)
+            shape.fill(LinearGradient(stops: [
+                .init(color: .black.opacity(0.26), location: 0),
+                .init(color: .white.opacity(0.18), location: 0.3),
+                .init(color: .clear, location: 0.58),
+                .init(color: .black.opacity(0.22), location: 1),
+            ], startPoint: .leading, endPoint: .trailing))
+            Path { path in
+                path.move(to: CGPoint(x: width / 2, y: height * 0.92))
+                path.addQuadCurve(to: CGPoint(x: width / 2, y: height * 0.14),
+                                  control: CGPoint(x: width * 0.56, y: height * 0.5))
+            }
+            .stroke(Color.ptOnAccent.opacity(0.5),
+                    style: StrokeStyle(lineWidth: max(0.55, width * 0.07), lineCap: .round))
+        }
+        .frame(width: width, height: height)
     }
 }
 
@@ -430,7 +593,7 @@ struct BookGrid: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(book.title)
                 .font(.ptSerif(.footnote))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(.primary)
             Text(book.author.isEmpty ? (book.series ?? "") : book.author)
@@ -441,8 +604,8 @@ struct BookGrid: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The row for list style: a small cover, the title, and the facts the grid
-    /// keeps in ribbons — progress, audio, cloud — as marks beside it.
+    /// The row for list style: a small cover, the title, and the facts the grid keeps
+    /// as cover marks — progress, audio, cloud — as marks beside it.
     private func listRow(_ book: Book, cloud: DriveDownloads.Badge?, hasTextVersion: Bool) -> some View {
         HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {

@@ -83,13 +83,16 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   other way so the light moves over it (`BookSheen`, `BookSolid.lit`, `LeafMarks`, `BookMotion`).
   A corner is never the call site's to choose. Book Info pours the cover's colour
   in from the top (`CoverTintBackdrop`), lighter under the top fifth so muted text keeps 4.5:1.
-- **What a book is hangs from its cover as a ribbon, never a glass orb.** `BookRibbon` (`Library/BookCoverView.swift`):
-  from the book's head, past the spine strip, a long bookmark ribbon down the board for the place (its length is how
-  far through the book the reader is), then a short ribbon each for the audiobook's headphones, a download in Google
-  Drive (its ring the progress), a file missing or a text version, set aside — the poured leaf green (`LinearGradient.ptGem`)
-  with `ptOnAccent` ink, or a quiet muted, amber or brick ribbon for the reader's own mark, one that needs a look or one
-  that failed, rolled at its sides, cut to a point at its foot and casting a shadow on the art. A ribbon is a strip: the
-  art stays whole but for what one hangs over.
+- **What a book is hangs from its cover as a ribbon, never a glass orb — and where the reader is, a vine grows
+  along its foot.** `BookRibbon` (`Library/BookCoverView.swift`): from the book's head, past the spine
+  strip, a short ribbon each for the audiobook's headphones, a download in Google Drive (its ring the
+  progress), a file missing or a text version, set aside — the poured leaf green (`LinearGradient.ptGem`)
+  with `ptOnAccent` ink, or a quiet muted, amber or brick ribbon for the reader's own mark, one that needs
+  a look or one that failed, rolled at its sides, cut to a point at its foot and casting a shadow on the
+  art. `BookVine` (`BookVineStem`): a fine vine follows two shallow bends along the foot of the cover,
+  growing from the spine as far as the reader is through the book and putting out small alternating leaves
+  as it reaches them — the same leaf green rolled at its sides, each leaf's vein in ink, casting a shadow
+  on the art: never a straight track or a bar of fill. The art stays whole but for what hangs over it.
 - **The player is a pour of the book's own colour.** Now Playing is the one screen poured edge to edge: `PTPour` (the
   hero's gradient, glow, shade and light, straight down) in the cover's average colour — or its jacket's — deepened by
   `PlayerPour` (`Audio/PlayerPour.swift`, Linux-checked) until white small text keeps 4.5:1 under the glow, hue kept,
