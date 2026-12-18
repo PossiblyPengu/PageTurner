@@ -5,8 +5,8 @@ import SwiftUI
 /// The corners of a bound book are nearly square, a hair softer at the fore-edge than at the spine, so the shape is
 /// the book's and never the call site's. **The art is the front board and nothing else**: all of it shows, with
 /// nothing laid across it but a breath of light from the top leading corner. The rest of the book is built round
-/// it — at the leading edge the spine, a band of the book's width the art keeps clear of, in the colour of the cover's
-/// own edge beside it (the cloth where there is no art) rolled like a cylinder, with the hinge's groove cut in its
+/// it — at the leading edge the spine, a band of the book's width the art keeps clear of, in the cover's most
+/// prominent colour (the cloth where there is no art) rolled like a cylinder, with the hinge's groove cut in its
 /// trailing edge; and past the fore-edge the book's thickness: the edge of the front board, the page block (its
 /// leaves running top to bottom) and the edge of the back board, narrowing as they go away. (The spine's roll and
 /// the hinge groove used to be drawn over the art's first tenth, which put a crease through the lettering; and the
@@ -52,7 +52,7 @@ struct BoardArt: View {
             if fills {
                 Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: w, height: h).clipped()
-                    .spineTone(SpineTone.edge(of: image))
+                    .spineTone(SpineTone.prominent(of: image))
             } else {
                 ZStack {
                     // a little larger than the board, so the blur's soft edge is past it
@@ -65,7 +65,7 @@ struct BoardArt: View {
                         .frame(width: w, height: h)
                 }
                 .frame(width: w, height: h).clipped()
-                // its edge is the blurred, darkened copy: the whole art's colour, as dark as that is
+                // its edge is the blurred, darkened copy: the art's colour, as dark as that is
                 .spineTone(SpineTone.shown(whole: image))
             }
         }
@@ -84,51 +84,41 @@ extension View {
     func spineTone(_ rgb: Int?) -> some View { preference(key: SpineToneKey.self, value: rgb) }
 }
 
-/// Where a cover's spine takes its colour: the cover's own edge, the strip of art the spine sits beside, so the book
-/// goes round the spine in one colour — kept for as long as the image is, so a shelf of covers samples each once.
+/// Where a cover's spine takes its colour: the one the cover is most — its most prominent colour (`ProminentColour`),
+/// not the average of all of it, which is a mud where a cover has two colours — kept for as long as the image is, so a
+/// shelf of covers reads each once.
 enum SpineTone {
-    /// How much of the art's width, from its leading edge, the spine's colour is taken from.
-    nonisolated static let edgeFraction: CGFloat = 0.06
     /// What a blurred copy of the art is dimmed to behind the whole art (`BoardArt`).
     nonisolated static let dimmed = 0.7
 
-    private static let edges = NSCache<UIImage, NSNumber>()
-    private static let averages = NSCache<UIImage, NSNumber>()
+    private static let prominents = NSCache<UIImage, NSNumber>()
 
-    /// The average colour of the art's leading edge.
-    static func edge(of image: UIImage) -> Int? {
-        if let hit = edges.object(forKey: image) { return hit.intValue }
-        let strip = CGRect(x: 0, y: 0, width: edgeFraction, height: 1)
-        guard let rgb = image.averageColor(in: strip)?.rgb else { return nil }
-        edges.setObject(NSNumber(value: rgb), forKey: image)
+    /// The art's most prominent colour.
+    static func prominent(of image: UIImage) -> Int? {
+        if let hit = prominents.object(forKey: image) { return hit.intValue }
+        guard let rgb = image.prominentColour else { return nil }
+        prominents.setObject(NSNumber(value: rgb), forKey: image)
         return rgb
     }
 
     /// The colour at the board's edge when the art is shown whole on a blurred, dimmed copy of itself: the art's
-    /// average, as dark as the copy is.
+    /// colour, as dark as the copy is.
     static func shown(whole image: UIImage) -> Int? {
-        if let hit = averages.object(forKey: image) { return hit.intValue }
-        guard let average = image.averageColor?.rgb else { return nil }
-        func channel(_ shift: Int) -> Int { Int((Double((average >> shift) & 0xFF) * dimmed).rounded()) << shift }
-        let rgb = channel(16) | channel(8) | channel(0)
-        averages.setObject(NSNumber(value: rgb), forKey: image)
-        return rgb
+        prominent(of: image).map { ProminentColour.dimmed($0, to: dimmed) }
     }
 }
 
-/// The spine, beside the front board and never over it: a band in the colour of the cover's own edge, rolled away from
-/// the board like a cylinder, with the hinge's groove cut in its trailing edge where it meets the board.
-struct SpineEdge: View {
-    /// How much of the book's width the spine takes; the board is narrowed by the same, never cropped.
-    nonisolated static let fraction: CGFloat = 0.06
-
+/// What a spine is made of: the book's cloth, rolled like a cylinder — darker where it turns away at both sides, a
+/// light along it — with, where `groove` is, the hinge's groove cut in its trailing edge, where it meets the front
+/// board. The one surface both the flat cover's spine (`SpineEdge`) and the standing book's (`BookSolidView`) are.
+struct SpineBand: View {
     /// The spine's colour (0xRRGGBB).
     let tone: Int
+    var groove = true
 
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
-            let band = w * Self.fraction
             Color(rgb: tone)
                 .overlay {
                     LinearGradient(
@@ -142,14 +132,31 @@ struct SpineEdge: View {
                 }
                 // the groove: a dark line with a pale lip beside it, cut in the spine's side of the hinge
                 .overlay(alignment: .trailing) {
-                    HStack(spacing: 0) {
-                        Color.white.opacity(0.16).frame(width: max(0.5, band * 0.08))
-                        Color.black.opacity(0.5).frame(width: max(0.5, band * 0.14))
+                    if groove {
+                        HStack(spacing: 0) {
+                            Color.white.opacity(0.16).frame(width: max(0.5, w * 0.08))
+                            Color.black.opacity(0.5).frame(width: max(0.5, w * 0.14))
+                        }
+                        .frame(height: h)
                     }
-                    .frame(height: h)
                 }
-                .frame(width: band, height: h)
                 .allowsHitTesting(false)
+        }
+    }
+}
+
+/// The spine of a flat cover, beside the front board and never over it: a band (`SpineBand`) of the book's width.
+struct SpineEdge: View {
+    /// How much of the book's width the spine takes; the board is narrowed by the same, never cropped.
+    nonisolated static let fraction: CGFloat = 0.06
+
+    /// The spine's colour (0xRRGGBB).
+    let tone: Int
+
+    var body: some View {
+        GeometryReader { proxy in
+            SpineBand(tone: tone)
+                .frame(width: proxy.size.width * Self.fraction, height: proxy.size.height)
         }
     }
 }
@@ -207,16 +214,15 @@ struct PageEdge: View {
 private struct BookBinding: ViewModifier {
     let cloth: Int
     let pages: Bool
-    let spine: Bool
     let wrap: UIImage?
 
     func body(content: Content) -> some View {
         content
             // the board keeps to its own side of the spine: narrowed a few percent from the trailing edge, not cropped
-            .scaleEffect(x: spine ? 1 - SpineEdge.fraction : 1, y: 1, anchor: .trailing)
+            .scaleEffect(x: 1 - SpineEdge.fraction, y: 1, anchor: .trailing)
             // the face says what colour its edge is; failing that the art given, then the cloth
             .backgroundPreferenceValue(SpineToneKey.self) { told in
-                if spine { SpineEdge(tone: wrap.flatMap(SpineTone.edge(of:)) ?? told ?? cloth) }
+                SpineEdge(tone: wrap.flatMap(SpineTone.prominent(of:)) ?? told ?? cloth)
             }
             .overlay { BindingLight() }
             .clipShape(BookShape())
@@ -237,11 +243,10 @@ private struct BookBinding: ViewModifier {
 
 extension View {
     /// Bind this as a book: its shape, the spine at its leading edge, and — with `pages` — its thickness past the
-    /// fore-edge, the boards in `cloth` (a jacket's own, or the default for a book with art). The spine is the colour of
-    /// the art's edge — told by the face (`spineTone`), or from `wrap`, the art itself — and the cloth without either. `spine: false` for a book whose spine is drawn
-    /// by something else (`BookSolidView` stands it on its own).
-    func ptBound(cloth: Int = BookJacket.defaultCloth, pages: Bool = true, spine: Bool = true,
-                 wrap: UIImage? = nil) -> some View {
-        modifier(BookBinding(cloth: cloth, pages: pages, spine: spine, wrap: wrap))
+    /// fore-edge, the boards in `cloth` (a jacket's own, or the default for a book with art). The spine is the art's
+    /// most prominent colour — told by the face (`spineTone`), or from `wrap`, the art itself — and the cloth without
+    /// either.
+    func ptBound(cloth: Int = BookJacket.defaultCloth, pages: Bool = true, wrap: UIImage? = nil) -> some View {
+        modifier(BookBinding(cloth: cloth, pages: pages, wrap: wrap))
     }
 }

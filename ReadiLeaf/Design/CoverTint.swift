@@ -8,18 +8,12 @@ private let coverTintContext = CIContext(options: [.workingColorSpace: NSNull()]
 extension UIImage {
     /// The average colour of the image, for tinting a backdrop to match a cover.
     /// Nil when it can't be worked out; callers fall back to the accent.
-    var averageColor: UIColor? { averageColor(in: CGRect(x: 0, y: 0, width: 1, height: 1)) }
-
-    /// The average colour of a part of the image: `region` in fractions of it, the origin at its bottom left.
-    func averageColor(in region: CGRect) -> UIColor? {
-        guard let input = CIImage(image: self) else { return nil }
-        let whole = input.extent
-        let extent = CGRect(x: whole.minX + region.minX * whole.width, y: whole.minY + region.minY * whole.height,
-                            width: region.width * whole.width, height: region.height * whole.height)
-        guard !extent.isEmpty,
+    var averageColor: UIColor? {
+        guard let input = CIImage(image: self),
+              !input.extent.isEmpty,
               let filter = CIFilter(name: "CIAreaAverage", parameters: [
                   kCIInputImageKey: input,
-                  kCIInputExtentKey: CIVector(cgRect: extent),
+                  kCIInputExtentKey: CIVector(cgRect: input.extent),
               ]),
               let output = filter.outputImage
         else { return nil }
@@ -31,6 +25,27 @@ extension UIImage {
         return UIColor(
             red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255,
             blue: CGFloat(pixel[2]) / 255, alpha: 1)
+    }
+}
+
+extension UIImage {
+    /// The colour most of the picture is (`ProminentColour`), 0xRRGGBB, read off a small copy of it. Upside down in
+    /// that copy, which a count of colours does not mind. Nil when it can't be drawn.
+    var prominentColour: Int? {
+        let width = 24, height = 36
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.interpolationQuality = .medium
+            UIGraphicsPushContext(context)
+            draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+            UIGraphicsPopContext()
+            return true
+        }
+        return drawn ? ProminentColour.of(rgba: pixels) : nil
     }
 }
 

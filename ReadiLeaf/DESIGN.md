@@ -66,7 +66,8 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
 - **Covers stay the loudest thing** on a screen that has them, and every cover is a **book**, drawn as BookMaster draws
   its own (`.book` in its `src/styles/app.css`): `ptBound` (`Design/BookBinding.swift`) gives it nearly square corners
   (`BookShape`, a hair softer at the fore-edge), a breath of light from the top leading corner, the spine as a strip at the
-  leading edge (the colour of the cover's own edge, so the book goes round it in one colour; rolled, with the hinge's groove cut in it; the cloth with no art) and
+  leading edge (the cover's **most prominent colour** — the biggest family of colour in it, not the average, which is a mud on a
+  two-colour cover; rolled, with the hinge's groove cut in it; the cloth with no art) and
   the page block past the fore-edge with the boards' edges in its cloth — **the art is the front board alone**: whole, never
   cropped by the spine (it keeps to its own side, narrowed 6%), with no roll or hinge groove drawn over it; art that is not
   near 2:3 (an audiobook's square) is shown whole on its own blurred colour, not filled — `BookCoverView` on the shelf, the
@@ -74,7 +75,9 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   on a screen (Book Info, the Reading tab's hero, the reader's opening cover) **stands**: `BookSolidView`, BookMaster's
   `solid` cover — turned -30° on its spine and seen from above, so the fore-edge, the head of the pages, the boards' edges
   and its shadow on the table show (`Library/BookSolid.swift` is the geometry, Linux-checked: each face is projected and
-  drawn flat through `projectionEffect`). A corner is never the call site's to choose. Book Info pours the cover's colour
+  drawn flat through `projectionEffect`) — its front board bound exactly as a flat cover is, spine strip and groove included,
+  and its side spine the same band (`SpineBand`) seen edge-on, so a book is the same book in a grid and standing.
+  A corner is never the call site's to choose. Book Info pours the cover's colour
   in from the top (`CoverTintBackdrop`), lighter under the top fifth so muted text keeps 4.5:1.
 - **The player is a pour of the book's own colour.** Now Playing is the one screen poured edge to edge: `PTPour` (the
   hero's gradient, glow, shade and light, straight down) in the cover's average colour — or its jacket's — deepened by

@@ -173,9 +173,9 @@ struct RemoteCover: View {
         self.init(urls: url.map { [$0] } ?? [], icon: icon, contentMode: contentMode, jacket: jacket, onLoad: onLoad)
     }
 
-    /// The colour of the spine of the book this is the face of: its art's edge, or its jacket's cloth.
+    /// The colour of the spine of the book this is the face of: its art's most prominent colour, or its jacket's cloth.
     private var spineColour: Int? {
-        if let image { return SpineTone.edge(of: image) }
+        if let image { return SpineTone.prominent(of: image) }
         if finished, let jacket, !jacket.title.isEmpty { return BookJacket.colour(title: jacket.title, author: jacket.author) }
         return nil
     }

@@ -207,6 +207,7 @@ func runData() async {
     runPDFTextChecks()
     runPlayerPourChecks()
     runCoverFitChecks()
+    runProminentColourChecks()
     runPortraitCoverChecks()
 }
 

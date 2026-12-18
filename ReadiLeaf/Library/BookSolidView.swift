@@ -102,18 +102,22 @@ private struct SolidBook: View, Animatable {
     }
 
     /// The cloth of the spine, and of the back board and the boards' edges (darker: they face away from the light) —
-    /// the jacket's own for a book with no art, as BookMaster's `--cloth`; for a book with art the colour of the art's
-    /// own edge, so the book goes round its spine in one colour (as `ptBound`'s flat covers do), the boards' edges a
-    /// shade darker.
+    /// the jacket's own for a book with no art, as BookMaster's `--cloth`; for a book with art the art's most prominent
+    /// colour, the same the front board's spine strip takes (`BoardArt` tells `ptBound` it), so the book is one colour
+    /// all round its spine as the flat covers are, the boards' edges a shade darker.
     private var spineCloth: Int {
         guard let cover else { return BookJacket.colour(title: book.title, author: book.author) }
         // the front board is 2:3: art that is not near it is shown whole on its own dimmed copy (`BoardArt`)
         let fills = CoverFit.fills(artWidth: Double(cover.size.width), artHeight: Double(cover.size.height),
                                    boardWidth: 2, boardHeight: 3)
-        return (fills ? SpineTone.edge(of: cover) : SpineTone.shown(whole: cover)) ?? 0x3A2C23
+        return (fills ? SpineTone.prominent(of: cover) : SpineTone.shown(whole: cover)) ?? 0x3A2C23
     }
     private var backCloth: Int {
         cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.boardEdge(spineCloth)
+    }
+    /// The cloth the front board is bound in, as a flat cover's (`BookCoverView`): a jacket's own, the default for art.
+    private var boundCloth: Int {
+        cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth
     }
 
     var body: some View {
@@ -156,18 +160,11 @@ private struct SolidBook: View, Animatable {
         let w = solid.width
         switch face {
         case .front:
-            // the solid draws its own page block: the board alone
-            CoverArt(book: book, cover: cover).ptBound(pages: false, spine: false)
+            // the solid draws its own page block: the board, with the spine strip a flat cover has beside its art
+            CoverArt(book: book, cover: cover).ptBound(cloth: boundCloth, pages: false)
         case .spine:
-            ZStack {
-                Color(rgb: spineCloth)
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.5), location: 0),
-                    .init(color: .white.opacity(0.1), location: 0.22),
-                    .init(color: .black.opacity(0.12), location: 0.55),
-                    .init(color: .black.opacity(0.5), location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
-            }
+            // the same spine as the flat cover's (`SpineBand`), seen from the side; its hinge groove is on the board
+            SpineBand(tone: spineCloth, groove: false)
         case .frontEdge, .backEdge:
             ZStack {
                 Color(rgb: backCloth)

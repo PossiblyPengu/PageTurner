@@ -244,8 +244,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   display serif, bold — also the navigation titles), `ptFigure` and `ptFolio` for titles, big figures and small ones.
   `Font.ptSerif` is a book's own name. **A corner is always rounded, and text on the poured leaf green is white** — small
   text keeps 4.5:1 (the doc comments in `Theme.swift` say how). Covers are books, as BookMaster draws them: `BookCoverView` bound by `ptBound` (`Design/BookBinding.swift`:
-  near-square corners, the spine as a band at the leading edge (6% of the width, in the colour of the cover's own edge —
-  `SpineTone` samples the art's leading 6% once per image, and the face tells `ptBound` through `spineTone`/`SpineToneKey`
+  near-square corners, the spine as a band at the leading edge (6% of the width, in the cover's **most prominent colour**, not
+  its average — `ProminentColour` (pure, Linux-checked) sorts a 24×36 copy of the art into hue families and takes the largest,
+  a pale or grey one having to lead clearly; `SpineTone` reads it once per image, and the face tells `ptBound` through `spineTone`/`SpineToneKey`
   (`BoardArt`, `RemoteCover`; the cloth with no art) — rolled, with the hinge's groove cut in it; the board is narrowed by
   the same, never cropped) and the page block past the fore-edge, the art itself the front board and nothing else —
   nothing is drawn across it but a breath of light, so no crease bends the lettering. Art near 2:3 fills the board; any
@@ -259,7 +260,8 @@ day early in the US), and the update feeds are read too, so a build the source m
   `contentShape` because `SolidBook` itself is hit-test free). A tap still reaches whatever the book sits in, so Book
   Info's cover picker and the Reading tab's card are unaffected. Now Playing stands the same book facing you
   (`rest: 0`, a finger across it turns it ±28° and top to bottom leans it ±8° — `maxTilt`/`maxLean`; `BookSolid.fitted`'s `lean`
-  moves nothing in the box, Linux-checked), its spine and boards' edges in the cover's own edge colour (`SpineTone`). An ebook tapped on the shelf **opens from its cover**
+  moves nothing in the box, Linux-checked), its spine and boards' edges in the cover's most prominent colour (`SpineTone`). **The standing book has the flat cover's spine**: its front board
+  is `ptBound` like any cover (the strip and groove beside the art) and its side spine is the same `SpineBand`, so the two never differ. An ebook tapped on the shelf **opens from its cover**
   (`Design/BookOpeningLayer.swift`, over the whole shell): the cover comes off the shelf and grows to fill the screen while
   it swings open on its spine — the flip turn's projection, hinged on the leading edge — over a page in the reader's own
   colour, and the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked;
