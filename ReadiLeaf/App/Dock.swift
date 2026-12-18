@@ -5,14 +5,18 @@ import SwiftUI
 // progress bar ran through its own words), so the tab bar is the app's own — the `TabView` still holds every tab's
 // state, its bar is only hidden (`systemTabBarHidden`) — and the strip is a row of the same surface, above the tabs:
 //
-//   expanded   [ mini player ]      one rounded surface that grows up out of the tabs when something plays
-//              [ Read  Library  BookMaster ]
-//   folded     [ ◉ ][ mini player ] one row, once the page under it has been scrolled down — the tabs shrink to the tab
-//                                   you are on, which opens the dock again, as does scrolling back up
+//   open     [ mini player ]       one rounded surface that grows up out of the tabs when something plays
+//            [ Read  Library  BookMaster ]
+//   folded   [ ◉ ][ mini player ]  one row, once the page under it has been scrolled down: the tabs draw in to the tab
+//                                  you are on, which opens the dock again, as does scrolling back up
 //
-// What the reader sees move: the surface rises (and falls) as the strip comes and goes, the strip's cover and words rise
-// into it a beat later; the selected tab's lozenge slides to the tab tapped; the surface folds and opens with the scroll;
-// and it takes a breath of the playing book's colour. Reader and select bar ask it to step aside (`ptDockHidden`).
+// The two swap places in ONE move: the strip drops from above the tabs into their row as the tabs draw in to the round
+// button, and back up again as it opens. It is not one picture replaced by another — every part's place is a line
+// between its two ends (`DockLayout`, pure and Linux-checked), `DockSurface` is `Animatable` over how far folded it is, so
+// a spring carries every part together and the surface, the strip, the lozenge and the icons are always where they should
+// be. The same drives the strip's arrival (it grows out of the tabs and rises into place) and the lozenge's slide from
+// tab to tab. It takes a breath of the playing book's colour, and the reader and the select bar ask it to step aside
+// (`ptDockHidden`).
 
 // MARK: - State
 
@@ -133,11 +137,6 @@ struct DockTintKey: PreferenceKey {
     static func reduce(value: inout Int?, nextValue: () -> Int?) { value = value ?? nextValue() }
 }
 
-private struct DockHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat { 0 }
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
-
 // MARK: - The tabs
 
 extension AppTab {
@@ -180,127 +179,148 @@ struct DockView<Mini: View>: View {
         self.mini = mini
     }
 
-    @Namespace private var lozenge
     /// How many times each tab has been tapped: its icon bounces for each.
     @State private var taps: [AppTab: Int] = [:]
 
-    private static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 30, style: .continuous) }
     /// The dock is never wider than this, however wide the screen (an iPad).
-    private static var widest: CGFloat { 520 }
+    private static var widest: Double { 520 }
+    /// What it keeps clear of the screen's sides and of the bottom.
+    private static var side: Double { 12 }
+    private static var bottom: Double { 4 }
 
-    /// Folded to the tab you are on, with nothing playing: a pill at the leading edge, not a bar across the screen.
-    private var pill: Bool { dock.minimised && !hasMini }
+    private var selection: Double { Double(AppTab.order.firstIndex(of: router.tab) ?? 0) }
 
     var body: some View {
-        HStack(spacing: 0) {
-            surface
-            if pill { Spacer(minLength: 0) }
+        GeometryReader { proxy in
+            let screen = Double(proxy.size.width)
+            let width = max(0, min(screen - 2 * Self.side, Self.widest))
+            DockSurface(
+                width: width, presence: hasMini ? 1 : 0, fold: dock.minimised ? 1 : 0, selection: selection,
+                folded: dock.minimised, unread: unread, taps: taps,
+                choose: { tab in
+                    taps[tab, default: 0] += 1
+                    router.tab = tab
+                },
+                open: { dock.open() },
+                mini: mini)
+                // it comes and goes with the strip; folds and opens with the scroll; the lozenge follows the tab
+                .ptAnimation(.spring(duration: 0.5, bounce: 0.14), value: hasMini)
+                .ptAnimation(.spring(duration: 0.44, bounce: 0.1), value: dock.minimised)
+                .ptAnimation(.spring(duration: 0.4, bounce: 0.18), value: router.tab)
+                .frame(width: CGFloat(width), height: CGFloat(DockLayout.tallest))
+                .padding(.bottom, CGFloat(Self.bottom))
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
         }
-        .frame(maxWidth: Self.widest)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity)
-        .background {
-            GeometryReader { Color.clear.preference(key: DockHeightKey.self, value: $0.size.height) }
+        // what the tabs' content leaves room for is where the dock settles, not where it is part way
+        .onChange(of: DockLayout.settledHeight(hasStrip: hasMini, folded: dock.minimised), initial: true) { _, height in
+            dock.height = CGFloat(height + Self.bottom)
         }
-        .onPreferenceChange(DockHeightKey.self) { dock.height = $0 }
         // stepping aside: down and out of sight, and out of reach
         .offset(y: dock.hidden ? 180 : 0)
         .opacity(dock.hidden ? 0 : 1)
         .allowsHitTesting(!dock.hidden)
         .accessibilityHidden(dock.hidden)
         .ptAnimation(.smooth(duration: 0.32), value: dock.hidden)
-        // it comes and goes with the strip; folds and opens with the scroll; the lozenge follows the tab
-        .ptAnimation(.spring(duration: 0.5, bounce: 0.14), value: hasMini)
-        .ptAnimation(.spring(duration: 0.42, bounce: 0.12), value: dock.minimised)
-        .ptAnimation(.spring(duration: 0.4, bounce: 0.18), value: router.tab)
         // a tab chosen is felt; and a tab reached any way (a book opened, the player) starts with the dock open
         .sensoryFeedback(.selection, trigger: router.tab)
         .onChange(of: router.tab) { dock.open() }
         // the keyboard goes over it, as it goes over the system's bar: it does not ride up on the keys
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
+}
 
-    // MARK: The surface
+/// The dock drawn at one `fold` (0 open … 1 folded), one `presence` of the strip (0 … 1) and one `selection` (the tab's
+/// index, fractional while the lozenge slides). `Animatable`, so a change of any of them is drawn at every step between —
+/// the strip and the tabs swap places in one move (`DockLayout` says where each part is).
+private struct DockSurface<Mini: View>: View, Animatable {
+    var width: Double
+    var presence: Double
+    var fold: Double
+    var selection: Double
+    /// Folded, once it has settled (what touches and VoiceOver go by), against `fold`, which is where it is part way.
+    let folded: Bool
+    let unread: Int
+    let taps: [AppTab: Int]
+    let choose: (AppTab) -> Void
+    let open: () -> Void
+    let mini: () -> Mini
 
-    /// Both rows on one piece of glass, which takes a breath of the playing book's colour.
-    private var surface: some View {
-        VStack(spacing: 0) {
-            if dock.minimised {
-                folded
-            } else {
-                if hasMini { strip.transition(Self.stripTransition) }
-                tabs.transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(fold, AnimatablePair(presence, selection)) }
+        set { fold = newValue.first; presence = newValue.second.first; selection = newValue.second.second }
+    }
+
+    private var layout: DockLayout { DockLayout(width: width, presence: presence, fold: fold, selection: selection) }
+
+    var body: some View {
+        let l = layout
+        ZStack(alignment: .bottomLeading) {
+            // the lozenge behind the tab you are on
+            place(Capsule().fill(Color.primary.opacity(0.1)), l.lozenge)
+            if presence > 0.001 {
+                place(mini().opacity(l.stripOpacity), l.strip)
+            }
+            ForEach(Array(AppTab.order.enumerated()), id: \.element) { index, tab in
+                place(tabButton(tab, index: index, layout: l), l.tab(index))
+                    .opacity(l.opacity(ofTab: index))
+                    // folded, the one you are on is the button that opens the dock; the rest are not there
+                    .allowsHitTesting(!folded || l.isSelected(index))
+                    .accessibilityHidden(folded && !l.isSelected(index))
             }
         }
-        .frame(maxWidth: pill ? nil : .infinity)
+        .frame(width: CGFloat(width), height: CGFloat(DockLayout.tallest), alignment: .bottomLeading)
         .backgroundPreferenceValue(DockTintKey.self) { rgb in
-            Color.clear.ptGlass(in: Self.shape, tint: rgb.map { Color(rgb: $0).opacity(0.3) })
+            // one piece of glass the size of the surface, which takes a breath of the playing book's colour
+            Color.clear
+                .ptGlass(in: SurfaceShape(rect: l.surface), tint: rgb.map { Color(rgb: $0).opacity(0.3) })
+                .frame(width: CGFloat(width), height: CGFloat(DockLayout.tallest))
         }
-        .contentShape(Self.shape)
+        // the touch area is the surface, not the whole frame: nothing above a folded dock is blocked
+        .contentShape(SurfaceShape(rect: l.surface))
         // the glass settles its own edge a hair brighter than the page: a keyline keeps it a shape on a pale page
-        .overlay { Self.shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5).allowsHitTesting(false) }
-        // the tint belongs to the strip: it is read from the strip even when the dock is folded
+        .overlay {
+            SurfaceShape(rect: l.surface).stroke(Color.primary.opacity(0.06), lineWidth: 0.5).allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
     }
 
-    /// The strip rises into the surface out of the tabs, a beat after the surface itself has begun to grow.
-    private static var stripTransition: AnyTransition {
-        .asymmetric(
-            insertion: .offset(y: 18).combined(with: .scale(scale: 0.94, anchor: .bottom)).combined(with: .opacity)
-                .animation(.spring(duration: 0.5, bounce: 0.2).delay(0.06)),
-            removal: .scale(scale: 0.96, anchor: .bottom).combined(with: .opacity)
-                .animation(.smooth(duration: 0.22)))
+    /// `view` at `rect` (points from the bottom-leading corner of the frame).
+    private func place<V: View>(_ view: V, _ rect: DockLayout.Rect) -> some View {
+        view
+            .frame(width: CGFloat(rect.width), height: CGFloat(rect.height))
+            .offset(x: CGFloat(rect.x), y: CGFloat(-rect.y))
     }
 
-    private var strip: some View {
-        mini()
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
-    }
-
-    // MARK: The tab row
-
-    private var tabs: some View {
-        HStack(spacing: 0) {
-            ForEach(AppTab.order, id: \.self) { tab in tabButton(tab) }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 6)
-    }
-
-    private func tabButton(_ tab: AppTab) -> some View {
-        let selected = router.tab == tab
+    private func tabButton(_ tab: AppTab, index: Int, layout l: DockLayout) -> some View {
+        let selected = l.isSelected(index)
         return Button {
-            taps[tab, default: 0] += 1
-            router.tab = tab
+            if folded { open() } else { choose(tab) }
         } label: {
-            VStack(spacing: 2) {
-                icon(tab, selected: selected)
+            ZStack {
+                icon(tab).offset(y: CGFloat(-l.iconLift))
                 Text(tab.title)
                     .font(.system(size: 10, weight: .semibold))
                     .lineLimit(1)
+                    .fixedSize()
+                    .offset(y: CGFloat(l.labelDrop))
+                    .opacity(l.labelOpacity)
             }
-            .foregroundStyle(selected ? Color.ptAccent : Color.secondary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background {
-                // one lozenge, slid from tab to tab
-                if selected {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.1))
-                        .matchedGeometryEffect(id: "lozenge", in: lozenge)
-                }
-            }
+            .foregroundStyle(abs(selection - Double(index)) < 0.5 ? Color.ptAccent : Color.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(tab == .bookmaster && unread > 0 ? "\(tab.title), \(unread) unread" : tab.title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(label(of: tab, selected: selected))
+        .accessibilityHint(folded && selected ? "Shows the tabs" : "")
+        .accessibilityAddTraits(selected && !folded ? .isSelected : [])
     }
 
-    private func icon(_ tab: AppTab, selected: Bool) -> some View {
+    private func label(of tab: AppTab, selected: Bool) -> String {
+        if folded && selected { return "\(tab.title), tabs" }
+        return tab == .bookmaster && unread > 0 ? "\(tab.title), \(unread) unread" : tab.title
+    }
+
+    private func icon(_ tab: AppTab) -> some View {
         Image(systemName: tab.symbol)
             .font(.system(size: 21, weight: .semibold))
             .symbolEffect(.bounce, value: taps[tab, default: 0])
@@ -319,34 +339,16 @@ struct DockView<Mini: View>: View {
             }
             .ptAnimation(.spring(duration: 0.35, bounce: 0.3), value: unread > 0)
     }
+}
 
-    // MARK: Folded
+/// The surface as a shape: a rounded rectangle at `rect` (points from the bottom-leading corner of the view it fills), so
+/// the glass, its keyline and its touch area are the surface's and not the frame's.
+private struct SurfaceShape: Shape {
+    var rect: DockLayout.Rect
 
-    /// One row: the tab you are on (tap it to open the dock), and the strip beside it when something plays.
-    private var folded: some View {
-        HStack(spacing: 0) {
-            Button {
-                dock.open()
-            } label: {
-                Image(systemName: router.tab.symbol)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.ptAccent)
-                    .frame(width: 52, height: 52)
-                    .background(Circle().fill(Color.primary.opacity(0.1)).padding(4))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("\(router.tab.title), tabs")
-            .accessibilityHint("Shows the tabs")
-            if hasMini {
-                mini()
-                    .padding(.leading, 4)
-                    .padding(.trailing, 12)
-                    .padding(.vertical, 4)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
-            }
-        }
-        .padding(.leading, 2)
-        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+    func path(in frame: CGRect) -> Path {
+        let r = CGRect(x: frame.minX + CGFloat(rect.x), y: frame.maxY - CGFloat(rect.y + rect.height),
+                       width: CGFloat(rect.width), height: CGFloat(rect.height))
+        return RoundedRectangle(cornerRadius: 30, style: .continuous).path(in: r)
     }
 }

@@ -354,7 +354,14 @@ day early in the US), and the update feeds are read too, so a build the source m
   `ptDockScroll()`: it folds on the way down and opens on the way up (iOS 18's `onScrollGeometryChange`; before that it stays
   open), by `DockScroll`'s rule (pure, Linux-checked: 28 pt of travel, always open within 16 pt of the top, the bounce at the end
   of a page ignored). Folded, it is one row: the tab you are on (tap it to open) and the strip beside it — alone, a round pill at
-  the leading edge. The strip tells the dock its cover's colour through `DockTintKey`, and the glass takes a breath of it.
+  the leading edge. **The fold is one move, not one picture swapped for another**: the strip drops from above the tabs into
+  their row as the tabs draw in to the round button (and back up as it opens). `App/DockLayout.swift` (pure, Linux-checked)
+  says where every part is at any `fold` 0…1 — each is a straight line between its open and folded places — and `DockSurface`
+  is `Animatable` over fold, the strip's presence and the selected tab's index, so one spring carries the surface, the strip,
+  the lozenge and the icons together, and the same drives the strip's arrival and the lozenge's slide. Don't go back to an
+  `if folded { … } else { … }` of two trees: it cross-fades them and the strip jumps. The glass is one `SurfaceShape`
+  (a rounded rect at the surface's rect in a fixed, transparent frame), and the touch area is that same shape, so a folded
+  dock blocks nothing above it. The strip tells the dock its cover's colour through `DockTintKey`, and the glass takes a breath of it.
   `App/AppRouter.swift` decides what presents over
   the tabs (reader, book sheets, settings, the "continue from BookMaster?" prompt).
 - Audiobooks play through `Audio/PlaybackCoordinator.swift`; `NowPlayingView` and `MiniPlayer` observe

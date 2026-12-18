@@ -126,7 +126,8 @@ TabView                       (its own bar hidden; the dock over it — the tabs
 └─ Search       role: .search — library search, books and audiobooks
 Mini player:  (audiobook or read-aloud) a row of the dock — the same glass as the tab bar, one surface that grows up out
   of the tabs when something plays, with a soft bar for its place under the row → Now Playing. Scrolling down folds the dock to
-  one row (the tab you are on, and the strip beside it); scrolling up opens it. The selected tab's lozenge slides between tabs.
+  one row in one move — the strip drops from above the tabs into their row as the tabs draw in to the tab you are on —
+  and scrolling up opens it the same way back. The selected tab's lozenge slides between tabs.
 Now Playing:   the book's colour poured over the screen: the book's percent and time left over everything, the book
                standing in the middle facing you — the same solid the Read tab stands (`BookSolidView`) — and tilting on its spine
                and leaning under a finger, the title and author, the chapter (a tap lists them) over a bar that spans
