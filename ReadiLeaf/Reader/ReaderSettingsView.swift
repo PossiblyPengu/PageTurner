@@ -41,7 +41,7 @@ struct ReaderSettingsView: View {
             Section {
                 NightLightControls(settings: $settings)
             } footer: {
-                Text("Night Light warms and lowers the page for reading in the dark, under the controls and sheets.")
+                Text("Night Light warms and lowers the page for reading in the dark, under the controls and sheets. Following the sun uses your location to light from today's sunset to sunrise.")
             }
             Section {
                 Toggle("Scroll instead of pages", isOn: $settings.scroll)
@@ -111,6 +111,92 @@ struct NightLightControls: View {
                     .accessibilityValue(NightLight.dimLabel(settings.dim))
             }
         }
+        NightLightScheduleRows(mode: $settings.nightLightSchedule, from: $settings.nightLightFrom,
+                               to: $settings.nightLightTo)
+    }
+}
+
+/// Night Light's schedule: off, the times the reader set — 10 pm to 7 am to begin with — or following the sun,
+/// from today's sunset to its sunrise at the phone's own place. The Reading sheet, the quick Light sheet and
+/// Settings → Reading all show these rows. Turned by the clock while the app is open, the page takes the warmth and
+/// dimming inside the window and the light is given back outside it. Following the sun asks the phone where it is
+/// once, keeps the day's sun, and keeps the times set on a day without one.
+struct NightLightScheduleRows: View {
+    @Binding var mode: NightLight.Schedule
+    @Binding var from: Int
+    @Binding var to: Int
+    @State private var sun = SunWatch.shared
+
+    var body: some View {
+        Picker("Schedule", selection: $mode) {
+            ForEach(NightLight.Schedule.allCases) { choice in
+                Text(choice.label).tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        .onAppear { if mode == .sun { sun.look() } }
+        .onChange(of: mode) { _, next in if next == .sun { sun.look() } }
+        switch mode {
+        case .off:
+            EmptyView()
+        case .times:
+            DatePicker("Light from", selection: time($from), displayedComponents: .hourAndMinute)
+            DatePicker("To", selection: time($to), displayedComponents: .hourAndMinute)
+        case .sun:
+            sunRows
+        }
+    }
+
+    /// The sun's rows: today's sunset and sunrise in place of the two times, or why there is none and the times
+    /// set the light keeps instead.
+    @ViewBuilder
+    private var sunRows: some View {
+        switch sun.state {
+        case .waiting, .finding:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Finding today's sunset and sunrise…")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ptMuted)
+            }
+        case .sun(.window(let sunset, let sunrise)):
+            LabeledContent("Sunset", value: clock(sunset))
+            LabeledContent("Sunrise", value: clock(sunrise))
+        case .sun(.alwaysUp):
+            sunNote("The sun doesn't set here today — the light keeps \(times).")
+        case .sun(.alwaysDown):
+            sunNote("The sun doesn't rise here today — the light keeps \(times).")
+        case .refused:
+            sunNote("Location is off for ReadiLeaf — the light keeps \(times).")
+        case .lost:
+            sunNote("Can't tell where you are — the light keeps \(times).")
+        }
+    }
+
+    private func sunNote(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(Color.ptMuted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The times the light keeps when the sun has no window: "10:00 PM to 7:00 AM".
+    private var times: String { "\(clock(from)) to \(clock(to))" }
+
+    /// A minute after midnight as the phone's clock says it ("9:21 PM"), whatever day it is.
+    private func clock(_ minute: Int) -> String {
+        let m = ((minute % 1440) + 1440) % 1440
+        // a day in UTC with no change of clocks, read in UTC: the minute is the clock's own hour and minute
+        let day = Date(timeIntervalSince1970: 946_684_800)
+        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: TimeZone(secondsFromGMT: 0)!)
+        return day.addingTimeInterval(TimeInterval(m * 60)).formatted(style)
+    }
+
+    /// A time of day as the picker reads it — today at `minutes` after midnight — and back as minutes after it.
+    private func time(_ minutes: Binding<Int>) -> Binding<Date> {
+        Binding<Date>(
+            get: { NightLight.date(minute: minutes.wrappedValue) },
+            set: { minutes.wrappedValue = NightLight.minute($0) })
     }
 }
 

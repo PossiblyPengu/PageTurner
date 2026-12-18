@@ -52,6 +52,27 @@ enum SeriesShelf {
         }
     }
 
+    /// The audiobooks of a series this phone can play, in reading order: every audiobook not in `away` — the books
+    /// with no file here, still in Google Drive or whose file has gone.
+    static func audiobooks(_ series: Series, away: Set<UUID> = []) -> [Book] {
+        series.books.filter { $0.isAudio && !away.contains($0.id) }
+    }
+
+    /// What Queue the Series puts on the line: the series' audiobooks on this phone not yet finished, in reading
+    /// order. A finished audiobook is left out.
+    static func queueable(_ series: Series, away: Set<UUID> = []) -> [Book] {
+        audiobooks(series, away: away).filter { ($0.progression ?? 0) < finishedAt }
+    }
+
+    /// The books cut into the series that have more than one volume — each in reading order, with what is next —
+    /// and the books left over, in the order they came. A series of a single volume is no group to make: its book
+    /// stays in the wall.
+    static func gathered(_ books: [Book]) -> (series: [Series], rest: [Book]) {
+        let several = groups(books).filter { $0.volumes > 1 }
+        let taken = Set(several.flatMap { $0.books.map(\.id) })
+        return (several, books.filter { !taken.contains($0.id) })
+    }
+
     /// The book to read after `book` in its series: the first volume after it not yet read — the same kind (an
     /// ebook after an ebook) when both are in the library. Nil outside a series, or when the rest are read.
     static func next(after book: Book, in books: [Book]) -> Book? {

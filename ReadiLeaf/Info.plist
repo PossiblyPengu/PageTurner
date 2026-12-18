@@ -161,6 +161,8 @@
 	<string>ReadiLeaf uses the camera to scan a book's barcode, to find the book or its details.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ReadiLeaf connects to a book catalogue on your network when you add one.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ReadiLeaf uses your location to work out today's sunset and sunrise for Night Light.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>

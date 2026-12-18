@@ -79,6 +79,8 @@ targets:
         NSLocalNetworkUsageDescription: ReadiLeaf connects to a book catalogue on your network when you add one.
         # the camera reads a cover's barcode to find the book on BookMaster
         NSCameraUsageDescription: ReadiLeaf uses the camera to scan a book's barcode, to find the book or its details.
+        # following the sun reads the phone's place to work out today's sunset and sunrise
+        NSLocationWhenInUseUsageDescription: ReadiLeaf uses your location to work out today's sunset and sunrise for Night Light.
         # BookMaster's pair flow comes home as readileaf://link?code=…
         CFBundleURLTypes:
           - CFBundleURLName: io.github.possiblypengu.readileaf

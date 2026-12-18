@@ -58,6 +58,9 @@ final class AudioPlayer: ObservableObject {
     @Published private(set) var cannotOpen = false
     /// True until `open()` has measured the files — Play does nothing before that.
     @Published private(set) var isLoading = true
+    /// Begin playing as soon as the files are measured and the place found: the queue hands a book the stage this way,
+    /// so the next audiobook carries on without a second tap.
+    var startsPlaying = false
 
     private var book: Book
     /// Places marked in this book, in the order they fall in it.
@@ -242,10 +245,18 @@ final class AudioPlayer: ObservableObject {
         // asked to start where the ebook was left (`Listen from Here`): that place, found among these chapters
         let marks = chapters.map { Companion.Mark(title: $0.title, start: $0.start) }
         let handed = AudioStartAt.take(for: book.id).map { Companion.locate($0, in: marks, end: total) }
-        let target = handed ?? book.audioPosition ?? (book.progression.map { $0 * total }) ?? 0
+        // asked to play from a bookmark's moment: that moment, in the book's own seconds
+        let moment = AudioStartAt.takeMoment(for: book.id)
+        let target = moment ?? handed ?? book.audioPosition ?? (book.progression.map { $0 * total }) ?? 0
         if target > 1 { seek(to: target, resume: false) }
         _ = checkpoint.adopt(position: book.audioPosition, progression: book.progression, playhead: position)
         opened = true
+        // a bookmark's moment plays on from there; handed the stage by the queue, it plays on from the beginning
+        if moment != nil { startsPlaying = true }
+        if startsPlaying {
+            startsPlaying = false
+            play()
+        }
         configureSession()
         // Opening a book is not playing it. A paused audiobook opened while read-aloud is speaking used to take the
         // lock screen's buttons and overwrite the voice's Now Playing card — the buttons then paused nothing. It
@@ -306,6 +317,34 @@ final class AudioPlayer: ObservableObject {
         guard duration > 0 else { return }
         let marks = chapters.map { Companion.Mark(title: $0.title, start: $0.start) }
         seek(to: Companion.locate(place, in: marks, end: duration), resume: isPlaying)
+    }
+
+    /// Play from a bookmark's moment — seconds into the book — right away when the book is open, or once it has
+    /// opened when it is not yet (`AudioStartAt` keeps the moment for `open()` to play from).
+    func play(from moment: TimeInterval) {
+        guard opened else {
+            AudioStartAt.request(moment: moment, for: book.id)
+            return
+        }
+        seek(to: moment, resume: false)
+        play()
+    }
+
+    /// Bookmark the moment playing: named for its chapter and the time into it, keeping the moment in the book and
+    /// how far through it was — the book's place is left as it was. Nil until the book has opened.
+    @discardableResult
+    func addBookmark() -> Bookmark? {
+        guard opened else { return nil }
+        let moment = position.isFinite ? max(position, 0) : 0
+        let chapter = currentChapter
+        let into = chapter.map { max(moment - $0.start, 0) } ?? moment
+        let bookmark = Bookmark(
+            title: AudioBookmark.title(chapter: chapter?.title, into: into),
+            locatorJSON: "",
+            progression: AudioBookmark.progression(at: moment, duration: duration),
+            audioPosition: moment)
+        library.mutate(book.id) { $0.bookmarks.append(bookmark) }
+        return bookmark
     }
 
     func adopt(_ latest: Book) {

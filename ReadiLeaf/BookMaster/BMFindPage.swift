@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Find a Book — BookMaster's search and discovery, drawn here: the catalogues (Hardcover first, then Open Library and
-/// Apple Books, through `CatalogueSearch`, as BookMaster's own search goes), a barcode, and before anything is typed, what to look for — the
-/// other reader's loved finishes, and the authors and subjects of this shelf. A hit already on the shelf opens its page;
-/// any other goes on a shelf from here.
+/// Find a Book — BookMaster's search and discovery, drawn as a page of the almanac: the catalogues (Hardcover first,
+/// then Open Library and Apple Books, through `CatalogueSearch`, as BookMaster's own search goes), a barcode, and
+/// before anything is typed what to look for — the other reader's loved finishes, and the authors and subjects of this
+/// shelf. A hit already on the shelf opens its page; any other goes on a shelf from here.
 struct BMFindPage: View {
     @State private var query = ""
     @State private var reply: CatalogueReply?
@@ -16,9 +16,10 @@ struct BMFindPage: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        BMPageScroll(refresh: loadPicks) {
+        BMPageScroll(chapter: .find, title: "Find a Book", deck: "Search the catalogues, or scan a barcode.",
+                     refresh: loadPicks) {
             if trimmed.isEmpty {
-                scanCard
+                scanRow
                 if let picks { discover(picks) }
             } else {
                 results
@@ -57,18 +58,23 @@ struct BMFindPage: View {
         searching = false
     }
 
-    private var scanCard: some View {
+    private var scanRow: some View {
         Button { scanning = true } label: {
-            HStack(spacing: 12) {
-                PTIconTile(systemImage: "barcode.viewfinder", size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Scan a Barcode").font(.subheadline.weight(.semibold))
-                    Text("Find a book from the ISBN on its back").font(.caption).foregroundStyle(Color.ptMuted)
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    PTIconTile(systemImage: "barcode.viewfinder", size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Scan a Barcode").font(.ptSerif(.headline))
+                        Text("Find a book from the ISBN on its back").font(.caption).foregroundStyle(Color.ptMuted)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.ptMuted.opacity(0.7))
                 }
-                Spacer()
+                .padding(.vertical, 10)
+                BMRule()
             }
-            .padding(14)
-            .ptCard(cornerRadius: 18)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
@@ -77,8 +83,7 @@ struct BMFindPage: View {
     @ViewBuilder
     private func discover(_ picks: BMPicks) -> some View {
         if !picks.partnerPicks.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "\(picks.partnerName ?? "The other reader") loved", folio: "\(picks.partnerPicks.count)")
+            BMSection(title: "\(picks.partnerName ?? "The other reader") loved", folio: "\(picks.partnerPicks.count)") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(picks.partnerPicks) { pick in
@@ -102,14 +107,12 @@ struct BMFindPage: View {
             }
         }
         if !picks.authors.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "More by authors you read", folio: nil)
+            BMSection(title: "More by authors you read") {
                 BMChips(words: picks.authors) { query = $0 }
             }
         }
         if !picks.subjects.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "Subjects you like", folio: nil)
+            BMSection(title: "Subjects you like") {
                 BMChips(words: picks.subjects) { query = $0 }
             }
         }
@@ -129,7 +132,7 @@ struct BMFindPage: View {
             } else if reply.books.isEmpty {
                 PTEmpty.search(text: trimmed)
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 0) {
                     ForEach(reply.books, id: \.key) { hit($0) }
                 }
             }
@@ -142,13 +145,16 @@ struct BMFindPage: View {
     @ViewBuilder
     private func hit(_ hit: CatalogueHit) -> some View {
         let card = HStack(alignment: .top, spacing: 12) {
-            BMCover(urls: hit.coverURLs, title: hit.title, author: hit.author, width: 50)
+            BMCover(urls: hit.coverURLs, title: hit.title, author: hit.author, width: 48)
             VStack(alignment: .leading, spacing: 4) {
-                Text(hit.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(hit.title)
+                    .font(.ptSerif(.headline))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 Text(hit.author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
                 Text([hit.publishedYear.map { String($0) }, hit.totalPages.map { "\($0) pages" }].compactMap { $0 }
                         .joined(separator: " · "))
-                    .font(.caption2)
+                    .font(.ptFolio(.caption2))
                     .foregroundStyle(Color.ptMuted)
                 if let status = hit.status { BMStatusBadge(status: status) }
             }
@@ -156,28 +162,34 @@ struct BMFindPage: View {
         }
         if let pin = hit.userBookId {
             NavigationLink(value: BMDestination.book(.pin(pin))) {
-                card.padding(12).ptCard(cornerRadius: 16).contentShape(Rectangle())
+                VStack(spacing: 0) {
+                    card.padding(.vertical, 12)
+                    BMRule()
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
         } else {
-            HStack(alignment: .center, spacing: 8) {
-                card
-                Menu {
-                    ForEach(BMShelfStatus.allCases.filter { $0 != .abandoned }) { status in
-                        Button(status.label) { add(hit, as: status) }
+            VStack(spacing: 0) {
+                HStack(alignment: .center, spacing: 8) {
+                    card
+                    Menu {
+                        ForEach(BMShelfStatus.allCases.filter { $0 != .abandoned }) { status in
+                            Button(status.label) { add(hit, as: status) }
+                        }
+                    } label: {
+                        Image(systemName: adding.contains(hit.key) ? "ellipsis" : "plus")
+                            .font(.headline)
+                            .frame(width: 40, height: 40)
                     }
-                } label: {
-                    Image(systemName: adding.contains(hit.key) ? "ellipsis" : "plus")
-                        .font(.headline)
-                        .frame(width: 40, height: 40)
+                    .menuStyle(.button)
+                    .ptButtonStyle(prominent: true)
+                    .disabled(adding.contains(hit.key))
+                    .accessibilityLabel("Add \(hit.title) to a shelf")
                 }
-                .menuStyle(.button)
-                .ptButtonStyle(prominent: true)
-                .disabled(adding.contains(hit.key))
-                .accessibilityLabel("Add \(hit.title) to a shelf")
+                .padding(.vertical, 12)
+                BMRule()
             }
-            .padding(12)
-            .ptCard(cornerRadius: 16)
         }
     }
 

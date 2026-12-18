@@ -3,6 +3,8 @@ import SwiftUI
 /// The strip in the dock, above the tabs (`DockView`), while an audiobook is loaded: one surface with the tab bar.
 struct MiniPlayer: View {
     @ObservedObject var player: AudioPlayer
+    @EnvironmentObject private var library: LibraryStore
+    @State private var queue = AudioQueue.shared
     let onOpen: () -> Void
     // the same keys NowPlayingView and PlaybackSection bind — so a changed
     // interval retitles these icons even while playback (and its ticks) pause
@@ -30,6 +32,12 @@ struct MiniPlayer: View {
     /// Below this width — the folded dock, beside the tab you are on — four controls and a title don't fit: the skip
     /// buttons and the subtitle step aside, play/pause stays.
     private static let compactBelow: CGFloat = 340
+
+    /// What is next in line, said under the book when the queue has one: the next title, or how many are waiting.
+    private var queueLine: String? {
+        let titles = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0.title) })
+        return queue.summary(titles: titles)
+    }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -68,7 +76,7 @@ struct MiniPlayer: View {
                         Text(player.bookTitle)
                             .font(.ptSerif(.subheadline))
                             .lineLimit(1)
-                        if !compact, let line = subtitle {
+                        if !compact, let line = queueLine ?? subtitle {
                             Text(line)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

@@ -138,6 +138,25 @@ final class ReaderModel: ObservableObject {
         nightNow = night
         if settings.autoNight { applySettings() }
     }
+
+    /// Night Light's schedule, looked at while the reader is open: inside its window the page takes the warmth and
+    /// the dimming, and outside it the light is given back — unless the schedule is off, or the reader turned the
+    /// light by hand that day (the schedule stands aside for the rest of it). Following the sun, today's sunset
+    /// and sunrise at the phone's own place are the window, asked for once a day (`SunWatch`), and the times set
+    /// stand on a day without them. A book with a look of its own keeps its own schedule.
+    func refreshNightLight() {
+        let now = Date()
+        let schedule = settings.nightLightSchedule
+        // following the sun looks at today's sun: its sunset and sunrise, or the times set when the day has none
+        if schedule == .sun { SunWatch.shared.look() }
+        guard let lit = NightLight.scheduleNow(schedule, from: settings.nightLightFrom, to: settings.nightLightTo,
+                                              sun: SunWatch.shared.sun, pausedDay: settings.nightLightPausedDay,
+                                              today: NightLight.day(now), minute: NightLight.minute(now)) else { return }
+        guard lit != settings.nightLight else { return }
+        var next = settings
+        next.setScheduledNightLight(lit)
+        settings = next
+    }
     private var inputTokens: Set<InputObservableToken> = []
     /// Every page turn used to re-encode and rewrite the whole catalogue
     /// JSON — a disk write per page. Coalesced here and flushed on close.
@@ -175,6 +194,8 @@ final class ReaderModel: ObservableObject {
     /// the list, a highlight merged in.
     private var stored: Book
     private var libraryChanges: AnyCancellable?
+    /// Following the sun has found today's sunset and sunrise (or found none): the page looks at its light again.
+    private var sunChanges: AnyCancellable?
     /// `open()` is under way: the Reading tab starts it again on every return, and two at once built two navigators.
     private var opening = false
 
@@ -222,6 +243,9 @@ final class ReaderModel: ObservableObject {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.libraryChanged() }
+        sunChanges = NotificationCenter.default.publisher(for: SunWatch.changed)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshNightLight() }
     }
 
     /// Writes what this reader changed to the library, and takes in whatever changed there meanwhile.
@@ -1471,6 +1495,8 @@ final class ReaderModel: ObservableObject {
         readAloud?.setRate(settings.speechRate)
         readAloud?.setVoice(settings.voiceIdentifier)
         readAloud?.setHighlights(settings.highlights)
+        // a schedule set, or its window moved, lights the page at once when the reader is inside it
+        refreshNightLight()
     }
 
     // MARK: - This book's own look

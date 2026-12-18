@@ -73,9 +73,16 @@ final class AppRouter {
     /// edge, with its tools at the bottom: nothing floats over it either.
     var playerOpen: Bool { tab == .reading && reading == nil && PlaybackCoordinator.shared.player != nil }
 
-    /// Which of BookMaster's pages its tab shows, and what has been opened below it (a book, a series…).
-    var bmPage: BMPage = .today
+    /// The BookMaster tab's stack: its contents (the reading year's cover and chapters) at the root, then the chapter
+    /// on screen and what has been opened below it (a book, a series…).
     var bmPath: [BMDestination] = []
+    /// The chapter on screen: the last chapter on the tab's stack, nil while the contents is showing.
+    var bmPage: BMPage? {
+        for destination in bmPath.reversed() {
+            if case let .chapter(page) = destination { return page }
+        }
+        return nil
+    }
 
     /// The tab a book was opened from: leaving the book goes back there (it always went to the Library, from the
     /// Reading tab's list too).
@@ -94,10 +101,16 @@ final class AppRouter {
         tab = .reading
     }
 
-    /// The BookMaster tab, at `page` — and, with `then`, at what lies below it (a book's page on the shelf).
+    /// The BookMaster tab, at a chapter of the reading year (`page`) — and, with `then`, at what lies below it (a book's
+    /// page on the shelf).
     func showBookMaster(_ page: BMPage, then path: [BMDestination] = []) {
-        bmPage = page
-        bmPath = path
+        bmPath = [.chapter(page)] + path
+        tab = .bookmaster
+    }
+
+    /// The BookMaster tab, at its contents — the year book's cover and the chapters.
+    func showBookMasterContents() {
+        bmPath = []
         tab = .bookmaster
     }
 
@@ -337,6 +350,7 @@ final class AppRouter {
     /// or open from it is put away first.
     func putAway(_ id: UUID) {
         if PlaybackCoordinator.shared.bookID == id { PlaybackCoordinator.shared.stop() }
+        AudioQueue.shared.drop(id)
         ReadAloudHost.shared.stop(bookID: id)
         if reading?.id == id { reading = nil }
         if detail?.id == id { detail = nil }

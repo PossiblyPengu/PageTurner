@@ -203,7 +203,11 @@ struct ReaderView: View {
             .task {
                 await model.open()
                 // coming back to the tab starts a new sitting; beginSession is a no-op while one runs
-                if model.phase == .ready { model.beginSession() }
+                if model.phase == .ready {
+                    model.beginSession()
+                    // Night Light's schedule, looked at as the page opens: lit inside its window, given back outside it
+                    model.refreshNightLight()
+                }
             }
             .onChange(of: model.settings) { _, _ in model.applySettings() }
             .onChange(of: model.settings.keepAwake) { _, _ in keepAwake(true) }
@@ -219,6 +223,15 @@ struct ReaderView: View {
                     try? await Task.sleep(for: .seconds(300))
                     guard !Task.isCancelled else { break }
                     model.refreshNight()
+                }
+            }
+            // Night Light's schedule, looked at every half minute while the reader is open: the page lights inside its
+            // window and gives the light back outside it
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(30))
+                    guard !Task.isCancelled else { break }
+                    model.refreshNightLight()
                 }
             }
             .onAppear {

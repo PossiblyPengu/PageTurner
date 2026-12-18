@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// The BookMaster tab: every BookMaster page, drawn natively from what the bridge answers (`BMNative.swift`,
-/// `BookMasterPages.swift`), behind **one** menu — the title, which names the page on screen (`BMPage`). A book, a
-/// series, the notifications, the badges and the quotes open below a page (`AppRouter.bmPath`). Only the chat is still
-/// BookMaster's own page (`BMChatScreen`): Quest Log's room in it is Quest Log's encrypted page, and the app holds no
-/// keys. ReadiLeaf draws what is around a page: the tab bar, the notifications bell, Kindred and Quest Log, Settings.
+/// The BookMaster tab — the reader's reading year, bound as a book: its contents at the root (the year book's cover
+/// and its chapters) and, opened from there, a page for each chapter (`BMPage`), drawn natively from what the bridge
+/// answers (`BMNative.swift`, `BookMasterPages.swift`). A book, a series, the notifications, the badges and the quotes
+/// open below a chapter (`AppRouter.bmPath` of `BMDestination`). The title names the chapter on screen in a menu of the
+/// contents and the chapters; only the chat is still BookMaster's own page (`BMChatScreen`): Quest Log's room in it is
+/// Quest Log's encrypted page, and the app holds no keys. ReadiLeaf draws what is around a page: the tab bar, the
+/// notifications bell, Kindred and Quest Log, Settings.
 struct BookMasterTabView: View {
     @Environment(AppRouter.self) private var router
     private let bookMaster = BookMaster.shared
@@ -15,16 +17,16 @@ struct BookMasterTabView: View {
         NavigationStack(path: $router.bmPath) {
             Group {
                 if bookMaster.isLinked {
-                    page(router.bmPage).id(router.bmPage)
+                    BMContentsPage()
                 } else {
                     ScrollView { BMLinkPrompt().padding(16).ptReadableWidth() }
                         .ptPage()
                 }
             }
-            .navigationTitle(router.bmPage.title)
+            .navigationTitle(router.bmPage?.title ?? "Contents")
             .navigationBarTitleDisplayMode(.inline)
-            // inline below the pages too: a pushed page left on the automatic mode drew its large title over its own content
-            // (a series' "Series", "Badges"), since BMPageScroll's content starts under the inline bar
+            // inline below the chapters too: a pushed page left on the automatic mode drew its large title over its own
+            // content (a series' "Series", "Badges"), since BMPageScroll's content starts under the inline bar
             .navigationDestination(for: BMDestination.self) { destination(for: $0).navigationBarTitleDisplayMode(.inline) }
             .toolbar { barItems }
         }
@@ -47,6 +49,7 @@ struct BookMasterTabView: View {
     @ViewBuilder
     private func destination(for destination: BMDestination) -> some View {
         switch destination {
+        case let .chapter(chapter): page(chapter)
         case let .book(key): BMBookScreen(key: key)
         case let .series(id): BMSeriesScreen(id: id)
         case .inbox: BMInboxView()
@@ -56,7 +59,8 @@ struct BookMasterTabView: View {
         }
     }
 
-    /// The notifications bell and the other apps; the page menu as the title; Settings. The same on every page.
+    /// The notifications bell and the other apps; the contents and the chapters as the title; Settings. The same on
+    /// every page.
     @ToolbarContentBuilder
     private var barItems: some ToolbarContent {
         if bookMaster.isLinked {
@@ -85,18 +89,25 @@ struct BookMasterTabView: View {
         SettingsToolbarItem(router: router)
     }
 
-    /// Every BookMaster page, once: the title says which is on screen. Choosing one goes to its top.
+    /// The reading year's contents and its chapters, once: the title says which is on screen. Choosing one opens it; the
+    /// contents goes back to the year book's cover.
     private var pageMenu: some View {
         Menu {
+            Button { router.showBookMasterContents() } label: {
+                if router.bmPage == nil {
+                    Label("Contents", systemImage: "checkmark")
+                } else {
+                    Label("Contents", systemImage: "book.closed")
+                }
+            }
+            Divider()
             ForEach(BMPage.allCases) { page in
-                Button {
-                    router.bmPath = []
-                    router.bmPage = page
-                } label: {
+                Button { router.showBookMaster(page) } label: {
+                    let chapter = "\(BMChapter.roman(BMChapter.number(of: page))) · \(page.title)"
                     if page == router.bmPage {
-                        Label(page.title, systemImage: "checkmark")
+                        Label(chapter, systemImage: "checkmark")
                     } else {
-                        Label(page.title, systemImage: page.symbol)
+                        Label(chapter, systemImage: page.symbol)
                     }
                 }
             }
@@ -106,13 +117,13 @@ struct BookMasterTabView: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(router.bmPage.title).font(.headline)
+                Text(router.bmPage?.title ?? "Contents").font(.headline)
                 Image(systemName: "chevron.down").font(.caption.weight(.bold))
             }
             .foregroundStyle(.primary)
         }
-        .accessibilityLabel("BookMaster page")
-        .accessibilityValue(router.bmPage.title)
+        .accessibilityLabel("BookMaster chapter")
+        .accessibilityValue(router.bmPage?.title ?? "Contents")
     }
 }
 

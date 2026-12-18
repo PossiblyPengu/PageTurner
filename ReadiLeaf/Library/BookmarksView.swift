@@ -1,10 +1,12 @@
 import ReadiumShared
 import SwiftUI
 
-/// Every bookmark in every book, newest first — the places marked while reading, from one screen. A row says which
-/// book it is in, the chapter it marks, a line of the page it keeps and when it was made: tapping one opens the book
-/// there, swiping one away forgets it. The bookmarks themselves are the ones each book already keeps
-/// (`Book.bookmarks`), so the list is only a view of them.
+/// Every bookmark in every book, newest first — the places marked while reading and the moments marked while
+/// listening, from one screen. A row says which book it is in, the chapter it marks and when it was made: a page's
+/// keeps a line of it, an audiobook's wears a headphones mark with its chapter and time. Tapping a bookmark opens
+/// the book there — the player, for an audiobook's, playing from that moment — and swiping one away forgets it.
+/// The bookmarks themselves are the ones each book already keeps (`Book.bookmarks`), so the list is only a view of
+/// them.
 struct BookmarksView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
@@ -110,10 +112,19 @@ struct BookmarksView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text(item.bookmark.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.ptMuted)
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        // an audiobook's moment wears the headphones mark its book does
+                        if item.bookmark.audioPosition != nil {
+                            Image(systemName: "headphones")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.ptMuted)
+                                .accessibilityLabel("Audiobook")
+                        }
+                        Text(item.bookmark.title)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.ptMuted)
+                            .lineLimit(1)
+                    }
                     if let line = line(item.bookmark) {
                         Text(line)
                             .font(.callout)
@@ -138,12 +149,14 @@ struct BookmarksView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the book at this bookmark")
+        .accessibilityHint(item.bookmark.audioPosition != nil
+                           ? "Opens the player at this bookmark" : "Opens the book at this bookmark")
     }
 
     /// The line the bookmark marks — the locator's own text, when the reader kept one.
     private func line(_ bookmark: Bookmark) -> String? {
-        guard let locator = try? Locator(jsonString: bookmark.locatorJSON) else { return nil }
+        guard !bookmark.locatorJSON.isEmpty,
+              let locator = try? Locator(jsonString: bookmark.locatorJSON) else { return nil }
         let text = [locator.text.before, locator.text.highlight, locator.text.after]
             .compactMap { $0 }
             .joined(separator: " ")
@@ -160,16 +173,30 @@ struct BookmarksView: View {
         return "\(date) · \(percent)% through"
     }
 
-    /// Open the book at the bookmark — whatever shows this (the library's sheet, Settings) is put away first, so the
-    /// reader is what comes up.
+    /// Open the bookmark — whatever shows this (the library's sheet, Settings) is put away first, so the reader or
+    /// the player is what comes up. An audiobook's bookmark opens the player at its moment and plays from there,
+    /// never the reader; a Drive audiobook streams from that moment.
     private func open(_ item: Item) {
-        OpenAt.request(item.bookmark.locatorJSON, for: item.book.id)
-        // a book already open is closed first, so the reader that opens reads the request
-        if router.reading?.id == item.book.id { router.reading = nil }
+        let book = library.books.first { $0.id == item.book.id } ?? item.book
+        if book.isAudio {
+            if let moment = item.bookmark.audioPosition, !library.hasNoFile(book) {
+                AudioStartAt.request(moment: moment, for: book.id)
+            }
+        } else {
+            OpenAt.request(item.bookmark.locatorJSON, for: book.id)
+        }
+        // a book already open is closed first, so the reader or player that opens takes the request
+        if router.reading?.id == book.id { router.reading = nil }
         router.showSettings = false
         // a pushed page is left behind as well as the sheet it may be in
         dismiss()
-        DispatchQueue.main.async { router.openAfterDismissing(item.book, library: library) }
+        DispatchQueue.main.async {
+            if book.isAudio, library.inCloud.contains(book.id), !library.hasNoFile(book) {
+                router.stream(book, library: library)
+            } else {
+                router.openAfterDismissing(book, library: library)
+            }
+        }
     }
 
     /// Forget one bookmark: it goes from the book that kept it, and from this list with it.

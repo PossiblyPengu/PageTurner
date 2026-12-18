@@ -63,9 +63,10 @@ struct QuickLightSheet: View {
                 }
             }
         }
-        // the sheet is as tall as the rows it shows: two switches with Night Light off, and room for the warmth and
-        // dim sliders when it is on
-        .presentationDetents([.height(settings.nightLight ? 440 : 300)])
+        // the sheet is as tall as the rows it shows: two switches with Night Light off, room for the warmth and dim
+        // sliders when it is on, and for the schedule's two times when that is on
+        .presentationDetents([.height(CGFloat(NightLight.sheetHeight(nightLight: settings.nightLight,
+                                                                 schedule: settings.nightLightSchedule != .off)))])
         .presentationDragIndicator(.visible)
     }
 }

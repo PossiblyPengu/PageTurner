@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Series — every series either reader is part-way through, with how far this reader has got; a new one is made here.
+/// Series — every series either reader is part-way through, drawn as a page of the almanac, with how far this reader has
+/// got; a new one is made here.
 struct BMSeriesPage: View {
     @Environment(AppRouter.self) private var router
     @State private var series: [BMSeries]?
@@ -9,7 +10,8 @@ struct BMSeriesPage: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(chapter: .series, title: "Series", deck: "The series you are part-way through, in order.",
+                     refresh: load) {
             Button { making = true } label: {
                 Label("New Series", systemImage: "plus").frame(maxWidth: .infinity)
             }
@@ -22,7 +24,7 @@ struct BMSeriesPage: View {
                         Text("Make one, then file the books of it from your shelf in order.")
                     }
                 } else {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 0) {
                         ForEach(series) { card($0) }
                     }
                 }
@@ -54,28 +56,33 @@ struct BMSeriesPage: View {
 
     private func card(_ series: BMSeries) -> some View {
         NavigationLink(value: BMDestination.series(series.id)) {
-            HStack(spacing: 14) {
-                PTIconTile(systemImage: "square.stack.fill", size: 40)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(series.name).font(.headline).multilineTextAlignment(.leading)
-                    if let author = series.author, !author.isEmpty {
-                        Text(author).font(.caption).foregroundStyle(Color.ptMuted)
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
+                    PTIconTile(systemImage: "square.stack.fill", size: 40)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(series.name).font(.ptSerif(.headline)).multilineTextAlignment(.leading)
+                        if let author = series.author, !author.isEmpty {
+                            Text(author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
+                        }
+                        PTRibbon(fraction: series.length > 0 ? Double(series.read) / Double(series.length) : 0)
+                        Text(series.progressLabel).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
                     }
-                    PTRibbon(fraction: series.length > 0 ? Double(series.read) / Double(series.length) : 0)
-                    Text(series.progressLabel).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.ptMuted.opacity(0.7))
                 }
-                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(Color.ptMuted)
+                .padding(.vertical, 12)
+                BMRule()
             }
-            .padding(14)
-            .ptCard(cornerRadius: 18)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
     }
 }
 
-/// One series, in order: what is next, then every book with where this reader has it. Books from the shelf are filed
-/// into it here, and taken out again.
+/// One series, in order, drawn as a page of the almanac: what is next, then every book with where this reader has it.
+/// Books from the shelf are filed into it here, and taken out again.
 struct BMSeriesScreen: View {
     let id: String
     @State private var detail: BMSeriesDetail?
@@ -85,9 +92,11 @@ struct BMSeriesScreen: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(above: "Series", title: detail?.series.name ?? "Series",
+                     deck: detail.flatMap { $0.series.author.flatMap { $0.isEmpty ? nil : $0 } },
+                     folio: detail?.progressLabel, refresh: load) {
             if let detail {
-                hero(detail)
+                PTRibbon(fraction: detail.fraction)
                 if let next = detail.next { nextUp(next) }
                 books(detail)
                 Button { filing = true } label: {
@@ -118,39 +127,22 @@ struct BMSeriesScreen: View {
         }
     }
 
-    private func hero(_ detail: BMSeriesDetail) -> some View {
-        let series = detail.series
-        return VStack(alignment: .leading, spacing: 8) {
-            PTEyebrow("Series", colour: .white.opacity(0.92))
-            Text(series.name).font(.ptDisplay(.title)).fixedSize(horizontal: false, vertical: true)
-            if let author = series.author, !author.isEmpty {
-                Text(author).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
-            }
-            PTRibbon(fraction: detail.fraction, onHero: true)
-                .padding(.top, 4)
-            Text(detail.progressLabel).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
-        }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .ptHero(cornerRadius: 26)
-    }
-
     private func nextUp(_ entry: BMSeriesDetail.Entry) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: "Next up", folio: entry.position.map { "No. \($0)" })
+        BMSection(title: "Next up", folio: entry.position.map { "No. \($0)" }) {
             NavigationLink(value: BMDestination.book(entry.key)) {
-                HStack(spacing: 14) {
-                    BMCover(urls: entry.coverURLs, title: entry.title, author: entry.author, width: 64)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.title).font(.headline).multilineTextAlignment(.leading)
-                        if let author = entry.author { Text(author).font(.caption).foregroundStyle(Color.ptMuted) }
-                        if let status = entry.status { BMStatusBadge(status: status) }
+                VStack(spacing: 0) {
+                    HStack(spacing: 14) {
+                        BMCover(urls: entry.coverURLs, title: entry.title, author: entry.author, width: 60)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(entry.title).font(.ptSerif(.headline)).multilineTextAlignment(.leading)
+                            if let author = entry.author { Text(author).font(.caption).foregroundStyle(Color.ptMuted) }
+                            if let status = entry.status { BMStatusBadge(status: status) }
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 12)
+                    BMRule()
                 }
-                .padding(14)
-                .ptCard(cornerRadius: 18)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
@@ -158,31 +150,35 @@ struct BMSeriesScreen: View {
     }
 
     private func books(_ detail: BMSeriesDetail) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: "In order", folio: "\(detail.books.count)")
+        BMSection(title: "In order", folio: "\(detail.books.count)") {
             ForEach(detail.books) { entry in
                 NavigationLink(value: BMDestination.book(entry.key)) {
-                    HStack(spacing: 12) {
-                        Text(entry.position.map { String($0) } ?? "–")
-                            .font(.ptFolio(.headline))
-                            .foregroundStyle(Color.ptAccent)
-                            .frame(width: 28)
-                        BMCover(urls: entry.coverURLs, title: entry.title, author: entry.author, width: 40)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                            HStack(spacing: 6) {
-                                if let status = entry.status {
-                                    BMStatusBadge(status: status)
-                                } else {
-                                    Text("Not on your shelf").font(.caption2).foregroundStyle(Color.ptMuted)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Text(entry.position.map { String($0) } ?? "–")
+                                .font(.ptFolio(.headline))
+                                .foregroundStyle(Color.ptAccent)
+                                .frame(width: 28)
+                            BMCover(urls: entry.coverURLs, title: entry.title, author: entry.author, width: 40)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.title)
+                                    .font(.ptSerif(.subheadline))
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                HStack(spacing: 6) {
+                                    if let status = entry.status {
+                                        BMStatusBadge(status: status)
+                                    } else {
+                                        Text("Not on your shelf").font(.caption2).foregroundStyle(Color.ptMuted)
+                                    }
+                                    if let rating = entry.rating, entry.status == "read" { BMStars(rating: rating, size: 9) }
                                 }
-                                if let rating = entry.rating, entry.status == "read" { BMStars(rating: rating, size: 9) }
                             }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .padding(.vertical, 10)
+                        BMRule()
                     }
-                    .padding(10)
-                    .ptCard(cornerRadius: 14)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// BookMaster's shelf, drawn here: the copy the app keeps (`BookMaster.shelfRows`), filtered, searched and ordered as
-/// BookMaster's library page is (`BMShelfView`). Every row opens its own page (`BMBookScreen`); its hold menu reads it
-/// here when this iPhone has it, moves it to another shelf, puts it on Up next, or takes it off.
+/// BookMaster's shelf, drawn here as a page of the almanac: the copy the app keeps (`BookMaster.shelfRows`), filtered,
+/// searched and ordered as BookMaster's library page is (`BMShelfView`). Every entry opens its own page (`BMBookScreen`);
+/// its hold menu reads it here when this iPhone has it, moves it to another shelf, puts it on Up next, or takes it off.
 struct BMShelfPage: View {
     @EnvironmentObject private var library: LibraryStore
     @State private var filter: BMShelfView.Filter = .all
@@ -18,7 +18,9 @@ struct BMShelfPage: View {
     var body: some View {
         let rows = bookMaster.shelfRows
         let shown = BMShelfView.rows(rows, filter: filter, query: query, order: order)
-        BMPageScroll(refresh: { _ = await bookMaster.pullShelf(into: library) }) {
+        BMPageScroll(chapter: .shelf, title: "Shelf", deck: "Every book you keep, from want to read to set aside.",
+                     folio: rows.isEmpty ? nil : "\(rows.count) books",
+                     refresh: { _ = await bookMaster.pullShelf(into: library) }) {
             controls(BMShelfView.counts(rows))
             if rows.isEmpty {
                 PTEmpty {
@@ -31,7 +33,7 @@ struct BMShelfPage: View {
                 PTEmpty.search(text: query)
                     .padding(.top, 30)
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 0) {
                     ForEach(shown) { row in
                         rowView(row)
                     }
@@ -90,8 +92,9 @@ struct BMShelfPage: View {
     }
 }
 
-/// Together: the other reader — what they are reading and their year — the suggestions waiting on you, each answered
-/// here (Add to Want to Read puts it on your shelf), the ones you sent, their shelf, and the latest from the suite.
+/// Together — the other reader, drawn as a page of the almanac: what they are reading and their year, the suggestions
+/// waiting on you (each answered here, Add to Want to Read putting it on your shelf), the ones you sent, their shelf, and
+/// the latest from the suite.
 struct BMTogetherPage: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(AppRouter.self) private var router
@@ -103,7 +106,8 @@ struct BMTogetherPage: View {
     private let inbox = BMInboxStore.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(chapter: .together, title: "Together",
+                     deck: "The other reader, what they suggest and what they are reading.", refresh: load) {
             if let together {
                 partner(together.partner)
                 suggestions(together.nudges)
@@ -130,53 +134,36 @@ struct BMTogetherPage: View {
         }
     }
 
-    /// The other reader on the poured surface: who, whether they are here now, and what they are reading.
+    /// The other reader: who, whether they are here now, and what they are reading.
     @ViewBuilder
     private func partner(_ partner: BMPartner?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTEyebrow(partner == nil ? "Together" : "Reading with", colour: .white.opacity(0.92))
+        BMSection(title: partner?.name ?? "No reading partner yet", folio: partner?.online == true ? "Online" : nil) {
             if let partner {
-                HStack(spacing: 8) {
-                    Text(partner.name).font(.ptDisplay(.largeTitle))
-                    Circle()
-                        // on the pour everything is white: lit while they are here, faded while they are away
-                        .fill(partner.online ? Color.white : Color.white.opacity(0.35))
-                        .shadow(color: partner.online ? .white.opacity(0.7) : .clear, radius: 4)
-                        .frame(width: 10, height: 10)
-                        .accessibilityLabel(partner.online ? "Online" : "Away")
-                }
                 if let reading = partner.reading {
                     let percent = BMPercent.label(BMPercent.through(currentPage: nil, totalPages: nil,
                                                                   percent: reading.percent, audio: reading.format == "audio"))
                     Text("\(reading.format == "audio" ? "Listening to" : "Reading") \(reading.title)\(percent.map { " · \($0)" } ?? "")")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.92))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let theirs {
                     Text("\(theirs.booksThisYear) books · \(BMNumber.grouped(theirs.pagesThisYear)) pages this year")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(Color.ptMuted)
                 }
             } else {
-                Text("No reading partner yet").font(.ptDisplay(.title))
                 Text("When someone joins you on BookMaster, their reading and suggestions show up here.")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(Color.ptMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .ptHero(cornerRadius: 26)
     }
 
     @ViewBuilder
     private func suggestions(_ nudges: [BMNudge]) -> some View {
         if !nudges.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "Suggested for you", folio: "\(nudges.count)")
+            BMSection(title: "Suggested for you", folio: "\(nudges.count)") {
                 ForEach(nudges) { nudge in
                     suggestion(nudge)
                 }
@@ -191,10 +178,10 @@ struct BMTogetherPage: View {
             + CoverLinks.isbn(nudge.isbn) + CoverLinks.openLibraryWork(nudge.openLibraryId)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                BMCover(urls: urls, title: nudge.title, author: nudge.author, width: 54)
+                BMCover(urls: urls, title: nudge.title, author: nudge.author, width: 50)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(nudge.title).font(.headline).lineLimit(2)
-                    if let author = nudge.author { Text(author).font(.subheadline).foregroundStyle(Color.ptMuted) }
+                    Text(nudge.title).font(.ptSerif(.headline)).lineLimit(2).multilineTextAlignment(.leading)
+                    if let author = nudge.author { Text(author).font(.caption).foregroundStyle(Color.ptMuted) }
                     Text("From \(nudge.fromName)").font(.caption).foregroundStyle(Color.ptMuted)
                     if let note = nudge.note, !note.isEmpty {
                         Text("“\(note)”")
@@ -217,9 +204,9 @@ struct BMTogetherPage: View {
             }
             .disabled(busy)
             .opacity(busy ? 0.6 : 1)
+            BMRule()
         }
-        .padding(14)
-        .ptCard(cornerRadius: 20)
+        .padding(.top, 10)
     }
 
     /// Accepting shelves the book on Want to read (BookMaster does it) and pulls the shelf so it is there at once;
@@ -241,19 +228,20 @@ struct BMTogetherPage: View {
     @ViewBuilder
     private func sent(_ sent: [BMSentNudge]) -> some View {
         if !sent.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "You suggested", folio: "\(sent.count)")
+            BMSection(title: "You suggested", folio: "\(sent.count)") {
                 ForEach(sent) { nudge in
-                    HStack(spacing: 10) {
-                        Image(systemName: "paperplane").foregroundStyle(Color.ptAccent)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(nudge.title).font(.subheadline.weight(.semibold))
-                            Text("Waiting on \(nudge.toName)").font(.caption).foregroundStyle(Color.ptMuted)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "paperplane").foregroundStyle(Color.ptAccent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(nudge.title).font(.ptSerif(.headline)).lineLimit(2)
+                                Text("Waiting on \(nudge.toName)").font(.caption).foregroundStyle(Color.ptMuted)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .padding(.vertical, 10)
+                        BMRule()
                     }
-                    .padding(12)
-                    .ptCard(cornerRadius: 14)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -271,8 +259,7 @@ struct BMTogetherPage: View {
     }
 
     private func strip(_ title: String, _ books: [BMTheirBook]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: title, folio: "\(books.count)")
+        BMSection(title: title, folio: "\(books.count)") {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(books) { book in
@@ -303,26 +290,25 @@ struct BMTogetherPage: View {
     private var latest: some View {
         let items = Array(inbox.items.prefix(4))
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    PTRunningHead(title: "Latest", folio: nil)
-                    Spacer()
-                    NavigationLink(value: BMDestination.inbox) { Text("See All").font(.footnote.weight(.semibold)) }
-                }
+            BMSection(title: "Latest", action: {
+                NavigationLink(value: BMDestination.inbox) { Text("See All").font(.footnote.weight(.semibold)) }
+            }) {
                 ForEach(items) { item in
                     Button { router.open(item) } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            BMDot(tone: BMSuite.dotTone(forApp: item.app), size: 8)
-                                .opacity(item.read ? 0 : 1)
-                                .padding(.top, 5)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title).font(.subheadline.weight(item.read ? .regular : .semibold))
-                                Text(item.body).font(.footnote).foregroundStyle(Color.ptMuted).lineLimit(2)
+                        VStack(spacing: 0) {
+                            HStack(alignment: .top, spacing: 10) {
+                                BMDot(tone: BMSuite.dotTone(forApp: item.app), size: 8)
+                                    .opacity(item.read ? 0 : 1)
+                                    .padding(.top, 5)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).font(.subheadline.weight(item.read ? .regular : .semibold))
+                                    Text(item.body).font(.footnote).foregroundStyle(Color.ptMuted).lineLimit(2)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            .padding(.vertical, 10)
+                            BMRule()
                         }
-                        .padding(12)
-                        .ptCard(cornerRadius: 14)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle())
@@ -333,51 +319,32 @@ struct BMTogetherPage: View {
     }
 }
 
-/// The phone's own reading figures — the ones the Reading tab shows, which never leave it (`ReadingLog`) — below the
-/// Progress page, beside BookMaster's.
+/// The phone's own reading figures — the ones the Reading tab shows, which never leave it (`ReadingLog`) — as a page of
+/// the almanac, beside BookMaster's.
 struct BMPhoneStatsPage: View {
     @ObservedObject private var log = ReadingLog.shared
 
     private var stats: ReadingStats { log.stats }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                // the day against its goal, the streak and the week — the card the Reading tab shows, with the goals
-                // it sets and the fuller sheet behind it
-                ReadingGoalCard()
-                figures
-                chart
-                books
-            }
-            .padding(18)
-            .ptReadableWidth()
+        BMPageScroll(above: "Progress", title: "On This iPhone",
+                     deck: "The reading kept on this phone, from the Reading tab’s own log.", refresh: {}) {
+            // the day against its goal, the streak and the week — the card the Reading tab shows, with the goals it
+            // sets and the fuller sheet behind it
+            ReadingGoalCard()
+            figures
+            chart
+            books
         }
-        .ptPage()
-        .ptSoftScrollEdges()
     }
 
     /// The week, all time and the best run.
     private var figures: some View {
-        HStack(spacing: 12) {
-            figure("This week", ReadingStats.duration(minutes: stats.minutesLast7Days))
-            figure("All time", ReadingStats.duration(minutes: stats.minutesTotal))
-            figure("Best", stats.longestStreak == 1 ? "1 day" : "\(stats.longestStreak) days")
+        HStack(alignment: .top, spacing: 12) {
+            BMFigure(title: "This week", value: ReadingStats.duration(minutes: stats.minutesLast7Days))
+            BMFigure(title: "All time", value: ReadingStats.duration(minutes: stats.minutesTotal))
+            BMFigure(title: "Best", value: stats.longestStreak == 1 ? "1 day" : "\(stats.longestStreak) days")
         }
-    }
-
-    private func figure(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(Color.ptMuted)
-            Text(value)
-                .font(.ptFolio(.headline))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .ptCard(cornerRadius: 16)
-        .accessibilityElement(children: .combine)
     }
 
     /// The fortnight, oldest first, today last — or a word where there is nothing to chart yet.
@@ -390,18 +357,16 @@ struct BMPhoneStatsPage: View {
         let total = days.reduce(0) { $0 + $1.minutes }
         let read = days.filter { $0.minutes >= ReadingStats.streakMinutes }.count
         if total <= 0 || days.isEmpty {
-            VStack(spacing: 6) {
-                Text("Nothing Charted Yet").font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Nothing Charted Yet").font(.ptSerif(.headline))
                 Text("Read a little, and the last 14 days fill in here.")
                     .font(.footnote)
                     .foregroundStyle(Color.ptMuted)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 26)
-            .ptCard(cornerRadius: 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "Last 14 days", folio: read == 1 ? "1 day" : "\(read) days")
+            BMSection(title: "Last 14 days", folio: read == 1 ? "1 day" : "\(read) days") {
                 HStack(alignment: .bottom, spacing: 6) {
                     ForEach(days) { day in
                         VStack(spacing: 4) {
@@ -416,8 +381,7 @@ struct BMPhoneStatsPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .bottom)
-                .padding(12)
-                .ptCard(cornerRadius: 18)
+                .padding(.top, 10)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Last 14 days: \(ReadingStats.duration(minutes: total))")
             }
@@ -428,22 +392,22 @@ struct BMPhoneStatsPage: View {
     @ViewBuilder
     private var books: some View {
         if !stats.perBook.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "Your books", folio: "\(stats.perBook.count)")
+            BMSection(title: "Your books", folio: "\(stats.perBook.count)") {
                 ForEach(stats.perBook.prefix(8)) { total in
-                    HStack(spacing: 10) {
-                        Image(systemName: total.audio ? "headphones" : "book")
-                            .font(.caption)
-                            .foregroundStyle(Color.ptMuted)
-                        Text(total.title).font(.subheadline).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(ReadingStats.duration(minutes: total.minutes))
-                            .font(.ptFolio(.caption))
-                            .foregroundStyle(Color.ptMuted)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 10) {
+                            Image(systemName: total.audio ? "headphones" : "book")
+                                .font(.caption)
+                                .foregroundStyle(Color.ptMuted)
+                            Text(total.title).font(.ptSerif(.subheadline)).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(ReadingStats.duration(minutes: total.minutes))
+                                .font(.ptFolio(.caption))
+                                .foregroundStyle(Color.ptMuted)
+                        }
+                        .padding(.vertical, 10)
+                        BMRule()
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .ptCard(cornerRadius: 14)
                 }
             }
         }

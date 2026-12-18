@@ -289,12 +289,25 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `ReadiLeaf/DESIGN.md` lists
   them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).
   New motion is added there, not as a `withAnimation` or `#available` at a call site.
+- **The wall gathers its series by itself** (`SeriesShelf.gathered`, Linux-checked; on under `libraryGroupSeries`):
+  every series of more than one volume stands under its own name, in reading order with what is next, and the books
+  outside such a series follow under **Other books**, in the sort chosen; a series of a single volume is no group to make.
+  The sort menu's **Group by Series** turns it off and on; the Series shelf and the Series sort show the same groups
+  (the Series shelf, single volumes too), and a shelf put in **Your Order** is never gathered — the order arranged is the
+  one shown. Only a search or an author's books hide it, as they filter. Held, a series' heading offers **Queue the
+  Series**: the series' audiobooks on the phone, not yet finished, go on the audio queue in reading order (`SeriesShelf.queueable`,
+  `AudioQueueOrder.addingSeries`), after anything already waiting — when two or more audiobooks of the series are on the phone.
 - Fewer places, not fewer things (the UX pass of Nov 2026 — keep it that way when adding): three tabs (Read, Library,
-  BookMaster), each a wall of covers. The library has three layouts behind the sort menu (`LibraryLayout` in
-  `Library/BookcaseView.swift`, remembered under `libraryLayout`, with the old `libraryListView` read until one is
-  chosen): covers, one book per line, and a **bookcase** (`BookcaseView.swift`) — each book a spine in its cover's most
+  BookMaster), each a wall of covers. The library has three layouts in the sort menu's own **Layout** menu, named as it
+  stands (`Layout: Covers`; `LibraryLayout` in `Library/BookcaseView.swift`, remembered under `libraryLayout`, with the old
+  `libraryListView` read until one is chosen; the choices are buttons in a submenu of their own, so the bookcase can be
+  turned on from the sort menu): covers, one book per line, and a **bookcase**
+  (`BookcaseView.swift`) — each book a spine in its cover's most
   prominent colour (`SpineTone`) or its jacket's cloth, title and author running down it, standing on paper shelves that
-  wrap to the width (`BookGrid.bookcaseRows`). A spine tapped pulls its book out under that shelf as `BookcasePullout`
+  wrap to the width (`BookGrid.bookcaseRows`). A spine wears the book's short marks at its head in its own ink
+  (`SpineMarks`: headphones for an audiobook, a cloud for a Drive book, a quiet archive box for a removed file, a quiet
+  closed book for one set aside), a finished book's white bloom at its foot, and its title between the two — never across
+  them. A spine tapped pulls its book out under that shelf as `BookcasePullout`
   (cover, title, Read/Listen/Download); tapping the book or the spine again opens it. Select mode ticks spines instead,
   and the hold menu, drag-to-shelf, search, sort and the shelf chips are the same as in the grid. **A shelf the reader made can be arranged** (`ShelfArrangeView`, from the sort menu's or the shelf chip's hold menu's Arrange Shelf…, or the sheet's drag handles): the order is kept per shelf in `shelf-orders` (`LibraryStore.shelfOrders`, `setShelfOrder` — renamed and deleted with the shelf), the sort menu then offers **Your Order** for it (`BookSort.Order.yours`, `BookSort.inOrder`), and the grid, the list and the bookcase all read it; a book added since stands at the end, and a book taken off leaves the others where they were. The library's shelves are **one** strip across the top of the wall
   (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. A cover
@@ -345,7 +358,25 @@ day early in the US), and the update feeds are read too, so a build the source m
   the page view's own layer, under every control and sheet — lays a soft tint of the theme's leaf green (`Color.ptAccent`,
   multiplied, at most `NightLight.stain` of the warmth) and a black lowering (up to 0.6), and nothing shows while it is off.
   The warmth slider says how warm it is as it moves (`NightLight.warmthLabel`). The narration's `ScreenDimmer` is untouched
-  by it and goes on working with it.
+  by it and goes on working with it. Its **schedule** (`ReaderSettings.nightLightSchedule`, a `NightLight.Schedule` —
+  Off, Times or Follow the Sun; a look saved with the old switch on decodes as Times — with `nightLightFrom`/
+  `nightLightTo`, minutes after midnight — 10 pm to 7 am to begin with — and `nightLightPausedDay`, the day the reader
+  turned the light by hand; per look as the rest, and edited in Settings → Reading's Night Light section,
+  `NightLightScheduleRows` — a menu of the three: the two times, `NightLight.date(minute:)`/`minute(_:)`, or the day's
+  sunset and sunrise, and the footer saying the light is given back outside the window): while the app is open and the
+  schedule is on, the page is lit inside the window and given back outside it — `ReaderModel.refreshNightLight()`,
+  when the book opens, every 30 s and after a settings change (`SunWatch.changed` too) — by `NightLight.scheduleNow`
+  over `scheduled` (a window across midnight runs to the end of the day, both ends the same the whole day). **Following
+  the sun** (`NightLight.sun(latitude:longitude:on:calendar:)`, SunCalc's arithmetic, Linux-checked; `SunWatch` in
+  `Reader/SunWatch.swift` asks CoreLocation, with `NSLocationWhenInUseUsageDescription` in `Info.plist`): chosen, it asks
+  the phone for its location and works out today's sunset and sunrise — `NightLight.Sun` is a `window`, or a day the sun
+  never sets or never rises — shown in place of the two times; the day's sun is kept in `night-light-sun`
+  (`NightLight.SunDay`) so it works offline and the phone is asked no more than once a day. A day without a window
+  (refused, lost, or a sun that never sets or never rises) says why in the row and keeps the two times set
+  (`NightLight.window(for:from:to:sun:)`). Turning Night Light by hand pauses the schedule for the rest of that day
+  (`setNightLight`); the schedule's own turn (`setScheduledNightLight`) starts the warmth and dimmer when neither is set,
+  as the switch does, and never pauses. The quick Light sheet is taller again with the schedule on
+  (`NightLight.sheetHeight`).
 
 - `Design/Glass.swift` is the only place that touches `glassEffect` / `GlassEffectContainer` and the
   `.glass` button styles — call its `ptGlass`, `PTGlassGroup`, `ptButtonStyle` helpers, never
@@ -371,7 +402,22 @@ day early in the US), and the update feeds are read too, so a build the source m
   `App/AppRouter.swift` decides what presents over
   the tabs (reader, book sheets, settings, the "continue from BookMaster?" prompt).
 - Audiobooks play through `Audio/PlaybackCoordinator.swift`; `NowPlayingView` and `MiniPlayer` observe
-  it. Chapters (`Audio/AudioChapter.swift`) are an m4b's embedded markers or one per file. Now Playing's bar spans
+  it. **The queue** (`Audio/AudioQueue.swift`, its rules pure in `AudioQueueOrder.swift` and Linux-checked): another
+  audiobook's hold menu offers **Play Next** (front of the line) and **Add to Queue** (end), and the same two are in
+  Now Playing's ⋯ menu, the Chapters sheet's Up Next section and the queue sheet (`AudioQueueSheet.swift`) — which
+  reorders by drag, swipes to remove and clears. The line is kept between launches in `audio-queue`; a book added twice
+  moves instead of doubling, and the book on stage never queues behind itself. A book removed or set aside is dropped
+  (`AppRouter.putAway`, `LibraryStore.setAside`), and the line is pruned against the library as it changes
+  (`RootView`). **Queue the Series**: a series heading in the Library, held, offers it (`LibraryView.seriesSection`,
+  `runHeading`) when two or more of the series' audiobooks are on the phone (`SeriesShelf.audiobooks(…, away:)`, Linux-checked
+  — `away` is every book in Google Drive or without a file). It puts the series' audiobooks not yet finished
+  (`SeriesShelf.queueable`) on the line, in reading order, after anything already waiting (`AudioQueueOrder.addingSeries`):
+  one already queued moves, the book on stage is not put behind itself, and a finished audiobook is left out. The count
+  queued is said for a few seconds (`LibraryView.queueNote`, the banner) and announced. Now Playing says what is next under the title, and the dock strip says it under the book while the queue
+  has one. **The hand-off:** when an audiobook plays out, the finished prompt still asks once; answering it (dismissing
+  the sheet) takes the next book from the line, starts it over (`LibraryStore.restart`) and plays it
+  (`PlaybackCoordinator.start(…, playing: true)` → `AudioPlayer.startsPlaying`), unless the prompt opened another book
+  first. Chapters (`Audio/AudioChapter.swift`) are an m4b's embedded markers or one per file. Now Playing's bar spans
   the chapter being played unless the listener switches it to the whole book (`player-bar-book`); what it spans and
   the place a finger asks for are `PlayerSpan` (`Audio/PlayerPour.swift`, pure, Linux-checked), and the span is held
   while a finger is on it, so dragging to a chapter's end doesn't move the bar under the finger. The player's colour
@@ -608,7 +654,16 @@ day early in the US), and the update feeds are read too, so a build the source m
   say the note under the place; that list's Edit Note / Change Colour write through `LibraryStore.setBookmark`, and a
   bookmark's row still opens the book at its place. Both fields ride in the catalogue and so in a backup (`Bookmark`'s
   `init(from:)` reads them leniently). PDFs are searched by Readium itself (its PDF parser
-  registers a content search service).
+  registers a content search service). **An audiobook's bookmark** (`Bookmark.audioPosition`, read leniently too;
+  `AudioBookmark` in `Audio/PlaybackProgress.swift`, Linux-checked): Now Playing's ⋯ menu's **Bookmark This Moment…**
+  marks the moment playing at once (`AudioPlayer.addBookmark`) — named for its chapter and the time into it
+  ("Chapter 3 · 1:02", or the time into the book when there is no chapter there), keeping the moment in the book and
+  how far through it was (`progression`) — and opens the same `BookmarkNoteSheet` with the book's title under the
+  place; the book's place is left as it was. The library's Bookmarks list shows it with a headphones mark, its chapter
+  and time, and a tap plays the book from that moment, never the reader: `AudioStartAt.request(moment:for:)` waits
+  for `AudioPlayer.open()`, or `play(from:)` when the book is already on stage, and a Drive audiobook streams from
+  there (`AppRouter.stream`). Its notes, colours and swipe-to-delete are the page's own, and the moment rides in the
+  catalogue and in a backup.
 
 ### BookMaster link (`ReadiLeaf/BookMaster/`)
 
@@ -699,31 +754,39 @@ day early in the US), and the update feeds are read too, so a build the source m
   Nothing of the web site is involved — the address is never loaded. (`readileaf://link?code=`, which the removed
   web app used to hand over, is the older route; the app still handles both.) Why not
   `ASWebAuthenticationSession`: its callback came from a page that was never deployed, so linking never completed.
-- **The BookMaster tab is BookMaster, native** (`BookMasterTabView` in `BMWebTabs.swift`; Dec 2026 — it used to be three native pages and
-  the rest BookMaster's web pages over the app). Every page is drawn here from what the bridge answers, behind **one** menu, the title
-  (`BMPage`, Linux-checked: Today, Shelf, Together, Progress, Find a Book, Series, Wrapped, Profile — BookMaster's own pages, with its
-  `REDIRECTS` kept in `BMPage.formerPaths`), and what lies below a page is pushed on the tab's stack (`AppRouter.bmPath` of `BMDestination`:
-  a book, a series, the notifications, the badges, this phone's figures, the quotes). Go there with `router.showBookMaster(_:then:)`.
+- **The BookMaster tab is the reading year, bound as a book** (`BookMasterTabView` in `BMWebTabs.swift`; Dec 2026 — BookMaster's pages,
+  drawn natively). Its root is the year book's contents (`BMContentsPage`): the cover (`BMYearCover`), its title page, and a chapter for each
+  page — Today, Shelf, Together, Progress, Find a Book, Series, Wrapped, Profile (`BMPage`, Linux-checked: BookMaster's own pages, with its
+  `REDIRECTS` kept in `BMPage.formerPaths`; `BMChapter` numbers the chapters in Roman, Linux-checked). Choosing a chapter pushes it on the
+  tab's stack (`AppRouter.bmPath` of `BMDestination`: a chapter, a book, a series, the notifications, the badges, this phone's figures, the
+  quotes), and what lies below a chapter is pushed on top of it. Go there with `router.showBookMaster(_:then:)` or
+  `router.showBookMasterContents()`; `router.bmPage` is the chapter on screen (nil at the contents). **Every page is a page of the almanac**
+  (`BMAlmanac.swift`: `BMRunningHead`, `BMMasthead`, `BMSection`, `BMRule`) — ruled by hairlines, never stacked as cards — with a pour kept
+  for the year book's cover (`BMYearCover`) and the books' covers. The page's frame is `BMPageScroll(chapter:above:title:deck:folio:refresh:)`:
+  a chapter's running head names the chapter and its numeral and the year; a page below one names the page above it (`above:`); the masthead
+  is the page's title in the display serif, a line that says what it holds, and a figure at the far end.
   The layers: `BMNative.swift` (pure, Linux-checked — the answers' shapes, decoded leniently through `BMKey`/`BMLossy` because D1 sends
   snake_case and camelCase side by side, a boolean as 0/1 and a list row this build cannot read must not take the answer with it; and the
   arithmetic the pages show: `BMShelfView`, `BMToday`, `BMUpNext`, `BMBadgeWall` — the badges shelved as BookMaster's
-  trophy wall shelves them —, `BMPercent`, `BMNumber`), `BookMasterPages.swift` (one call per bridge
-  route: `read`/`readData`/`write` in `BookMasterClient`; writes are never queued — a page shows what came back), `BMNativeKit.swift` (the
-  pieces every page uses: `BMPageScroll`, `BMCover`, `BMStars`, `BMRowCard`, `BMRowMenu` + `BMRemoveDialog` — the one hold menu for a shelf
+  trophy wall shelves them —, `BMPercent`, `BMNumber`, `BMChapter`), `BookMasterPages.swift` (one call per bridge
+  route: `read`/`readData`/`write` in `BookMasterClient`; writes are never queued — a page shows what came back), `BMAlmanac.swift` (the
+  almanac's page: `BMRunningHead`, `BMMasthead`, `BMSection`, `BMRule`, `BMYearCover`), `BMNativeKit.swift` (the
+  pieces every page uses: `BMPageScroll`, `BMCover`, `BMStars`, `BMFigure`, `BMRowCard`, `BMRowMenu` + `BMRemoveDialog` — the one hold menu for a shelf
   row — `BMGoalCard`, `BMBars`, `BMFlow`, `BMShelfMatchKey`, and `BookMaster.setStatus/rate/unshelve/toggleUpNext`), and a file per page
-  (`BMTodayPage`, `BMNativePages` (Shelf, Together, `BMPhoneStatsPage`), `BMBookScreen`, `BMProgressPage`, `BMFindPage`, `BMSeriesPages`,
+  (`BMContentsPage`, `BMTodayPage`, `BMNativePages` (Shelf, Together, `BMPhoneStatsPage`), `BMBookScreen`, `BMProgressPage`, `BMFindPage`, `BMSeriesPages`,
   `BMWrappedPage`, `BMProfilePage`). Each route must be in the bridge function's `ROUTES` (they all are: link … import). A change of
   status on a row whose book is on this phone goes through `moveToShelf` so the book's own fields follow (Want to read forgets the place).
   The shelf's library match is worked out in `.task(id: BMShelfMatchKey)`, not in `body`: a row × book match per redraw was a
   thousand-book shelf squared per keystroke. A suggestion is answered on Together (`nudge-answer`: accept shelves it on Want to read;
   then the shelf is pulled and its inbox item read). Every notice or link into BookMaster goes where it names (`AppRouter.present`,
-  `BMRoute`, Linux-checked): a page to that page, `/library/<id>` to its book under Shelf, `/series/<id>` to that series, the chat to
+  `BMRoute`, Linux-checked): a page to that chapter, `/library/<id>` to its book under Shelf, `/series/<id>` to that series, the chat to
   `BMChatScreen`; only an address none of these is (a `/link/…` hand-off, a page BookMaster adds later) opens BookMaster's own page
   over the app (`router.browser`). With `-PTDebugLinked 1`, `BMFake.answer` gives every read a fixture (`Checks` decodes each one), and
   `-PTDebugScreen today|shelf|together|progress|find|series|seriesdetail|wrapped|profile|badges|kept|bmbook` photographs them.
   **The chat is the one page that stays BookMaster's own** (`BMWebTab.chat`, the only case left): Quest Log's room in it is Quest Log's
   encrypted page and the app holds no keys or cipher. Unlinked, the tab shows `BMLinkPrompt`. The bar is the same on every page: the
-  bell (pushes the notifications), Kindred/Quest Log (not BookMaster — this is it), the page menu (with Chat at its foot), Settings.
+  bell (pushes the notifications), Kindred/Quest Log (not BookMaster — this is it), the contents and the chapters as the title (a menu, with
+  Chat at its foot), Settings.
   A link out of a page into Kindred or Quest Log opens that app full screen (`router.browser`, `BMWebBrowserScreen`), as do notices and
   `readileaf://open`. A new BookMaster page is a `BMPage` case, its route call in `BookMasterPages.swift`, its shapes in `BMNative.swift`
   with a fixture in `BMFake` and a decode check, and its view — not a web view. `BMDot` (`BMDot.swift`) is the notification dot.

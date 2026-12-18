@@ -27,6 +27,10 @@ struct NowPlayingView: View {
     @State private var companion: Book?
     @State private var showChapters = false
     @State private var showClips = false
+    @State private var showQueue = false
+    @State private var queue = AudioQueue.shared
+    /// The bookmark just made at the moment playing, being named and coloured (`BookmarkNoteSheet`).
+    @State private var naming: Bookmark?
     /// The length of sleep timer chosen last, kept so the same one is a single tap again (Off leaves it as it was).
     @AppStorage("audio-sleep-min") private var lastSleep = 0.0
     /// One speed for every book, rather than one kept book by book — the key the player itself reads.
@@ -59,6 +63,12 @@ struct NowPlayingView: View {
     private var barSpan: PlayerSpan {
         heldSpan ?? PlayerSpan.at(player.position, duration: player.duration, chapters: player.chapters,
                                   wholeBook: barIsBook)
+    }
+
+    /// The next queued book, said under the title while one waits.
+    private var nextQueuedTitle: String? {
+        let titles = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0.title) })
+        return queue.summary(titles: titles)
     }
 
     /// "1x", "1.25x", "1.5x" — `%.2g` would round 1.25 to "1.2".
@@ -115,10 +125,20 @@ struct NowPlayingView: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $showQueue) {
+                AudioQueueSheet()
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showChapters) {
                 ChapterListSheet(player: player)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $naming) { bookmark in
+                BookmarkNoteSheet(bookmark: bookmark, bookTitle: player.bookTitle, place: bookmark.title) { color, note in
+                    setBookmarkNote(note, color: color, on: bookmark)
+                }
             }
             .alert((player.notice ?? "ReadiLeaf").ptAlertTitle(or: "ReadiLeaf"), isPresented: Binding(
                 get: { player.notice != nil },
@@ -140,6 +160,22 @@ struct NowPlayingView: View {
 
     private func findCompanion() {
         companion = Companion.match(for: player.record, in: library.books.filter { !library.hasNoFile($0) })
+    }
+
+    /// Bookmark This Moment…: the moment playing is marked at once — named for its chapter and the time into it —
+    /// and its note and colour are asked for in the sheet the reader's bookmark button holds. The book's place is
+    /// left as it was.
+    private func bookmarkMoment() {
+        guard let bookmark = player.addBookmark() else { return }
+        naming = bookmark
+    }
+
+    /// Done on the bookmark's sheet: its note and colour onto the bookmark as the book is stored now, as the
+    /// Bookmarks list writes them.
+    private func setBookmarkNote(_ note: String, color: HighlightColor, on bookmark: Bookmark) {
+        guard let book = library.books.first(where: { $0.id == player.record.id }),
+              let bm = book.bookmarks.first(where: { $0.id == bookmark.id }) else { return }
+        library.setBookmark(BookmarkNote.saving(note, color: color, on: bm), in: book.id)
     }
 
     // MARK: The page
@@ -252,6 +288,10 @@ struct NowPlayingView: View {
 
     private var moreMenu: some View {
         Menu {
+            Button { bookmarkMoment() } label: {
+                Label("Bookmark This Moment…", systemImage: "bookmark")
+            }
+            .disabled(player.isLoading)
             if let companion {
                 Button { read(companion) } label: {
                     Label("Read from Here", systemImage: "book")
@@ -261,6 +301,9 @@ struct NowPlayingView: View {
                 Button { showChapters = true } label: {
                     Label("Chapters", systemImage: "list.bullet")
                 }
+            }
+            Button { showQueue = true } label: {
+                Label(queue.count == 0 ? "Up Next" : "Up Next (\(queue.count))", systemImage: "square.stack")
             }
             if !player.clips.isEmpty {
                 Button { showClips = true } label: {
@@ -325,6 +368,12 @@ struct NowPlayingView: View {
                 Text(player.bookAuthor)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.84))
+                    .lineLimit(1)
+            }
+            if let next = nextQueuedTitle {
+                Text(next)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
             }
         }
@@ -743,47 +792,82 @@ private struct PlayerBar: View {
     }
 }
 
-/// Every chapter with where it starts; tap one to jump there.
+/// Every chapter of the audiobook being played, where it starts, and the audiobooks waiting to play after it. Tap a
+/// chapter to jump there; swipe a queued book away to take it off the line, or clear the lot.
 private struct ChapterListSheet: View {
     @ObservedObject var player: AudioPlayer
+    @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
+    @State private var queue = AudioQueue.shared
+
+    /// The queued books in order, one gone from the library left out.
+    private var queued: [Book] {
+        let byID = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0) })
+        return queue.items.compactMap { byID[$0] }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 PTList {
-                    ForEach(player.chapters) { chapter in
-                        let current = chapter.id == player.currentChapterIndex
-                        Button {
-                            player.goToChapter(chapter.id)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(chapter.title)
-                                        .font(.body.weight(current ? .semibold : .regular))
-                                        .foregroundStyle(current ? Color.ptAccent : Color.primary)
-                                        .lineLimit(2)
-                                    Text(Self.format(chapter.length))
-                                        .font(.caption)
+                    Section {
+                        ForEach(player.chapters) { chapter in
+                            let current = chapter.id == player.currentChapterIndex
+                            Button {
+                                player.goToChapter(chapter.id)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(chapter.title)
+                                            .font(.body.weight(current ? .semibold : .regular))
+                                            .foregroundStyle(current ? Color.ptAccent : Color.primary)
+                                            .lineLimit(2)
+                                        Text(Self.format(chapter.length))
+                                            .font(.caption)
+                                            .foregroundStyle(Color.ptMuted)
+                                    }
+                                    Spacer(minLength: 8)
+                                    if current {
+                                        Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
+                                            .foregroundStyle(Color.ptAccent)
+                                            .accessibilityHidden(true)
+                                    }
+                                    Text(Self.format(chapter.start))
+                                        .font(.callout.monospacedDigit())
                                         .foregroundStyle(Color.ptMuted)
                                 }
-                                Spacer(minLength: 8)
-                                if current {
-                                    Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
-                                        .foregroundStyle(Color.ptAccent)
-                                        .accessibilityHidden(true)
-                                }
-                                Text(Self.format(chapter.start))
-                                    .font(.callout.monospacedDigit())
-                                    .foregroundStyle(Color.ptMuted)
+                                .contentShape(Rectangle())
+                            }
+                            .id(chapter.id)
+                            .accessibilityAddTraits(current ? .isSelected : [])
+                        }
+                    } header: {
+                        PTRunningHead(title: "Chapters")
+                    }
+                    // the line: each other audiobook waiting, and its way off it
+                    Section {
+                        if queued.isEmpty {
+                            Text("Play Next or Add to Queue on another audiobook to build the line.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.ptMuted)
+                        } else {
+                            ForEach(queued) { book in
+                                queuedRow(book)
+                            }
+                            .onDelete { offsets in
+                                for index in offsets { queue.drop(queued[index].id) }
                             }
                         }
-                        .id(chapter.id)
-                        .accessibilityAddTraits(current ? .isSelected : [])
+                    } header: {
+                        PTRunningHead(title: "Up Next")
+                    } footer: {
+                        if !queued.isEmpty {
+                            Button("Clear the Queue") { queue.clear() }
+                        }
                     }
                 }
-                .listStyle(.plain)
+                .ptSoftScrollEdges()
                 .onAppear {
                     if let index = player.currentChapterIndex { proxy.scrollTo(index, anchor: .center) }
                 }
@@ -796,6 +880,39 @@ private struct ChapterListSheet: View {
                 }
             }
         }
+    }
+
+    private func queuedRow(_ book: Book) -> some View {
+        Button {
+            // the tapped one jumps the line: the player takes it at once and it leaves the queue
+            PlaybackCoordinator.shared.start(book, library: library)
+            queue.drop(book.id)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                BookCoverView(book: book, cover: library.coverThumbnail(for: book, maxPixels: 96), showsRibbons: false)
+                    .frame(width: 30, height: 45)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(book.title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(2)
+                    Text(book.author.isEmpty ? (book.series ?? "") : book.author)
+                        .font(.caption2)
+                        .foregroundStyle(Color.ptMuted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if let p = book.progression, p > 0 {
+                    Text("\(Int((p * 100).rounded()))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Color.ptMuted)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Plays it now and takes it off the queue")
     }
 
     private static func format(_ seconds: TimeInterval) -> String {

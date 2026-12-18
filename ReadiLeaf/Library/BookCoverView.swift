@@ -442,9 +442,10 @@ struct BloomPetal: Shape {
     }
 }
 
-/// The small white flower a finished book's vine ends in: five white petals rolled as the leaves are, a warm
-/// gold heart, and the same shadow that lifts the vine off the cover.
-private struct VineBloom: View {
+/// The small white flower a finished book's vine ends in — and the one a finished book's bookcase spine wears at its
+/// foot: five white petals rolled as the leaves are, a warm gold heart, and the same shadow that lifts the vine off the
+/// cover.
+struct VineBloom: View {
     let size: CGFloat
 
     var body: some View {
@@ -663,6 +664,8 @@ struct BookGrid: View {
             }
         } label: {
             BookSpine(book: book, tone: bookSpineTone(book), width: spineWidth(book), height: 148,
+                      inCloud: library.inCloud.contains(book.id),
+                      removed: library.hasNoFile(book) && book.fileRemoved,
                       selected: selection?.wrappedValue.contains(book.id) == true)
         }
         .buttonStyle(.plain)
@@ -896,6 +899,15 @@ struct BookGrid: View {
             } else {
                 Button { router.open(book, library: library) } label: {
                     Label(book.isAudio ? "Play" : "Read", systemImage: book.isAudio ? "play.fill" : "book.fill")
+                }
+            }
+            if book.isAudio, !library.inCloud.contains(book.id) {
+                // line it up: played next, or at the end of the queue
+                Button { AudioQueue.shared.add(book.id, next: true) } label: {
+                    Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                Button { AudioQueue.shared.add(book.id, next: false) } label: {
+                    Label("Add to Queue", systemImage: "text.badge.plus")
                 }
             }
             Menu {

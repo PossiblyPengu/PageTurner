@@ -1,11 +1,25 @@
 import SwiftUI
 
-/// A page's room: a scroll of sections on the poured paper, pulled to refresh.
+/// A page of the reading year — the BookMaster tab's almanac: its running head (the chapter and its numeral, or the page
+/// above this one, with the year at the far end), its masthead — the page's title in the display serif, one line under
+/// that says what it holds, and a figure at the far end — and its sections below, ruled rather than boxed. Pulled to
+/// refresh.
 struct BMPageScroll<Content: View>: View {
+    var chapter: BMPage? = nil
+    var above: String? = nil
+    let title: String
+    var deck: String? = nil
+    var folio: String? = nil
     let refresh: () async -> Void
     @ViewBuilder let content: () -> Content
 
-    init(refresh: @escaping () async -> Void, @ViewBuilder content: @escaping () -> Content) {
+    init(chapter: BMPage? = nil, above: String? = nil, title: String, deck: String? = nil, folio: String? = nil,
+         refresh: @escaping () async -> Void, @ViewBuilder content: @escaping () -> Content) {
+        self.chapter = chapter
+        self.above = above
+        self.title = title
+        self.deck = deck
+        self.folio = folio
         self.refresh = refresh
         self.content = content
     }
@@ -13,6 +27,10 @@ struct BMPageScroll<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 14) {
+                    BMRunningHead(chapter: chapter, above: above)
+                    BMMasthead(title: title, deck: deck, folio: folio)
+                }
                 content()
             }
             .padding(.horizontal, 18)
@@ -83,16 +101,16 @@ struct BMStars: View {
     }
 }
 
-/// Where a book stands, as a small capsule.
+/// Where a book stands, in small spaced capitals — a fact of the entry, never a capsule.
 struct BMStatusBadge: View {
     let status: String
 
     var body: some View {
         Text(BMShelf.label(forStatus: status))
             .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.ptRaised, in: Capsule())
+            .tracking(0.7)
+            .textCase(.uppercase)
+            .foregroundStyle(Color.ptMuted)
     }
 }
 
@@ -105,32 +123,29 @@ struct BMLoading: View {
     }
 }
 
-/// A read that failed: what BookMaster said, and the way to ask again.
+/// A read that failed: what BookMaster said, and the way to ask again — set on the page, not on a card.
 struct BMFailure: View {
     let message: String
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.title2)
-                .foregroundStyle(Color.ptMuted)
+        VStack(alignment: .leading, spacing: 10) {
             Text("Couldn’t Reach BookMaster")
-                .font(.headline)
+                .font(.ptDisplay(.title3))
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(Color.ptMuted)
-                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Button("Try Again", action: retry)
                 .ptButtonStyle(prominent: true)
+            BMRule()
         }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .ptCard(cornerRadius: 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// One figure on a card: a word over a number.
+/// A figure on the page: its name in small spaced capitals and the number itself in the display serif — ruled under,
+/// as a column of an almanac's tables, never a card.
 struct BMFigure: View {
     let title: String
     let value: String
@@ -145,23 +160,27 @@ struct BMFigure: View {
                         .foregroundStyle(Color.ptAccent)
                 }
                 Text(title)
-                    .font(.caption)
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.8)
+                    .textCase(.uppercase)
                     .foregroundStyle(Color.ptMuted)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Text(value)
-                .font(.ptFolio(.title3))
+                .font(.ptFigure(.title2))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(13)
-        .ptCard(cornerRadius: 16)
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) { BMRule() }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A goal on a card: what it is, how far, and a bar to its target.
+/// A goal on the page: what it is, how far along it is and the figure it aims at — a ribbon to its target, ruled under
+/// rather than laid on a card.
 struct BMGoalCard: View {
     let goal: BMGoal
 
@@ -169,7 +188,9 @@ struct BMGoalCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(goal.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ptSerif(.headline))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 if goal.met {
                     Label("Done", systemImage: "checkmark.seal.fill")
@@ -184,9 +205,9 @@ struct BMGoalCard: View {
             Text(goal.figure)
                 .font(.caption)
                 .foregroundStyle(Color.ptMuted)
+            BMRule()
         }
-        .padding(14)
-        .ptCard(cornerRadius: 18)
+        .padding(.top, 10)
         .accessibilityElement(children: .combine)
     }
 }
@@ -219,51 +240,53 @@ struct BMBars: View {
     }
 }
 
-/// One row of the shelf: its jacket, title, author, where it stands and how far — and a mark when the book is on
-/// this iPhone.
+/// One entry of the shelf: its jacket, title, author, where it stands and how far — and a mark when the book is on this
+/// iPhone. An entry of the almanac, ruled under, never a card.
 struct BMRowCard: View {
     let row: BMShelfRow
     var onPhone = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            BMCover(urls: row.coverURLs, title: row.title, author: row.author, width: 46)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(row.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                if let author = row.author, !author.isEmpty {
-                    Text(author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    BMStatusBadge(status: row.status)
-                    if let upNext = row.upNext {
-                        Text("Up next \(upNext)").font(.caption2).foregroundStyle(Color.ptMuted)
-                    } else if row.status == "read", let rating = row.rating {
-                        BMStars(rating: rating, size: 10)
-                    } else if let percent = BMPercent.label(BMPercent.through(currentPage: nil, totalPages: nil,
-                                                                            percent: row.percent, audio: row.isAudio)) {
-                        Text(percent)
-                            .font(.ptFolio(.caption2))
-                            .foregroundStyle(Color.ptMuted)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                BMCover(urls: row.coverURLs, title: row.title, author: row.author, width: 44)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(row.title)
+                        .font(.ptSerif(.headline))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let author = row.author, !author.isEmpty {
+                        Text(author).font(.caption).foregroundStyle(Color.ptMuted).lineLimit(1)
+                    }
+                    HStack(spacing: 8) {
+                        BMStatusBadge(status: row.status)
+                        if let upNext = row.upNext {
+                            Text("Up next \(upNext)").font(.ptFolio(.caption2)).foregroundStyle(Color.ptMuted)
+                        } else if row.status == "read", let rating = row.rating {
+                            BMStars(rating: rating, size: 10)
+                        } else if let percent = BMPercent.label(BMPercent.through(currentPage: nil, totalPages: nil,
+                                                                                percent: row.percent, audio: row.isAudio)) {
+                            Text(percent)
+                                .font(.ptFolio(.caption2))
+                                .foregroundStyle(Color.ptMuted)
+                        }
                     }
                 }
+                Spacer(minLength: 0)
+                if onPhone {
+                    Image(systemName: row.isAudio ? "headphones" : "iphone")
+                        .font(.caption)
+                        .foregroundStyle(Color.ptMuted)
+                        .accessibilityLabel("On this iPhone")
+                }
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.ptMuted.opacity(0.7))
+                    .accessibilityHidden(true)
             }
-            Spacer(minLength: 0)
-            if onPhone {
-                Image(systemName: row.isAudio ? "headphones" : "iphone")
-                    .font(.caption)
-                    .foregroundStyle(Color.ptMuted)
-                    .accessibilityLabel("On this iPhone")
-            }
-            Image(systemName: "chevron.forward")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.ptMuted.opacity(0.7))
-                .accessibilityHidden(true)
+            .padding(.vertical, 12)
+            BMRule()
         }
-        .padding(12)
-        .ptCard(cornerRadius: 16)
         .contentShape(Rectangle())
     }
 }

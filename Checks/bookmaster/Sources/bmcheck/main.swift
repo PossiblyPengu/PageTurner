@@ -203,6 +203,7 @@ func runData() async {
     runMatchingChecks()
     runSweepReaderChecks()
     runBookSortChecks()
+    runAudioQueueChecks()
     runTextBook()
     runFB2Checks()
     runPDFTextChecks()

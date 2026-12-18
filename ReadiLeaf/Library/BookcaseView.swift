@@ -23,15 +23,37 @@ enum LibraryLayout: String, CaseIterable, Identifiable {
     }
 }
 
+/// The marks a spine carries at its head and whether it wears the bloom, worked out once so the spine's view is only
+/// drawing. The same short marks the cover has, drawn small in the spine's ink: headphones for an audiobook, a cloud
+/// for a book in Google Drive, a quiet archive box for one whose file was removed, a quiet closed book for one set aside.
+struct SpineMarks: Equatable {
+    /// Symbol names, in the order they sit down the head of the spine: `headphones`, `cloud`, `archivebox`, `book.closed`.
+    var symbols: [String] = []
+    /// Whether the book is finished or listened through: the small white bloom at the spine's foot.
+    var finished = false
+
+    init(book: Book, inCloud: Bool, removed: Bool) {
+        if book.isAudio { symbols.append("headphones") }
+        if inCloud { symbols.append("cloud") }
+        if removed { symbols.append("archivebox") }
+        if book.setAside { symbols.append("book.closed") }
+        finished = (book.progression ?? 0) >= BulkStatus.finishedMargin
+    }
+}
+
 /// One book standing on a bookcase shelf: its spine in the cover's most prominent colour, the title and author
-/// running down it, rolled at its sides as a bound spine is. The book's own cover marks stay on its cover; a spine
-/// says only what is printed on a spine.
+/// running down it, rolled at its sides as a bound spine is — with the book's marks at its head, and the white bloom
+/// at its foot when the book is finished.
 struct BookSpine: View {
     let book: Book
     /// The spine's colour (0xRRGGBB): the cover's most prominent colour, or its jacket's cloth.
     let tone: Int
     let width: CGFloat
     let height: CGFloat
+    /// Still in Google Drive, not on the phone.
+    var inCloud = false
+    /// Its file was removed to free the space: a quiet archive-box mark.
+    var removed = false
     var selected = false
 
     private var byline: String {
@@ -40,9 +62,26 @@ struct BookSpine: View {
 
     private var ink: Color { Self.ink(for: tone) }
 
+    private var marks: SpineMarks { SpineMarks(book: book, inCloud: inCloud, removed: removed) }
+
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
+            let marks = marks
+            let markSize = min(10, max(7, w * 0.3))
+            // the marks sit at the head, above where the title begins: two a row, so a narrow spine holds four
+            let rows = stride(from: 0, to: marks.symbols.count, by: 2).map {
+                Array(marks.symbols[$0 ..< min($0 + 2, marks.symbols.count)])
+            }
+            let head = max(7, w * 0.24)
+            let badge = rows.isEmpty ? 0 : CGFloat(rows.count) * markSize + CGFloat(rows.count - 1) * 2
+            let bloom = max(10, min(16, w * 0.52))
+            let foot = marks.finished ? bloom + max(5, w * 0.18) + 3 : 0
+            // the title runs down the spine below the marks and above the bloom, never across either
+            let topInset = rows.isEmpty ? 11 : max(11, head + badge + 3)
+            let bottomInset = 11 + foot
+            let titleWidth = max(0, h - topInset - bottomInset)
+            let shift = (topInset - bottomInset) / 2
             let titleSize = max(9, min(13, w * 0.46))
             let bylineSize = max(7, min(9.5, w * 0.32))
             let radius = min(3, w * 0.1)
@@ -81,8 +120,32 @@ struct BookSpine: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .foregroundStyle(ink)
-                .frame(width: max(0, h - max(22, w * 0.7)), alignment: .center)
+                .frame(width: titleWidth, alignment: .center)
                 .rotationEffect(.degrees(90))
+                .offset(y: shift)
+                // the short marks the cover carries, small at the head and in the spine's ink
+                if !rows.isEmpty {
+                    VStack(spacing: 2) {
+                        ForEach(rows.indices, id: \.self) { index in
+                            HStack(spacing: 2) {
+                                ForEach(rows[index], id: \.self) { symbol in
+                                    Image(systemName: symbol)
+                                        .font(.system(size: markSize, weight: .semibold))
+                                        .foregroundStyle(ink.opacity(symbol == "cloud" ? 0.9 : 0.82))
+                                        .frame(width: markSize + 1, height: markSize + 1)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, head)
+                }
+                // a finished book wears the white bloom at its foot
+                if marks.finished {
+                    VineBloom(size: bloom)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, max(5, w * 0.18))
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {

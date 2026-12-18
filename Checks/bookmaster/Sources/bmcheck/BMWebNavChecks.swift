@@ -18,6 +18,12 @@ func runBMWebNavChecks() {
           && BMPage.at(path: "/statsy") == nil)
     check("a trailing slash is no page of its own", BMWebNav.trimmed("/library/") == "/library"
           && BMWebNav.trimmed("/") == "/" && BMWebNav.trimmed("/library") == "/library")
+    check("the reading year's chapters are numbered as a book's front matter",
+          BMChapter.roman(1) == "I" && BMChapter.roman(4) == "IV" && BMChapter.roman(8) == "VIII"
+          && BMChapter.roman(9) == "IX" && BMChapter.roman(14) == "XIV" && BMChapter.roman(0) == "0")
+    check("every page is a chapter, in the tab's order",
+          BMPage.allCases.map(BMChapter.number(of:)) == Array(1...8)
+          && BMChapter.number(of: .today) == 1 && BMChapter.number(of: .profile) == 8)
 
     let host = "https://\(BMLinkURL.bookMasterHost)"
     func route(_ s: String) -> BMRoute { BMRoute.of(URL(string: s)!) }

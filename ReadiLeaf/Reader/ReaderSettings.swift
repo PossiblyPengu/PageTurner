@@ -206,8 +206,19 @@ struct ReaderSettings: Codable, Equatable {
     var dim: Double = 0
     var warmth: Double = 0
     /// Night Light: the warm tint and the lowering over the page, on only when the reader turned the switch on
-    /// (`NightLight`, the Reading sheet). Never turned on by itself; remembered with the rest (`save`).
+    /// (`NightLight`, the Reading sheet). Never turned on by itself, unless its schedule is on (`nightLightSchedule`);
+    /// remembered with the rest (`save`).
     var nightLight = false
+    /// Night Light's schedule: off, the two times the reader set (`nightLightFrom` to `nightLightTo`, minutes after
+    /// midnight; 10 pm to 7 am to begin with), or following the sun — today's sunset to sunrise at the phone's own
+    /// place (`SunWatch`), while the app is open, with the light given back outside the window. Following the sun
+    /// keeps the times set on a day without a window, and a look saved with the old switch on decodes as Times.
+    var nightLightSchedule: NightLight.Schedule = .off
+    var nightLightFrom: Int = NightLight.scheduleFrom
+    var nightLightTo: Int = NightLight.scheduleTo
+    /// The day ("yyyy-MM-dd") the reader turned Night Light on or off by hand: the schedule stands aside for the
+    /// rest of that day.
+    var nightLightPausedDay: String?
     /// Switch to the Night theme after dark (about 7 pm to 6 am), whatever theme is chosen by day.
     var autoNight = false
     /// A reading ruler: the page dimmed except for a band the finger can move.
@@ -261,6 +272,18 @@ struct ReaderSettings: Codable, Equatable {
         warmth = try c.decodeIfPresent(Double.self, forKey: .warmth) ?? warmth
         // a look saved before the switch existed with a warmth or dimmer already set was lit: it keeps its light
         nightLight = try c.decodeIfPresent(Bool.self, forKey: .nightLight) ?? (warmth > 0 || dim > 0)
+        // the schedule was a switch before following the sun existed: a look saved with it on keeps its times
+        if let on = try? c.decodeIfPresent(Bool.self, forKey: .nightLightSchedule) {
+            nightLightSchedule = on ? .times : .off
+        } else {
+            nightLightSchedule = try c.decodeIfPresent(NightLight.Schedule.self, forKey: .nightLightSchedule)
+                ?? nightLightSchedule
+        }
+        let from = try c.decodeIfPresent(Int.self, forKey: .nightLightFrom) ?? nightLightFrom
+        let to = try c.decodeIfPresent(Int.self, forKey: .nightLightTo) ?? nightLightTo
+        nightLightFrom = min(max(from, 0), 1439)
+        nightLightTo = min(max(to, 0), 1439)
+        nightLightPausedDay = try c.decodeIfPresent(String.self, forKey: .nightLightPausedDay)
         autoNight = try c.decodeIfPresent(Bool.self, forKey: .autoNight) ?? autoNight
         ruler = try c.decodeIfPresent(Bool.self, forKey: .ruler) ?? ruler
         rulerY = try c.decodeIfPresent(Double.self, forKey: .rulerY) ?? rulerY
@@ -302,9 +325,20 @@ struct ReaderSettings: Codable, Equatable {
         return s
     }
 
-    /// Night Light's switch: turning it on starts the warmth and the dimmer at `NightLight`'s own when neither has been
-    /// set yet, so the page warms and lowers at once; off leaves them as they are for next time.
+    /// Night Light's switch, turned by hand: turning it on starts the warmth and the dimmer at `NightLight`'s own when
+    /// neither has been set yet, so the page warms and lowers at once; off leaves them as they are for next time. Turned
+    /// by hand, a schedule stands aside for the rest of that day.
     mutating func setNightLight(_ on: Bool) {
+        nightLight = on
+        if nightLightSchedule != .off { nightLightPausedDay = NightLight.day(Date()) }
+        guard on else { return }
+        warmth = NightLight.startingWarmth(warmth)
+        dim = NightLight.startingDim(dim)
+    }
+
+    /// The schedule's own turn: the switch moved by the clock, not by hand — the schedule stays on for the morrow.
+    /// Turning it on starts the warmth and the dimmer when neither has been set yet, as the switch does.
+    mutating func setScheduledNightLight(_ on: Bool) {
         nightLight = on
         guard on else { return }
         warmth = NightLight.startingWarmth(warmth)

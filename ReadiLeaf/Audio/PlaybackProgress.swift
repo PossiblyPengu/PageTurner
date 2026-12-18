@@ -33,3 +33,21 @@ enum PlaybackClock {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
     }
 }
+
+/// A bookmark made in an audiobook (`Bookmark.audioPosition`): what it is called and how far through the book it
+/// was. Pure, so `Checks` runs it.
+enum AudioBookmark {
+    /// The bookmark's name: its chapter and the time into it ("Chapter 3 · 1:02"), or just the time into the book
+    /// when the book has no chapter there.
+    static func title(chapter: String?, into: TimeInterval) -> String {
+        let name = chapter?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let clock = PlaybackClock.text(into)
+        return name.isEmpty ? clock : "\(name) · \(clock)"
+    }
+
+    /// How far through the book a moment at `position` is, 0…1 — nil when the book's length is not known yet.
+    static func progression(at position: TimeInterval, duration: TimeInterval) -> Double? {
+        guard position.isFinite, duration.isFinite, duration > 0 else { return nil }
+        return min(max(position / duration, 0), 1)
+    }
+}

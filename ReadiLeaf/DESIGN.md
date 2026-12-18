@@ -133,8 +133,9 @@ TabView                       (its own bar hidden; the dock over it — the tabs
 │               next in a series as a half-width tile, the other reader, what you kept, and "Also reading" as a wall of covers
 ├─ Library      NavigationStack: a shelf strip across the top · the books below it in a soft grid of covers, one per
 │               line, or a bookcase of spines, named on their own art (series sections, or the wall) · search finds passages too
-├─ BookMaster   tracking: this phone's reading time always; linked: streak, goals, achievements, shelf, partner,
-│               suggestions — badge = suggestions waiting
+├─ BookMaster   the reading year, bound as a book: its contents (the year book's cover, `BMYearCover`, and the chapters —
+│               Today, Shelf, Together, Progress, Find a Book, Series, Wrapped, Profile, numbered in Roman) · a chapter is a
+│               page of the almanac (`BMAlmanac.swift`): running head, masthead, sections ruled by hairlines, never cards
 └─ Search       role: .search — library search, books and audiobooks
 Mini player:  (audiobook or read-aloud) a row of the dock — the same glass as the tab bar, one surface that grows up out
   of the tabs when something plays, with a soft bar for its place under the row → Now Playing. Scrolling down folds the dock to
@@ -159,6 +160,7 @@ Settings:  gear in the Library toolbar → sheet: the account card (BookMaster),
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
 | Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the book (`BookSolidView`, the Read tab's solid) standing centred, facing you, tilting under a finger; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |
+| BookMaster | The reading year, bound as a book: its root is the year book's cover (`BMYearCover`: the poured leaf green, a ruled frame, the year in the display serif) and its **contents** — a chapter for each page, numbered in Roman; each chapter is a page of the almanac (`BMAlmanac.swift`): a running head (the chapter and its numeral, the year), a masthead (the title in the display serif, a line that says what the page is), and sections, figures and entries **ruled by hairlines, never stacked as cards** — a book's cover is the only picture, a ribbon the only bar |
 | Dock | The tab bar and the mini player as one glass surface (`App/Dock.swift`): the strip (art, title, play/pause, skip, a soft bar for its place under them) rises out of the tabs when something plays; the surface takes a breath of the playing book's colour; it folds to one row as the page scrolls down and opens as it scrolls up |
 | Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
 

@@ -21,6 +21,10 @@ struct LibraryView: View {
         Binding(get: { layout }, set: { layoutRaw = $0.rawValue })
     }
 
+    /// Whether the wall gathers its series by themselves — each series of more than one volume under its own name.
+    /// On until turned off: a library of series reads as series, and a book outside one stays in the wall.
+    @AppStorage("libraryGroupSeries") private var groupSeries = true
+
     // select mode
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
@@ -45,6 +49,8 @@ struct LibraryView: View {
     @State private var authorFilter: String?
     /// The books just added, said at the bottom for a few seconds (`AppRouter.justAdded`).
     @State private var addedNote: [UUID] = []
+    /// What Queue the Series did, said at the bottom for a few seconds: how many audiobooks went on the line.
+    @State private var queueNote: String?
     @State private var showCatalogs = false
     /// The field for a book's link (`LinkBookSheet`).
     @State private var showLink = false
@@ -232,7 +238,13 @@ struct LibraryView: View {
                 // selecting takes over the bottom edge — the dock steps aside for the select bar
                 .ptDockHidden(selecting)
                 .safeAreaInset(edge: .bottom) {
-                    if selecting { selectionBar } else if !addedNote.isEmpty { addedBanner }
+                    if selecting {
+                        selectionBar
+                    } else if !addedNote.isEmpty {
+                        addedBanner
+                    } else if let queueNote {
+                        queuedBanner(queueNote)
+                    }
                 }
                 .overlay { if let finding { findingCard(finding) } }
             ))
@@ -346,6 +358,10 @@ struct LibraryView: View {
                 guard !addedNote.isEmpty, (try? await Task.sleep(nanoseconds: 6_000_000_000)) != nil else { return }
                 withAnimation(.smooth) { addedNote = [] }
             }
+            .task(id: queueNote) {
+                guard queueNote != nil, (try? await Task.sleep(nanoseconds: 4_000_000_000)) != nil else { return }
+                withAnimation(.smooth) { queueNote = nil }
+            }
             // the words in the books, looked for a moment after the typing settles — a newer query stops the older
             .task(id: query) {
                 guard searchingText else {
@@ -406,22 +422,28 @@ struct LibraryView: View {
         }
     }
 
-    /// The books themselves: one series at a time on the series shelf, one run per series in series order, else
-    /// the wall of covers — or the way out of an empty one.
+    /// The books themselves: one series at a time on the series shelf, one run per series in series order, else —
+    /// with the series gathered — each series of more than one volume under its own name and the books outside one
+    /// after it, else the wall of covers — or the way out of an empty one.
     @ViewBuilder
     private func booksColumn(_ books: [Book]) -> some View {
+        // the books with no file here, worked out once for the page: no series heading offers to queue them
+        let away = away
         if !books.isEmpty {
             if activeShelfKey == Self.seriesKey, authorFilter == nil, !searching {
-                ForEach(SeriesShelf.groups(books)) { series in seriesSection(series) }
+                ForEach(SeriesShelf.groups(books)) { series in seriesSection(series, away: away) }
             } else if order == .series, !searching {
                 // a series together, under its name
+                let grouped = SeriesShelf.groups(books)
                 ForEach(seriesSections(books), id: \.title) { section in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(section.title).font(.ptDisplay(.title3)).padding(.horizontal, 18)
+                        runHeading(section, grouped: grouped, away: away)
                         BookGrid(books: section.books, selection: selecting ? $selected : nil, layout: layout,
                                  dragsToShelves: true)
                     }
                 }
+            } else if groupSeries, order != .yours, !searching, authorFilter == nil {
+                gathered(books, away: away)
             } else {
                 // the wall keeps a margin from the edges of the screen — a cover cut by the bezel is no cover
                 BookGrid(books: books, selection: selecting ? $selected : nil, layout: layout, dragsToShelves: true)
@@ -429,6 +451,56 @@ struct LibraryView: View {
             }
         } else if !searching {
             emptyShelf
+        }
+    }
+
+    /// The books with no file here to play: still in Google Drive, or their file has gone from the phone. An audiobook
+    /// there cannot join the line.
+    private var away: Set<UUID> {
+        Set(library.books.filter { library.inCloud.contains($0.id) || library.hasNoFile($0) }.map(\.id))
+    }
+
+    /// The wall with its series gathered: every series of more than one volume under its own name, in reading order
+    /// — with what comes next — and the books outside such a series after them, in the order chosen. A series of a
+    /// single volume is no group to make: its book stays in the wall. A shelf put in the reader's own order is never
+    /// gathered: the order arranged is the one shown.
+    private func gathered(_ books: [Book], away: Set<UUID>) -> some View {
+        let split = SeriesShelf.gathered(books)
+        return VStack(alignment: .leading, spacing: 24) {
+            ForEach(split.series) { series in seriesSection(series, away: away) }
+            if !split.rest.isEmpty {
+                if !split.series.isEmpty {
+                    Text("Other books")
+                        .font(.ptDisplay(.title3))
+                        .foregroundStyle(Color.ptMuted)
+                        .padding(.horizontal, 18)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                BookGrid(books: split.rest, selection: selecting ? $selected : nil, layout: layout, dragsToShelves: true)
+                    .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    /// A run's heading in series order: a series' own, with its hold menu when two or more of its audiobooks are on
+    /// the phone — or the plain "Other books".
+    @ViewBuilder
+    private func runHeading(_ section: (title: String, books: [Book]), grouped: [SeriesShelf.Series],
+                            away: Set<UUID>) -> some View {
+        let heading = Text(section.title)
+            .font(.ptDisplay(.title3))
+            .padding(.horizontal, 18)
+            .accessibilityAddTraits(.isHeader)
+        let key = section.books.first?.series.map(SeriesShelf.key)
+        if let series = key.flatMap({ k in grouped.first { $0.key == k } }),
+           SeriesShelf.audiobooks(series, away: away).count >= 2 {
+            heading.contextMenu {
+                Button { queue(series) } label: {
+                    Label("Queue the Series", systemImage: "text.badge.plus")
+                }
+            }
+        } else {
+            heading
         }
     }
 
@@ -621,17 +693,27 @@ struct LibraryView: View {
     private static func countNoun(_ key: String) -> String { key == seriesKey ? "series" : "books" }
 
     /// One series: its name, how many of its volumes are read, a way straight into the next, and its books in order.
-    private func seriesSection(_ series: SeriesShelf.Series) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(series.name).font(.ptDisplay(.title3))
-                Spacer(minLength: 8)
-                Text(series.finished == series.volumes ? "All \(series.volumes) read" : "\(series.finished) of \(series.volumes) read")
-                    .font(.ptFolio(.caption))
-                    .foregroundStyle(Color.ptMuted)
+    /// Held, the heading queues the series' audiobooks — when two or more of them are on the phone.
+    private func seriesSection(_ series: SeriesShelf.Series, away: Set<UUID>) -> some View {
+        let heading = HStack(alignment: .firstTextBaseline) {
+            Text(series.name).font(.ptDisplay(.title3))
+            Spacer(minLength: 8)
+            Text(series.finished == series.volumes ? "All \(series.volumes) read" : "\(series.finished) of \(series.volumes) read")
+                .font(.ptFolio(.caption))
+                .foregroundStyle(Color.ptMuted)
+        }
+        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 18)
+        return VStack(alignment: .leading, spacing: 10) {
+            if SeriesShelf.audiobooks(series, away: away).count >= 2 {
+                heading.contextMenu {
+                    Button { queue(series) } label: {
+                        Label("Queue the Series", systemImage: "text.badge.plus")
+                    }
+                }
+            } else {
+                heading
             }
-            .accessibilityElement(children: .combine)
-            .padding(.horizontal, 18)
             if let next = series.next, !selecting {
                 Button { router.open(next, library: library) } label: {
                     Label {
@@ -647,6 +729,18 @@ struct LibraryView: View {
             }
             BookGrid(books: series.books, selection: selecting ? $selected : nil, layout: layout, dragsToShelves: true)
         }
+    }
+
+    /// Queue the Series: the series' audiobooks on the phone, not yet finished, go on the line after what is already
+    /// waiting — in reading order — and the note says how many went on it.
+    private func queue(_ series: SeriesShelf.Series) {
+        let books = SeriesShelf.queueable(series, away: away)
+        let count = AudioQueue.shared.addSeries(books.map(\.id))
+        let note = count == 0
+            ? "Nothing left to queue — every audiobook of \(series.name) is finished"
+            : "Queued \(count == 1 ? "1 audiobook" : "\(count) audiobooks") of \(series.name)"
+        withAnimation(.smooth) { queueNote = note }
+        AccessibilityNotification.Announcement(note).post()
     }
 
     /// The books, already in series order, cut into one run per series (the rest under "Other books").
@@ -879,6 +973,23 @@ struct LibraryView: View {
         }
     }
 
+    /// What Queue the Series did, said at the bottom for a few seconds: how many audiobooks went on the line.
+    private func queuedBanner(_ message: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "text.badge.plus").foregroundStyle(Color.ptAccent)
+            Text(message)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .ptGlass(in: Capsule())
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
     /// The author being shown, at the head of the strip: the ✕ goes back to all books.
     private func authorStripChip(_ author: String) -> some View {
         let count = library.books.filter { BMShelf.sameAuthor(author, $0.author) && $0.textVersionOf == nil }.count
@@ -968,9 +1079,27 @@ struct LibraryView: View {
                         }
                     }
                     Divider()
-                    Picker("Layout", selection: layoutChoice) {
+                    // the layout in a menu of its own, named as it stands — the bookcase can be turned on from here
+                    Menu {
                         ForEach(LibraryLayout.allCases) { choice in
-                            Label(choice.label, systemImage: choice.symbol).tag(choice)
+                            Button { layoutRaw = choice.rawValue } label: {
+                                if choice == layout {
+                                    Label(choice.label, systemImage: "checkmark")
+                                } else {
+                                    Label(choice.label, systemImage: choice.symbol)
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Layout: \(layout.label)", systemImage: layout.symbol)
+                    }
+                    Button {
+                        groupSeries.toggle()
+                    } label: {
+                        if groupSeries {
+                            Label("Group by Series", systemImage: "checkmark")
+                        } else {
+                            Text("Group by Series")
                         }
                     }
                     // a shelf of the reader's own can be put in the order they want it in

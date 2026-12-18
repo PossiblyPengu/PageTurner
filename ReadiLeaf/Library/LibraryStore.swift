@@ -14,18 +14,23 @@ struct Bookmark: Identifiable, Codable, Hashable {
     var locatorJSON: String
     /// 0…1 through the whole book when saved.
     var progression: Double?
+    /// The moment in an audiobook, in seconds from the start of the book, for a bookmark made in the player;
+    /// nil for a page's bookmark.
+    var audioPosition: TimeInterval?
     var createdAt: Date
     /// What the reader wrote about the page, if anything (`BookmarkNote`).
     var note: String?
     /// The colour the bookmark is marked in (`HighlightColor`'s raw value); nil is the standard yellow.
     var color: String?
 
-    init(id: UUID = UUID(), title: String, locatorJSON: String, progression: Double?, createdAt: Date = Date(),
+    init(id: UUID = UUID(), title: String, locatorJSON: String, progression: Double?,
+         audioPosition: TimeInterval? = nil, createdAt: Date = Date(),
          note: String? = nil, color: String? = nil) {
         self.id = id
         self.title = title
         self.locatorJSON = locatorJSON
         self.progression = progression
+        self.audioPosition = audioPosition
         self.createdAt = createdAt
         self.note = note
         self.color = color
@@ -294,6 +299,9 @@ extension Bookmark {
         title = try c.decode(String.self, forKey: .title)
         locatorJSON = try c.decode(String.self, forKey: .locatorJSON)
         progression = try c.decodeIfPresent(Double.self, forKey: .progression)
+        // a bookmark kept before the player marked places in an audiobook has no moment there
+        audioPosition = StoredNumber.read(try? c.decodeIfPresent(Double.self, forKey: .audioPosition),
+                                          in: 0 ... 1_000_000_000)
         createdAt = StoredDate.read(try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? Date()
         // a bookmark kept before notes and colours existed has neither
         note = try c.decodeIfPresent(String.self, forKey: .note)
@@ -2222,6 +2230,8 @@ final class LibraryStore: ObservableObject {
     /// picking it up again goes back to where they stopped, and nothing is sent to BookMaster.
     func setAside(_ id: UUID) {
         mutate(id) { SetAside.set(&$0) }
+        // an audiobook taken off the shelf has nothing left in the queue line
+        AudioQueue.shared.drop(id)
     }
 
     /// Pick a book set aside up again: the mark goes and its place stays where the reader stopped (`SetAside`).
@@ -2444,7 +2454,12 @@ final class LibraryStore: ObservableObject {
                 let marked = Set(b.highlights.map(\.locatorJSON))
                 b.highlights += o.highlights.filter { !marked.contains($0.locatorJSON) }
                 let bookmarked = Set(b.bookmarks.map(\.locatorJSON))
-                b.bookmarks += o.bookmarks.filter { !bookmarked.contains($0.locatorJSON) }
+                let heard = Set(b.bookmarks.compactMap(\.audioPosition))
+                b.bookmarks += o.bookmarks.filter { bm in
+                    // an audiobook's bookmarks are different moments, never one page: kept by their moment
+                    if let moment = bm.audioPosition { return !heard.contains(moment) }
+                    return !bookmarked.contains(bm.locatorJSON)
+                }
                 for name in o.collections where !b.collections.contains(name) { b.collections.append(name) }
                 let saved = Set(b.words.map { $0.word.lowercased() })
                 b.words += o.words.filter { !saved.contains($0.word.lowercased()) }

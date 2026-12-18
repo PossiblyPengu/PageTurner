@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Profile — the reader on BookMaster, drawn here: the name the other reader sees (changed here), the counts, every
-/// quote and note kept, the library exported as a spreadsheet or BookMaster's archive, the chat and the other apps,
-/// and BookMaster's own site for whatever it has that is not drawn here.
+/// Profile — the reader on BookMaster, drawn as a page of the almanac: the name the other reader sees (changed here),
+/// the counts, every quote and note kept, the library exported as a spreadsheet or BookMaster's archive, the chat and
+/// the other apps, and BookMaster's own site for whatever it has that is not drawn here.
 struct BMProfilePage: View {
     @Environment(AppRouter.self) private var router
     @State private var overview: BMOverview?
@@ -13,9 +13,19 @@ struct BMProfilePage: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
-            hero
+        BMPageScroll(above: "BookMaster", title: name,
+                     deck: "The reader — the name the other reader sees, the quotes you keep and the library’s export.",
+                     refresh: load) {
             if let stats = overview?.stats { figures(stats) }
+            section("The reader") {
+                Button {
+                    newName = name
+                    renaming = true
+                } label: {
+                    row("Change Name", symbol: "pencil")
+                }
+                .buttonStyle(PressableStyle())
+            }
             section("Your words") {
                 NavigationLink(value: BMDestination.kept) {
                     row("Quotes & notes", symbol: "quote.opening")
@@ -71,52 +81,33 @@ struct BMProfilePage: View {
 
     private var name: String { bookMaster.user?.displayName ?? bookMaster.user?.username ?? "Reader" }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTEyebrow("BookMaster", colour: .white.opacity(0.92))
-            Text(name).font(.ptDisplay(.largeTitle)).fixedSize(horizontal: false, vertical: true)
-            if let username = bookMaster.user?.username, username != name {
-                Text("@\(username)").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
-            }
-            Button {
-                newName = name
-                renaming = true
-            } label: {
-                Label("Change Name", systemImage: "pencil")
-            }
-            .buttonStyle(PTHeroButtonStyle())
-            .padding(.top, 4)
-        }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .ptHero(cornerRadius: 26)
-    }
-
     private func figures(_ h: BMHeadline) -> some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             BMFigure(title: "Finished", value: BMNumber.grouped(h.booksFinished))
             BMFigure(title: "Streak", value: h.currentStreak == 1 ? "1 day" : "\(h.currentStreak) days")
             BMFigure(title: "Quotes", value: BMNumber.grouped(h.quotesSaved))
         }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: title, folio: nil)
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        BMSection(title: title) {
             content()
         }
     }
 
     private func row(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 12) {
-            PTIconTile(systemImage: symbol, size: 32)
-            Text(title).font(.subheadline.weight(.semibold))
-            Spacer()
-            Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(Color.ptMuted)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                PTIconTile(systemImage: symbol, size: 32)
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.ptMuted.opacity(0.7))
+            }
+            .padding(.vertical, 10)
+            BMRule()
         }
-        .padding(12)
-        .ptCard(cornerRadius: 16)
         .contentShape(Rectangle())
     }
 
@@ -145,15 +136,15 @@ struct BMProfilePage: View {
 }
 
 /// Every quote and note kept, newest first, searchable — each can be copied, shared or taken back.
-struct BMKeptPage: View {
-    @State private var kept: [BMKept]?
+struct BMKeptPage: View {    @State private var kept: [BMKept]?
     @State private var failure: String?
     @State private var query = ""
     @State private var removing: String?
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(above: "Profile", title: "Quotes & Notes",
+                     deck: "Every quote and note you kept, newest first.", refresh: load) {
             if let kept {
                 let words = query.lowercased().split(separator: " ").map(String.init)
                 let shown = kept.filter { entry in
@@ -169,7 +160,7 @@ struct BMKeptPage: View {
                 } else if shown.isEmpty {
                     PTEmpty.search(text: query)
                 } else {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 0) {
                         ForEach(shown) { entry in
                             card(entry)
                         }

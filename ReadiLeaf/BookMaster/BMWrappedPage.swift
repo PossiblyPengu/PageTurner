@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Wrapped — the year in books, drawn here: what was read, the marks of the year (the longest book, the fastest, the
-/// longest sitting, the first and the last), the favourite genre and day, and the year month by month.
+/// Wrapped — the year in books, drawn as a page of the almanac: what was read, the year's marks (the longest book, the
+/// fastest, the longest sitting, the first and the last), the favourite genre and day, and the year month by month.
 struct BMWrappedPage: View {
     @State private var year = Calendar.current.component(.year, from: Date())
     @State private var wrapped: BMWrapped?
@@ -14,22 +14,11 @@ struct BMWrappedPage: View {
     }
 
     var body: some View {
-        BMPageScroll(refresh: load) {
-            Menu {
-                Picker("Year", selection: $year) {
-                    ForEach(years, id: \.self) { Text(String($0)).tag($0) }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(String(year)).font(.headline)
-                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
-                }
-                .ptChip(false)
-            }
-            .accessibilityLabel("Year")
-            .accessibilityValue(String(year))
+        BMPageScroll(chapter: .wrapped, title: "Your year in books",
+                     deck: "What you read, month by month, in \(String(year)).", refresh: load) {
+            yearPicker
             if let wrapped, wrapped.year == year {
-                hero(wrapped)
+                figures(wrapped)
                 marks(wrapped)
                 months(wrapped)
             } else if let failure {
@@ -41,6 +30,27 @@ struct BMWrappedPage: View {
         .task(id: year) { await load() }
     }
 
+    /// Which year: the last six, newest first.
+    private var yearPicker: some View {
+        HStack(alignment: .firstTextBaseline) {
+            PTEyebrow("Year", colour: .ptMuted)
+            Spacer(minLength: 8)
+            Menu {
+                Picker("Year", selection: $year) {
+                    ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(String(year)).font(.ptSerif(.headline))
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                }
+                .ptChip(false)
+            }
+            .accessibilityLabel("Year")
+            .accessibilityValue(String(year))
+        }
+    }
+
     private func load() async {
         do {
             wrapped = try await bookMaster.fetchWrapped(year: year)
@@ -50,21 +60,19 @@ struct BMWrappedPage: View {
         }
     }
 
-    private func hero(_ w: BMWrapped) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTEyebrow("Your \(String(w.year)) in books", colour: .white.opacity(0.92))
+    /// The year's figures: books, pages and sittings, as an almanac's table is ruled.
+    private func figures(_ w: BMWrapped) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(w.booksRead)").font(.ptFigure(.largeTitle))
-                Text(w.booksRead == 1 ? "book" : "books").font(.headline).foregroundStyle(.white.opacity(0.9))
+                Text(w.booksRead == 1 ? "book" : "books").font(.headline).foregroundStyle(Color.ptMuted)
+                Spacer(minLength: 8)
+                Text("in \(String(w.year))").font(.ptFolio(.subheadline)).foregroundStyle(Color.ptMuted)
             }
             Text("\(BMNumber.grouped(w.pagesRead)) pages in \(BMNumber.grouped(w.sessions)) sittings")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.92))
+            BMRule()
         }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .ptHero(cornerRadius: 26)
         .accessibilityElement(children: .combine)
     }
 
@@ -89,25 +97,30 @@ struct BMWrappedPage: View {
         let genre = w.topGenre
         let day = w.bestDay
         if !lines.isEmpty || genre != nil || day != nil {
-            VStack(alignment: .leading, spacing: 10) {
-                PTRunningHead(title: "The year’s marks", folio: nil)
+            BMSection(title: "The year’s marks") {
                 ForEach(lines) { line in
-                    HStack(alignment: .top, spacing: 12) {
-                        PTIconTile(systemImage: line.symbol, size: 32)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(line.title).font(.caption).foregroundStyle(Color.ptMuted)
-                            Text(line.mark.title).font(.subheadline.weight(.semibold))
-                            if let detail = line.mark.detail {
-                                Text(detail).font(.caption).foregroundStyle(Color.ptMuted)
+                    VStack(spacing: 0) {
+                        HStack(alignment: .top, spacing: 12) {
+                            PTIconTile(systemImage: line.symbol, size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(line.title)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .tracking(0.8)
+                                    .textCase(.uppercase)
+                                    .foregroundStyle(Color.ptMuted)
+                                Text(line.mark.title).font(.ptSerif(.headline))
+                                if let detail = line.mark.detail {
+                                    Text(detail).font(.caption).foregroundStyle(Color.ptMuted)
+                                }
                             }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .padding(.vertical, 10)
+                        BMRule()
                     }
-                    .padding(12)
-                    .ptCard(cornerRadius: 16)
                     .accessibilityElement(children: .combine)
                 }
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
                     if let genre { BMFigure(title: "Favourite genre", value: genre) }
                     if let day { BMFigure(title: "Best day", value: day) }
                 }
@@ -119,8 +132,7 @@ struct BMWrappedPage: View {
         let all = w.allMonths
         let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
         let busiest = all.max { $0.pages < $1.pages }
-        return VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: "Month by month", folio: nil)
+        return BMSection(title: "Month by month") {
             VStack(alignment: .leading, spacing: 8) {
                 BMBars(values: all.map { Double($0.pages) }, labels: letters, height: 100)
                 if let busiest, busiest.pages > 0 {
@@ -129,8 +141,7 @@ struct BMWrappedPage: View {
                         .foregroundStyle(Color.ptMuted)
                 }
             }
-            .padding(14)
-            .ptCard(cornerRadius: 18)
+            .padding(.top, 10)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(all.map { "\(BMNumber.month($0.month)): \($0.pages) pages" }.joined(separator: ", "))
         }

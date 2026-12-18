@@ -1,12 +1,16 @@
 import SwiftUI
 
-/// Settings → Reading: how pages turn, the screen and the time left, and the fonts the reader added — stored in
-/// ReaderSettings with the rest, the same values the reader's own sheet edits. An open book keeps the copy it loaded
-/// until it is opened again. (The goals are on Goals & stats; the app's light and dark are on the Settings list.)
+/// Settings → Reading: how pages turn, the screen and the time left, Night Light's schedule, and the fonts the reader
+/// added — stored in ReaderSettings with the rest, the same values the reader's own sheet edits. An open book keeps the
+/// copy it loaded until it is opened again. (The goals are on Goals & stats; the app's light and dark are on the Settings
+/// list.)
 struct ReadingSection: View {
     @State private var pageTurn: PageTurnStyle
     @State private var keepAwake: Bool
     @State private var font: ReaderSettings.FontChoice
+    @State private var nightLightSchedule: NightLight.Schedule
+    @State private var nightLightFrom: Int
+    @State private var nightLightTo: Int
     @AppStorage("readerShowsTimeLeft") private var showsTimeLeft = false
 
     init() {
@@ -14,6 +18,9 @@ struct ReadingSection: View {
         _pageTurn = State(initialValue: s.pageTurn)
         _keepAwake = State(initialValue: s.keepAwake)
         _font = State(initialValue: s.font)
+        _nightLightSchedule = State(initialValue: s.nightLightSchedule)
+        _nightLightFrom = State(initialValue: s.nightLightFrom)
+        _nightLightTo = State(initialValue: s.nightLightTo)
     }
 
     var body: some View {
@@ -30,6 +37,16 @@ struct ReadingSection: View {
         }
         .onChange(of: pageTurn) { _, _ in save() }
         .onChange(of: keepAwake) { _, _ in save() }
+        Section {
+            NightLightScheduleRows(mode: $nightLightSchedule, from: $nightLightFrom, to: $nightLightTo)
+        } header: {
+            PTRunningHead(title: "Night Light")
+        } footer: {
+            Text("Inside the window the page warms and lowers while the app is open, and the light is given back outside it. Following the sun uses your location to light from today's sunset to sunrise. Turning Night Light by hand pauses the schedule for the rest of that day.")
+        }
+        .onChange(of: nightLightSchedule) { _, _ in save() }
+        .onChange(of: nightLightFrom) { _, _ in save() }
+        .onChange(of: nightLightTo) { _, _ in save() }
         CustomFontsSection(font: $font)
             .onChange(of: font) { _, _ in save() }
     }
@@ -41,6 +58,9 @@ struct ReadingSection: View {
         s.pageTurn = pageTurn
         s.keepAwake = keepAwake
         s.font = font
+        s.nightLightSchedule = nightLightSchedule
+        s.nightLightFrom = nightLightFrom
+        s.nightLightTo = nightLightTo
         s.save()
     }
 }

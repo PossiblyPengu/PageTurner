@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Progress — BookMaster's stats, goals and achievements in one page, as BookMaster folded them: the level, the
-/// headline figures, the goals (made and taken back here), the last 30 days, the badges, the year in books, and this
-/// iPhone's own reading figures below.
+/// Progress — the year's record, drawn as a page of the almanac: the level, the headline figures, the goals (made
+/// and taken back here), the last 30 days, the badges, the year in books, and this iPhone's own reading figures below.
 struct BMProgressPage: View {
     @Environment(AppRouter.self) private var router
     @State private var overview: BMOverview?
@@ -14,7 +13,9 @@ struct BMProgressPage: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(chapter: .progress, title: "Progress",
+                     deck: "Your level, your figures, your goals and the year’s badges.",
+                     refresh: load) {
             if let stats {
                 level(stats)
                 figures(stats.headline)
@@ -46,32 +47,29 @@ struct BMProgressPage: View {
         if let all = try? await bookMaster.fetchBadges() { badges = all }
     }
 
-    /// The level and the way to the next, on the poured surface.
+    /// The level and the way to the next: the level in a big figure, the XP, a ribbon to the next.
     private func level(_ stats: BMStats) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PTEyebrow("Level", colour: .white.opacity(0.92))
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(stats.level)").font(.ptFigure(.largeTitle))
+                Text("Level \(stats.level)").font(.ptFigure(.largeTitle))
+                Spacer(minLength: 8)
                 Text("\(BMNumber.grouped(stats.xp)) XP")
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .font(.ptFolio(.subheadline))
+                    .foregroundStyle(Color.ptMuted)
             }
-            PTRibbon(fraction: stats.xpProgress, onHero: true)
+            PTRibbon(fraction: stats.xpProgress)
             if stats.xpForNext > 0 {
                 Text("\(BMNumber.grouped(max(0, stats.xpForNext - stats.xp))) XP to level \(stats.level + 1)")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(Color.ptMuted)
             }
         }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .ptHero(cornerRadius: 26)
+        .padding(.top, 2)
         .accessibilityElement(children: .combine)
     }
 
     private func figures(_ h: BMHeadline) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 4) {
             BMFigure(title: "Streak", value: h.currentStreak == 1 ? "1 day" : "\(h.currentStreak) days", symbol: "flame.fill")
             BMFigure(title: "Longest streak", value: h.longestStreak == 1 ? "1 day" : "\(h.longestStreak) days",
                      symbol: "trophy.fill")
@@ -89,19 +87,16 @@ struct BMProgressPage: View {
         let now = Date()
         let calendar = Calendar.current
         let mine = overview?.goals(in: calendar.component(.year, from: now), month: calendar.component(.month, from: now)) ?? []
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                PTRunningHead(title: "Goals", folio: nil)
-                Button { addingGoal = true } label: { Label("Add", systemImage: "plus") }
-                    .font(.footnote.weight(.semibold))
-            }
+        return BMSection(title: "Goals", action: {
+            Button { addingGoal = true } label: { Label("Add", systemImage: "plus") }
+                .font(.footnote.weight(.semibold))
+        }) {
             if mine.isEmpty {
                 Text("No goals yet. Set one for the year — a number of books or pages — or for this month.")
                     .font(.footnote)
                     .foregroundStyle(Color.ptMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .ptCard(cornerRadius: 16)
+                    .padding(.vertical, 10)
             } else {
                 ForEach(mine) { goal in
                     BMGoalCard(goal: goal)
@@ -136,16 +131,14 @@ struct BMProgressPage: View {
         let pages = days.reduce(0) { $0 + $1.pages }
         let active = days.filter { $0.pages > 0 || $0.sessions > 0 }.count
         let labels = days.enumerated().map { i, day in i % 7 == 0 || i == days.count - 1 ? String(day.date.suffix(2)) : "" }
-        return VStack(alignment: .leading, spacing: 10) {
-            PTRunningHead(title: "Last 30 days", folio: active == 1 ? "1 day" : "\(active) days")
+        return BMSection(title: "Last 30 days", folio: active == 1 ? "1 day" : "\(active) days") {
             VStack(alignment: .leading, spacing: 8) {
                 BMBars(values: days.map { Double($0.pages) }, labels: labels)
                 Text("\(BMNumber.grouped(pages)) pages")
                     .font(.ptFolio(.caption))
                     .foregroundStyle(Color.ptMuted)
             }
-            .padding(14)
-            .ptCard(cornerRadius: 18)
+            .padding(.top, 10)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Last 30 days: \(BMNumber.grouped(pages)) pages on \(active) days")
         }
@@ -157,11 +150,9 @@ struct BMProgressPage: View {
             let earned = badges.filter(\.earned)
             let near = badges.filter { !$0.earned }.sorted { $0.progress > $1.progress }
             let shown: [BMBadge] = Array(earned.suffix(6).reversed()) + Array(near.prefix(4))
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    PTRunningHead(title: "Badges", folio: "\(earned.count) of \(badges.count)")
-                    NavigationLink(value: BMDestination.badges) { Text("All").font(.footnote.weight(.semibold)) }
-                }
+            BMSection(title: "Badges", folio: "\(earned.count) of \(badges.count)", action: {
+                NavigationLink(value: BMDestination.badges) { Text("All").font(.footnote.weight(.semibold)) }
+            }) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(shown) { BMBadgeTile(badge: $0) }
@@ -173,8 +164,8 @@ struct BMProgressPage: View {
     }
 
     private var links: some View {
-        VStack(spacing: 10) {
-            Button { router.bmPage = .wrapped } label: {
+        BMSection(title: "More") {
+            Button { router.showBookMaster(.wrapped) } label: {
                 linkRow("Your year in books", symbol: "gift.fill")
             }
             .buttonStyle(PressableStyle())
@@ -186,14 +177,18 @@ struct BMProgressPage: View {
     }
 
     private func linkRow(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 12) {
-            PTIconTile(systemImage: symbol, size: 32)
-            Text(title).font(.subheadline.weight(.semibold))
-            Spacer()
-            Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(Color.ptMuted)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                PTIconTile(systemImage: symbol, size: 32)
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.ptMuted.opacity(0.7))
+            }
+            .padding(.vertical, 10)
+            BMRule()
         }
-        .padding(12)
-        .ptCard(cornerRadius: 16)
         .contentShape(Rectangle())
     }
 }
@@ -262,9 +257,9 @@ struct BMGoalSheet: View {
     }
 }
 
-/// Every badge — BookMaster's trophy wall (`AchievementsPanel`), drawn here: the whole collection at a glance on the poured
-/// surface, a switch between all, earned and locked, and a shelf per category (`BMBadgeWall`) of tiles that are all the same
-/// height whatever they hold, so the wall reads as a grid rather than a scatter.
+/// Every badge — BookMaster's trophy wall (`AchievementsPanel`), drawn here as a page of the almanac: the whole
+/// collection ruled at the top, a switch between all, earned and locked, and a shelf per category (`BMBadgeWall`) of
+/// plates that are all the same height whatever they hold, so the wall reads as a grid rather than a scatter.
 struct BMBadgesPage: View {
     @State private var badges: [BMBadge]?
     @State private var failure: String?
@@ -272,7 +267,7 @@ struct BMBadgesPage: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(above: "Progress", title: "Badges", deck: "Every badge, earned or on its way.", refresh: load) {
             if let badges {
                 if badges.isEmpty {
                     PTEmpty("No Badges Yet", systemImage: "trophy",
@@ -306,17 +301,16 @@ struct BMBadgesPage: View {
         let earned = BMBadgeWall.count(all, .earned)
         let xp = BMBadgeWall.xp(all)
         let kinds = Array(BMBadgeWall.categories(all).prefix(5))
-        return VStack(alignment: .leading, spacing: 14) {
-            PTEyebrow("Badges earned", colour: .white.opacity(0.92))
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(earned)").font(.ptFigure(.largeTitle))
-                Text("of \(all.count)").font(.headline).foregroundStyle(.white.opacity(0.9))
+                Text("of \(all.count) earned").font(.headline).foregroundStyle(Color.ptMuted)
                 Spacer(minLength: 8)
                 if xp > 0 {
-                    Text("\(BMNumber.grouped(xp)) XP").font(.headline).foregroundStyle(.white.opacity(0.9))
+                    Text("\(BMNumber.grouped(xp)) XP").font(.ptFolio(.subheadline)).foregroundStyle(Color.ptMuted)
                 }
             }
-            PTRibbon(fraction: all.isEmpty ? 0 : Double(earned) / Double(all.count), onHero: true)
+            PTRibbon(fraction: all.isEmpty ? 0 : Double(earned) / Double(all.count))
             HStack(alignment: .top, spacing: 4) {
                 ForEach(kinds, id: \.self) { kind in
                     let inKind = all.filter { BMBadgeWall.category($0) == kind }
@@ -324,10 +318,11 @@ struct BMBadgesPage: View {
                         // one height for every symbol, or the counts under a tall one sat lower than the rest
                         Image(systemName: BMBadgeLook.symbol(kind)).font(.footnote.weight(.semibold))
                             .frame(height: 18)
+                            .foregroundStyle(BMBadgeLook.tint(kind))
                         Text("\(inKind.filter(\.earned).count)/\(inKind.count)")
                             .font(.subheadline.weight(.semibold)).monospacedDigit()
                         Text(BMBadgeWall.title(kind)).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(Color.ptMuted)
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .combine)
@@ -335,10 +330,7 @@ struct BMBadgesPage: View {
             }
             .padding(.top, 2)
         }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .ptHero(cornerRadius: 26)
+        .accessibilityElement(children: .combine)
     }
 
     private func picker(_ all: [BMBadge]) -> some View {
@@ -360,8 +352,7 @@ struct BMBadgesPage: View {
                                                                      : "There is nothing left to earn. Remarkable."))
         } else {
             ForEach(shelves) { shelf in
-                VStack(alignment: .leading, spacing: 12) {
-                    PTRunningHead(title: shelf.title, folio: "\(shelf.earned) of \(shelf.total)")
+                BMSection(title: shelf.title, folio: "\(shelf.earned) of \(shelf.total)") {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                               spacing: 12) {
                         ForEach(shelf.badges) { BMBadgeCard(badge: $0) }
@@ -397,8 +388,9 @@ enum BMBadgeLook {
     }
 }
 
-/// One tile on the wall. Earned: the icon on its category's colour, a seal, the day. Locked: grey, with how far along — or,
-/// not begun, what it is worth. The description always has its two lines, so every tile is the same height.
+/// One plate on the wall, as a bookplate is framed: its emblem in a hairline frame, its name and what it is under, and
+/// how far along — or the day and the XP it brought. Earned: the emblem in its category's colour, a seal. Locked: grey.
+/// The description always has its two lines, so every plate is the same height.
 struct BMBadgeCard: View {
     let badge: BMBadge
 
@@ -440,7 +432,10 @@ struct BMBadgeCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .ptCard(cornerRadius: 20)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.ptHairline, lineWidth: 1)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(label)
     }

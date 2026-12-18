@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// A book's page — BookMaster's `/library/<id>`, drawn here: the catalogue's facts, where it stands on the shelf (moved,
-/// rated, put on Up next here), the way into it when this iPhone has it, where the other reader has it, the sittings
-/// and quotes logged against it (each can be taken back), and the shared thread, with notes further on than this reader
-/// has got sealed until asked. A book that is not on the shelf (one on the other reader's, a series member) goes on a
-/// shelf from here.
+/// A book's page — BookMaster's `/library/<id>`, drawn as a page of the almanac: the catalogue's facts, where it stands
+/// on the shelf (moved, rated, put on Up next here), the way into it when this iPhone has it, where the other reader
+/// has it, the sittings and quotes logged against it (each can be taken back), and the shared thread, with notes
+/// further on than this reader has got sealed until asked. A book that is not on the shelf (one on the other reader's, a
+/// series member) goes on a shelf from here.
 struct BMBookScreen: View {
     let key: BMBookKey
     @EnvironmentObject private var library: LibraryStore
@@ -21,7 +21,7 @@ struct BMBookScreen: View {
     private let bookMaster = BookMaster.shared
 
     var body: some View {
-        BMPageScroll(refresh: load) {
+        BMPageScroll(above: "Shelf", title: page?.title ?? "Book", deck: page?.author, refresh: load) {
             if let page {
                 content(page)
             } else if let failure {
@@ -68,8 +68,7 @@ struct BMBookScreen: View {
         actions(page, row: row, book: book)
         if let theirs = page.theirs { theirsCard(theirs) }
         if let blurb = page.catalogue?.description ?? row?.description, !blurb.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                PTRunningHead(title: "About", folio: nil)
+            BMSection(title: "About") {
                 Text(blurb)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
@@ -83,6 +82,7 @@ struct BMBookScreen: View {
         thread(page)
     }
 
+    /// The book on the page: its jacket, where the other reader has it, and the facts the catalogue keeps beside it.
     private func header(_ page: BMBookPage, row: BMShelfRow?) -> some View {
         let catalogue = page.catalogue
         var guesses: [URL] = catalogue?.coverUrl.flatMap { URL(string: $0) }.map { [$0] } ?? []
@@ -96,14 +96,11 @@ struct BMBookScreen: View {
         return HStack(alignment: .top, spacing: 16) {
             BMCover(urls: urls, title: page.title, author: page.author, width: 108)
             VStack(alignment: .leading, spacing: 6) {
-                Text(page.title)
-                    .font(.ptDisplay(.title2))
-                    .fixedSize(horizontal: false, vertical: true)
                 if let author = page.author, !author.isEmpty {
-                    Text(author).font(.subheadline).foregroundStyle(Color.ptMuted)
+                    Text(author).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ptMuted)
                 }
                 if !facts.isEmpty {
-                    Text(facts).font(.caption).foregroundStyle(Color.ptMuted)
+                    Text(facts).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
                 }
                 if let row {
                     BMStatusBadge(status: row.status).padding(.top, 2)
@@ -141,8 +138,6 @@ struct BMBookScreen: View {
             }
             .ptButtonStyle()
         }
-        .padding(16)
-        .ptCard(cornerRadius: 20)
     }
 
     private func shelfControls(_ row: BMShelfRow, book: Book?) -> some View {
@@ -215,42 +210,44 @@ struct BMBookScreen: View {
     }
 
     private func theirsCard(_ theirs: BMTheirs) -> some View {
-        HStack(spacing: 12) {
-            PTIconTile(systemImage: "person.2.fill", size: 34)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(theirs.name) · \(BMShelf.label(forStatus: theirs.status))")
-                    .font(.subheadline.weight(.semibold))
-                if theirs.status == "read", let rating = theirs.rating {
-                    BMStars(rating: rating, size: 11)
-                } else if let percent = BMPercent.label(BMPercent.through(currentPage: nil, totalPages: nil,
-                                                                        percent: theirs.percent, audio: false)) {
-                    Text(percent).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                PTIconTile(systemImage: "person.2.fill", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(theirs.name) · \(BMShelf.label(forStatus: theirs.status))")
+                        .font(.ptSerif(.subheadline))
+                    if theirs.status == "read", let rating = theirs.rating {
+                        BMStars(rating: rating, size: 11)
+                    } else if let percent = BMPercent.label(BMPercent.through(currentPage: nil, totalPages: nil,
+                                                                            percent: theirs.percent, audio: false)) {
+                        Text(percent).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
+                    }
+                    if let day = BMNumber.day(theirs.finishDate) {
+                        Text("Finished \(day)").font(.caption).foregroundStyle(Color.ptMuted)
+                    }
                 }
-                if let day = BMNumber.day(theirs.finishDate) {
-                    Text("Finished \(day)").font(.caption).foregroundStyle(Color.ptMuted)
-                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .padding(.vertical, 10)
+            BMRule()
         }
-        .padding(14)
-        .ptCard(cornerRadius: 18)
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
     private func sittings(_ sittings: [BMSitting]) -> some View {
         if !sittings.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                PTRunningHead(title: "Sittings", folio: "\(sittings.count)")
+            BMSection(title: "Sittings", folio: "\(sittings.count)") {
                 ForEach(sittings.prefix(20)) { sitting in
-                    HStack {
-                        Text(BMNumber.day(sitting.date) ?? sitting.date).font(.subheadline)
-                        Spacer()
-                        Text(sitting.summary).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(BMNumber.day(sitting.date) ?? sitting.date).font(.ptSerif(.subheadline))
+                            Spacer()
+                            Text(sitting.summary).font(.ptFolio(.caption)).foregroundStyle(Color.ptMuted)
+                        }
+                        .padding(.vertical, 10)
+                        BMRule()
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .ptCard(cornerRadius: 14)
                     .contextMenu { removeButton("Remove Sitting", kind: "session", id: sitting.id) }
                     .modifier(BMEntryDialog(id: "session:\(sitting.id)", title: "Remove this sitting?",
                                             removing: $removingEntry) { remove(kind: "session", id: sitting.id) })
@@ -262,8 +259,7 @@ struct BMBookScreen: View {
     @ViewBuilder
     private func kept(_ kept: [BMKept]) -> some View {
         if !kept.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                PTRunningHead(title: "Quotes & notes", folio: "\(kept.count)")
+            BMSection(title: "Quotes & notes", folio: "\(kept.count)") {
                 ForEach(kept) { entry in
                     BMKeptCard(entry: entry)
                         .contextMenu {
@@ -293,17 +289,18 @@ struct BMBookScreen: View {
         }
     }
 
-    /// The shared thread on the book: notes from both readers, each at the place it was left; one further on than this
-    /// reader has got arrives sealed until they ask.
     private func thread(_ page: BMBookPage) -> some View {
         let sealed = page.comments.filter { $0.content == nil }.count
-        return VStack(alignment: .leading, spacing: 8) {
-            PTRunningHead(title: "Thread", folio: page.comments.isEmpty ? nil : "\(page.comments.count)")
+        return BMSection(title: "Thread", folio: page.comments.isEmpty ? nil : "\(page.comments.count)") {
             ForEach(page.comments.filter { $0.content != nil }) { comment in
                 let mine = comment.userId == page.you
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(mine ? "You" : comment.displayName).font(.caption.weight(.semibold))
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(mine ? "You" : comment.displayName)
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                            .foregroundStyle(mine ? Color.ptAccent : Color.ptMuted)
                         Spacer()
                         if let at = BMPercent.label(comment.atPercent) {
                             Text("at \(at)").font(.ptFolio(.caption2)).foregroundStyle(Color.ptMuted)
@@ -311,8 +308,8 @@ struct BMBookScreen: View {
                     }
                     Text(comment.content ?? "").font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(12)
-                .ptCard(cornerRadius: 14, tint: mine ? Color.ptAccent.opacity(0.06) : nil)
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) { BMRule() }
                 .contextMenu {
                     if mine { removeButton("Remove Note", kind: "comment", id: comment.id) }
                 }
@@ -329,6 +326,7 @@ struct BMBookScreen: View {
                         .font(.footnote.weight(.semibold))
                 }
                 .ptButtonStyle()
+                .padding(.top, 10)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Leave a note for the other reader", text: $draft, axis: .vertical)
@@ -342,6 +340,7 @@ struct BMBookScreen: View {
                 .disabled(posting || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Send")
             }
+            .padding(.top, 10)
         }
     }
 
@@ -359,7 +358,7 @@ struct BMBookScreen: View {
     }
 }
 
-/// A quote or a note, as the book page and the quotes page show it.
+/// A quote or a note, as the book page and the quotes page show it — set on the page, ruled under.
 struct BMKeptCard: View {
     let entry: BMKept
     var showsBook = false
@@ -374,10 +373,10 @@ struct BMKeptCard: View {
             if !place.isEmpty {
                 Text(place).font(.caption).foregroundStyle(Color.ptMuted)
             }
+            BMRule()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .ptCard(cornerRadius: 16)
+        .padding(.top, 10)
     }
 }
 
