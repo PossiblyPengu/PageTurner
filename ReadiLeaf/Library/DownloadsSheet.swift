@@ -70,7 +70,7 @@ struct DownloadsSheet: View {
     private func row(_ book: Book, _ state: DriveDownloads.State) -> some View {
         HStack(spacing: 12) {
             BookCoverView(
-                book: book, cover: library.coverThumbnail(for: book, maxPixels: 128))
+                book: book, cover: library.coverThumbnail(for: book, maxPixels: 128), showsRibbons: false)
                 .frame(width: 38, height: 57)
             VStack(alignment: .leading, spacing: 6) {
                 Text(book.title).font(.subheadline.weight(.medium)).lineLimit(2)

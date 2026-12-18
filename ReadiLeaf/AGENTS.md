@@ -1051,8 +1051,7 @@ day early in the US), and the update feeds are read too, so a build the source m
   audiobooks with the same folded title + author and the same `Source.folder`, nothing on the phone, nothing downloading, nothing the
   reader has made (no place, opened, marks, set aside), and not a lone `.m4b` (that is a whole book: two of a title are two editions).
   The first card (by file name, or the one with a picked cover) takes every file in natural name order, the others go; Drive is untouched.
-  A Drive book without its files is `LibraryStore.inCloud` (not `missing`): the slip under its cover wears a cloud
-  mark, a tap opens its page
+  A Drive book without its files is `LibraryStore.inCloud` (not `missing`): its cover wears a cloud ribbon, a tap opens its page
   (`AppRouter.open` → `detail`) with **Download**, and the context menu and select bar have it too. `DriveDownloads` does the work with a
   **background `URLSession`** (iOS runs it: it goes on with the app closed, waits for connectivity, and is reconnected at launch —
   `ReadiLeafApp.init` + `ReadiLeafAppDelegate.handleEventsForBackgroundURLSession`): one task per part (taskDescription
@@ -1165,11 +1164,11 @@ day early in the US), and the update feeds are read too, so a build the source m
   is left out of `LibraryStore.continueBook` (the Reading tab's hero, the book the reminder names, Continue), Also reading and
   the library's Reading shelf (`~reading`); its place is kept — picking it up again goes back to where the reader stopped — it is
   not finished, and the streak, the goal, the plans and the reminders go on counting it either way. A set-aside book wears a quiet
-  closed-book mark in the slip under its cover (and a mark in a list row), says Set Aside under its title in Book Info (and as its Status), and
+  closed-book ribbon on its cover (and a mark in a list row), says Set Aside under its title in Book Info (and as its Status), and
   the library's strip gains a Set Aside shelf (`~setaside`), shown while any book is on it rather than only some of the library.
 - Removing (`Library/BookDialogs.swift`, `LibraryStore.remove`/`removeFiles`): every Remove dialog (a cover's hold menu, Book Info, the
   select bar) and the finish sheet offer the file alone — "Remove File, Keep the Book" (a Drive book: "Remove Download") — beside Remove
-  from Library. A book kept without its file has `Book.fileRemoved` (a quiet archive-box mark in the slip under its cover,
+  from Library. A book kept without its file has `Book.fileRemoved` (a quiet archive-box ribbon on its cover,
   not the missing-file warning); tapping it,
   or any book whose file has gone (`LibraryStore.hasNoFile`), opens Book Info with "Find the File…" (`relink`: copied back under the
   book's own name, place and notes as they were; one-file books) and Remove. The settings sweep and "Clear files without asking" keep

@@ -83,10 +83,13 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   other way so the light moves over it (`BookSheen`, `BookSolid.lit`, `LeafMarks`, `BookMotion`).
   A corner is never the call site's to choose. Book Info pours the cover's colour
   in from the top (`CoverTintBackdrop`), lighter under the top fifth so muted text keeps 4.5:1.
-- **What a book is, said under its cover — never over its art.** `CoverSlip` (the grid): the audiobook's
-  headphones, a file missing or in Google Drive, a paper copy, a closed book set aside, in ink on the page (so a pale
-  cover and a dark one read alike), and how far it has been read as a figure with a slim `PTRibbon` under it. The
-  art stays whole: no badges, no glass on a cover that is not a control.
+- **What a book is hangs from its cover as a ribbon, never a glass orb.** `BookRibbon` (`Library/BookCoverView.swift`):
+  from the book's head, past the spine strip, a long bookmark ribbon down the board for the place (its length is how
+  far through the book the reader is), then a short ribbon each for the audiobook's headphones, a download in Google
+  Drive (its ring the progress), a file missing or a text version, set aside — the poured leaf green (`LinearGradient.ptGem`)
+  with `ptOnAccent` ink, or a quiet muted, amber or brick ribbon for the reader's own mark, one that needs a look or one
+  that failed, rolled at its sides, cut to a point at its foot and casting a shadow on the art. A ribbon is a strip: the
+  art stays whole but for what one hangs over.
 - **The player is a pour of the book's own colour.** Now Playing is the one screen poured edge to edge: `PTPour` (the
   hero's gradient, glow, shade and light, straight down) in the cover's average colour — or its jacket's — deepened by
   `PlayerPour` (`Audio/PlayerPour.swift`, Linux-checked) until white small text keeps 4.5:1 under the glow, hue kept,
