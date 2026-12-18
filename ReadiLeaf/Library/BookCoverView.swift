@@ -4,20 +4,15 @@ import SwiftUI
 /// jacket in a colour chosen from the title so the shelf isn't a wall of one
 /// gradient — bound as a book (`ptBound`: nearly square corners, the spine and
 /// hinge, the page block past the fore-edge), as BookMaster draws its covers.
-/// Small badges mark audiobooks and how far you are. The one big cover on a
-/// screen is `BookSolidView`, the same book standing turned in the light.
+/// The art is left whole: what the book is (an audiobook, a download, a file
+/// missing, how far it has been read) is said by `CoverSlip` under it, in ink
+/// on the page, never by glass over the art. The one big cover on a screen is
+/// `BookSolidView`, the same book standing turned in the light.
 struct BookCoverView: View {
     let book: Book
     let cover: UIImage?
-    var showsBadges = true
     /// nil outside select mode; true/false draws the tick.
     var selected: Bool?
-    /// The book's file has gone from the device.
-    var missing = false
-    /// A book from Google Drive that has not come down (or is on its way): nil for any other.
-    var cloud: DriveDownloads.Badge?
-    /// A PDF that has a text version.
-    var hasTextVersion = false
 
     var body: some View {
         // The 2:3 box is a clear base and the art an overlay on it: an overlay never changes its
@@ -35,10 +30,7 @@ struct BookCoverView: View {
             // a book, not a picture: its corners, spine and hinge, and its pages past the fore-edge — the boards' edges
             // in the jacket's cloth, or the dark default under art
             .ptBound(cloth: cover == nil ? BookJacket.colour(title: book.title, author: book.author) : BookJacket.defaultCloth)
-            .overlay(alignment: .bottom) {
-                if showsBadges { badges }
-            }
-            // a cover is artwork with a fixed shape: its lettering and badges don't grow with the text size
+            // a cover is artwork with a fixed shape: its lettering doesn't grow with the text size
             .dynamicTypeSize(...DynamicTypeSize.large)
             .overlay(alignment: .topTrailing) {
                 if let selected {
@@ -60,55 +52,6 @@ struct BookCoverView: View {
 
     /// A cloth-bound jacket for a book with no art — `JacketView`.
     private var jacket: some View { JacketView(title: book.title, author: book.author) }
-
-    private var badges: some View {
-        HStack(alignment: .bottom) {
-            if let cloud {
-                CloudBadge(badge: cloud)
-            }
-            if missing {
-                // a file removed to free the space is not a fault: a quiet mark, not the warning
-                Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(book.fileRemoved ? Color.ptMuted : Color.ptWarning)
-                    .padding(6)
-                    .ptGlass(in: Circle())
-                    .accessibilityLabel(book.fileRemoved ? "File removed" : "File missing")
-            }
-            if hasTextVersion {
-                Image(systemName: "doc.plaintext")
-                    .font(.caption2.weight(.bold))
-                    .padding(6)
-                    .ptGlass(in: Circle())
-                    .accessibilityLabel("Has a text version")
-            }
-            if book.isAudio {
-                Image(systemName: "headphones")
-                    .font(.caption2.weight(.bold))
-                    .padding(6)
-                    .ptGlass(in: Circle())
-            }
-            if book.setAside {
-                // set aside is the reader's own mark, not a fault: a quiet closed book (`SetAside`)
-                Image(systemName: "book.closed")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .padding(6)
-                    .ptGlass(in: Circle())
-                    .accessibilityLabel("Set aside")
-            }
-            Spacer(minLength: 0)
-            if let p = book.progression, p > 0 {
-                Text("\(Int((p * 100).rounded()))%")
-                    .font(.caption2.weight(.semibold))
-                    .monospacedDigit()
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .ptGlassCapsule()
-            }
-        }
-        .padding(6)
-    }
 
     /// Book cloth: oxblood, forest, navy, ochre… chosen from the book's title and author, so the same
     /// book always gets the same one and a shelf of plain jackets is a shelf of bound books, not a wall
@@ -166,16 +109,16 @@ struct JacketView: View {
     }
 }
 
-/// What a cover says about a Drive book that is not on the phone: waiting to be downloaded, coming down, or stuck.
+/// What the slip says about a Drive book that is not on the phone: waiting to be downloaded, coming down, or stuck —
+/// a mark in ink on the page, beside the audiobook's and the place's (`CoverSlip`), never glass over the art.
 struct CloudBadge: View {
     let badge: DriveDownloads.Badge
+    var size: CGFloat = 13
 
     var body: some View {
         content
-            .font(.caption2.weight(.bold))
-            .frame(width: 14, height: 14)
-            .padding(6)
-            .ptGlass(in: Circle())
+            .font(.system(size: size * 0.86, weight: .bold))
+            .frame(width: size, height: size)
             .accessibilityLabel(label)
     }
 
@@ -183,21 +126,23 @@ struct CloudBadge: View {
     private var content: some View {
         switch badge {
         case .available:
-            Image(systemName: "icloud.and.arrow.down")
+            Image(systemName: "icloud.and.arrow.down").foregroundStyle(Color.ptAccent)
         case .waiting:
-            Image(systemName: "hourglass").foregroundStyle(.secondary)
+            Image(systemName: "hourglass").foregroundStyle(Color.ptMuted)
         case let .downloading(fraction):
             ZStack {
                 if let fraction {
-                    Circle().stroke(Color.primary.opacity(0.18), lineWidth: 2.5)
+                    Circle().stroke(Color.ptMuted.opacity(0.3), lineWidth: 2)
                     Circle()
                         .trim(from: 0, to: max(0.04, fraction))
-                        .stroke(Color.ptAccent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .stroke(Color.ptAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 } else {
-                    ProgressView().controlSize(.mini)
+                    ProgressView().controlSize(.mini).tint(Color.ptAccent)
                 }
-                Image(systemName: "arrow.down").font(.system(size: 7, weight: .heavy))
+                Image(systemName: "arrow.down")
+                    .font(.system(size: size * 0.48, weight: .heavy))
+                    .foregroundStyle(Color.ptAccent)
             }
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.ptDanger)
@@ -211,6 +156,83 @@ struct CloudBadge: View {
         case let .downloading(fraction): return fraction.map { "Downloading, \(Int(($0 * 100).rounded())) percent" } ?? "Downloading"
         case .failed: return "Download failed"
         }
+    }
+}
+
+/// What a book on the wall is and how far it has been read — said in a slip under the cover, never by badges over
+/// its art: the audiobook's headphones, a file missing or in Google Drive, a paper copy, a closed book set aside, all
+/// in ink on the page (so a pale cover and a dark one read alike), and the book's place as a figure with a slim
+/// ribbon under it. Nothing is drawn for a book with nothing to say.
+struct CoverSlip: View {
+    let book: Book
+    /// A book from Google Drive that has not come down (or is on its way): nil for any other.
+    var cloud: DriveDownloads.Badge?
+    /// The book's file has gone from the device.
+    var missing = false
+    /// A PDF that has a text version.
+    var hasTextVersion = false
+
+    /// How far through the book the reader is, 0…1; nil for one not started.
+    private var place: Double? {
+        guard let p = book.progression, p.isFinite, p > 0 else { return nil }
+        return min(max(p, 0), 1)
+    }
+
+    private var empty: Bool {
+        cloud == nil && !missing && !hasTextVersion && !book.isAudio && !book.setAside && place == nil
+    }
+
+    var body: some View {
+        if !empty {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    marks
+                    Spacer(minLength: 4)
+                    if let place {
+                        Text("\(Int((place * 100).rounded()))%")
+                            .font(.ptFolio(.caption2))
+                            .foregroundStyle(Color.ptAccent)
+                    }
+                }
+                // the place itself, as a slim ribbon along the slip's foot
+                if let place {
+                    PTRibbon(fraction: place)
+                }
+            }
+            .padding(.top, 1)
+        }
+    }
+
+    private var marks: some View {
+        HStack(spacing: 8) {
+            if let cloud {
+                CloudBadge(badge: cloud)
+            }
+            if missing {
+                // a file removed to free the space is not a fault: a quiet mark, not the warning
+                Image(systemName: book.fileRemoved ? "archivebox" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(book.fileRemoved ? Color.ptMuted : Color.ptWarning)
+                    .accessibilityLabel(book.fileRemoved ? "File removed" : "File missing")
+            }
+            if hasTextVersion {
+                Image(systemName: "doc.plaintext")
+                    .foregroundStyle(Color.ptMuted)
+                    .accessibilityLabel("Has a text version")
+            }
+            if book.isAudio {
+                Image(systemName: "headphones")
+                    .foregroundStyle(Color.ptAccent)
+                    .accessibilityLabel("Audiobook")
+            }
+            if book.setAside {
+                // set aside is the reader's own mark, not a fault: a quiet closed book (`SetAside`)
+                Image(systemName: "book.closed")
+                    .foregroundStyle(Color.ptMuted)
+                    .accessibilityLabel("Set aside")
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .frame(height: 14)
     }
 }
 
@@ -305,10 +327,7 @@ struct BookGrid: View {
         return VStack(alignment: .leading, spacing: 6) {
             BookCoverView(
                 book: book, cover: cover,
-                selected: selection.map { $0.wrappedValue.contains(book.id) },
-                missing: library.hasNoFile(book),
-                cloud: cloud,
-                hasTextVersion: hasTextVersion)
+                selected: selection.map { $0.wrappedValue.contains(book.id) })
                 // the book's page grows out of this cover, and goes back into it (iOS 18)
                 .ptZoomSource(book.id)
                 // and the book itself opens from it — off the shelf while it does (`BookOpeningLayer` draws it)
@@ -317,7 +336,7 @@ struct BookGrid: View {
             // a real jacket has no name printed on it, so the name goes under the cover where it always reads; a
             // generated jacket already names its book, and is not made to say it twice
             if cover != nil { coverName(book) }
-            // the ring on the cover says it is coming; this says how far
+            // the mark on the slip says it is coming; this says how far
             switch cloud {
             case let .downloading(fraction)?:
                 Text(fraction.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading…")
@@ -337,6 +356,8 @@ struct BookGrid: View {
             default:
                 EmptyView()
             }
+            // what the book is and how far it has been read, in ink under the cover — never over its art
+            CoverSlip(book: book, cloud: cloud, missing: library.hasNoFile(book), hasTextVersion: hasTextVersion)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // the shelf comes up to meet the reader as it scrolls into view
@@ -361,13 +382,12 @@ struct BookGrid: View {
     }
 
     /// The row for list style: a small cover, the title, and the facts the grid
-    /// keeps in badges — progress, audio, cloud — as marks beside it.
+    /// keeps in the slip — progress, audio, cloud — as marks beside it.
     private func listRow(_ book: Book, cloud: DriveDownloads.Badge?, hasTextVersion: Bool) -> some View {
         HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {
                 BookCoverView(
-                    book: book, cover: library.coverThumbnail(for: book, maxPixels: 128),
-                    showsBadges: false)
+                    book: book, cover: library.coverThumbnail(for: book, maxPixels: 128))
                     .ptZoomSource(book.id)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { covers[book.id] = $0 }
                     .opacity(router.opening?.book.id == book.id ? 0 : 1)

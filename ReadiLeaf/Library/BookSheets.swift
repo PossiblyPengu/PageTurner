@@ -1023,8 +1023,7 @@ struct BookEditSheet: View {
                     // the thumbnail is cached; cover(for:) would decode the full jacket per redraw
                     BookCoverView(
                         book: original,
-                        cover: removeCover ? nil : (pickedImage ?? library.coverThumbnail(for: original, maxPixels: 300)),
-                        showsBadges: false)
+                        cover: removeCover ? nil : (pickedImage ?? library.coverThumbnail(for: original, maxPixels: 300)))
                         .frame(width: 70)
                 }
                 if removeCover || pickedImage != nil || !pickedCovers.isEmpty {
