@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The strip docked above the tab bar while an audiobook is loaded.
+/// The strip in the dock, above the tabs (`DockView`), while an audiobook is loaded: one surface with the tab bar.
 struct MiniPlayer: View {
     @ObservedObject var player: AudioPlayer
     let onOpen: () -> Void
@@ -27,20 +27,22 @@ struct MiniPlayer: View {
         return "\(Int(left / 60) + 1)m"
     }
 
-    /// Below this width — the bottom accessory's inline placement, beside the tab icons — four controls and
-    /// a title don't fit: the skip buttons and the subtitle step aside, play/pause stays.
+    /// Below this width — the folded dock, beside the tab you are on — four controls and a title don't fit: the skip
+    /// buttons and the subtitle step aside, play/pause stays.
     private static let compactBelow: CGFloat = 340
 
     var body: some View {
-        GeometryReader { proxy in
-            row(compact: proxy.size.width < Self.compactBelow)
-        }
-        .frame(height: 44)
-        .overlay(alignment: .bottom) {
-            // the place, as a ribbon laid along the strip — the same fraction the player scrubs
+        VStack(spacing: 4) {
+            GeometryReader { proxy in
+                row(compact: proxy.size.width < Self.compactBelow)
+            }
+            .frame(height: 44)
+            // the place, as a ribbon laid under the row — the same fraction the player scrubs
             PTRibbon(fraction: player.duration > 0 ? player.position / player.duration : 0)
-                .padding(.bottom, 1)
+                .padding(.horizontal, 16)
         }
+        // the dock's glass takes a breath of the book's colour
+        .preference(key: DockTintKey.self, value: player.coverImage.flatMap { SpineTone.prominent(of: $0) })
     }
 
     private func row(compact: Bool) -> some View {

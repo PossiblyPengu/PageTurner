@@ -197,9 +197,8 @@ struct LibraryView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .searchable(text: $query, prompt: "Books and words in them")
                 .toolbar { toolbar }
-                // selecting takes over the bottom edge — the floating tab bar would bleed
-                // through the glass capsule under it
-                .tabBarChrome(!selecting)
+                // selecting takes over the bottom edge — the dock steps aside for the select bar
+                .ptDockHidden(selecting)
                 .safeAreaInset(edge: .bottom) {
                     if selecting { selectionBar } else if !addedNote.isEmpty { addedBanner }
                 }
@@ -357,6 +356,7 @@ struct LibraryView: View {
             .ptAnimation(.smooth(duration: 0.35), value: downloads.busyCount + downloads.failedCount)
         }
         .ptSoftScrollEdges()
+        .ptDockScroll()
         .ptPage()
         .refreshable {
             library.refreshMissing()

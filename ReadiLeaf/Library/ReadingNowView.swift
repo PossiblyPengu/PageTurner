@@ -158,6 +158,7 @@ struct ReadingNowView: View {
                 .ptReadableWidth()
             }
             .ptSoftScrollEdges()
+            .ptDockScroll()
             .ptPage()
             // the day's goal reached: paper over the whole screen, not just the card
             .overlay { PTConfetti(trigger: celebrate, origin: UnitPoint(x: 0.5, y: 0.4)).ignoresSafeArea() }

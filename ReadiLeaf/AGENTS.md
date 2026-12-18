@@ -177,10 +177,12 @@ day early in the US), and the update feeds are read too, so a build the source m
 - `AnyURL ==` is deprecated: use `isEquivalentTo`. `ReadiumShared.PDFDocument` is a protocol that clashes
   with PDFKit's class — write `PDFKit.PDFDocument`. `Link` and `Color` clash with SwiftUI's: write
   `ReadiumShared.Link`; keep Readium's `Color` in files that don't import SwiftUI.
-- Don't dock the mini player with `tabViewBottomAccessory`: with one up iOS draws the tab bar the full width of the screen and
-  without it a compact capsule, so the bar jumped wider and narrower as the strip came and went; and one switched on in the same
-  transaction as a tab change (the player's chevron) sometimes never showed. The strip is a floating glass capsule in a bottom
-  safe-area inset of each tab (`RootView.withMiniPlayer`), on every iOS, so the tab bar keeps one width.
+- Don't dock the mini player with `tabViewBottomAccessory`, nor beside the system's tab bar: with one up iOS draws the bar the
+  full width of the screen and without it a compact capsule (so it jumped wider and narrower as the strip came and went), one
+  switched on in the same transaction as a tab change sometimes never showed, and nothing drawn beside the system's bar can
+  be joined to it. The tab bar is the app's own (`App/Dock.swift`): the `TabView` still holds each tab's state and its bar is
+  hidden (`ptDocked`: `toolbarVisibility(.hidden, for: .tabBar)`, `toolbar(.hidden, …)` before iOS 18), and the strip is a
+  row of the same glass surface. Don't call the old `tabBarChrome`: a screen that takes the bottom edge says `ptDockHidden`.
 - `.backgroundTask` is a *Scene* modifier, not a View one.
 - iOS 26 draws a `confirmationDialog` as a popover over the view the modifier is attached to. One attached to a whole
   grid or the root floated in the middle of the screen, over some other book. Attach a dialog about one thing to that
@@ -329,8 +331,18 @@ day early in the US), and the update feeds are read too, so a build the source m
 - `Design/Glass.swift` is the only place that touches `glassEffect` / `GlassEffectContainer` and the
   `.glass` button styles — call its `ptGlass`, `PTGlassGroup`, `ptButtonStyle` helpers, never
   `#available(iOS 26, *)` at a call site. Glass is for controls floating over content, not content.
-- `App/RootView.swift` is the tab shell (iOS 26+: glass `TabView` that minimises on scroll; older: plain tabs; the mini
-  player is an inset capsule above the tab bar on both). `App/AppRouter.swift` decides what presents over
+- `App/RootView.swift` is the tab shell: a `TabView` with its own bar hidden and the dock over it (`App/Dock.swift`, one
+  path on every iOS). **The dock is the tab bar and the mini player as ONE glass surface**: `DockView` draws the strip
+  (`MiniPlayer`/`NarrationMiniPlayer`, with its ribbon *under* its row) above the three tabs, rising out of them when something
+  plays; `DockState` (an `@Observable` in the environment) holds whether it is folded, how tall it stands and who has asked it
+  to step aside. A tab's content leaves its room with `ptDockRoom` (a bottom safe-area inset the height of the dock, `0` while
+  it is hidden), a screen that takes the bottom edge — the reader with its chrome down, the select bar, a web page — says
+  `ptDockHidden(_:)`, and the three scroll views a page is read in (`LibraryView`'s wall, `ReadingNowView`, `BMPageScroll`) say
+  `ptDockScroll()`: it folds on the way down and opens on the way up (iOS 18's `onScrollGeometryChange`; before that it stays
+  open), by `DockScroll`'s rule (pure, Linux-checked: 28 pt of travel, always open within 16 pt of the top, the bounce at the end
+  of a page ignored). Folded, it is one row: the tab you are on (tap it to open) and the strip beside it — alone, a round pill at
+  the leading edge. The strip tells the dock its cover's colour through `DockTintKey`, and the glass takes a breath of it.
+  `App/AppRouter.swift` decides what presents over
   the tabs (reader, book sheets, settings, the "continue from BookMaster?" prompt).
 - Audiobooks play through `Audio/PlaybackCoordinator.swift`; `NowPlayingView` and `MiniPlayer` observe
   it. Chapters (`Audio/AudioChapter.swift`) are an m4b's embedded markers or one per file. Now Playing's bar spans

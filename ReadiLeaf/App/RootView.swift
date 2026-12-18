@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// The app's frame: tabs, the mini player docked above them, and everything
-/// that presents over the tabs. On iOS 26 the tab bar is Liquid Glass and shrinks
-/// as you scroll; before that it is a plain tab bar. The mini player is the same
-/// floating glass capsule above it on both — never the system's bottom accessory,
-/// which makes the tab bar run the full width whenever the strip is up.
+/// The app's frame: tabs, the dock — the tab bar and the mini player above it as one glass surface (`Dock.swift`) —
+/// and everything that presents over the tabs. The `TabView` keeps every tab's state; its own bar is hidden
+/// (`ptDocked`), because the system's bar cannot be joined to a strip drawn beside it, and the system's bottom accessory
+/// makes it run the full width whenever the strip is up. The dock is the same on every iOS.
 struct RootView: View {
     @EnvironmentObject private var library: LibraryStore
     @AppStorage("app-appearance") private var appAppearance = "system"
     @AppStorage("bm-badge") private var bmBadge = true
     @State private var router = AppRouter()
+    /// The dock's own state: folded or open, who has asked it to step aside, how tall it stands.
+    @State private var dock = DockState()
     /// A cover and the book's page opened from it are matched in this, so the page grows out of the cover (iOS 18).
     @Namespace private var zoom
     private let playback = PlaybackCoordinator.shared
@@ -44,6 +45,7 @@ struct RootView: View {
             .preferredColorScheme(scheme)
             // outermost, so the tabs and everything presented over them can read it
             .environment(router)
+            .environment(dock)
             .environment(\.ptZoomNamespace, zoom)
     }
 
@@ -363,56 +365,32 @@ struct RootView: View {
 
     // MARK: Shells
 
-    @ViewBuilder
+    /// The tabs, with the dock over them. The system's bar is hidden on each (`ptDocked`), and each leaves the dock its
+    /// room at the bottom.
     private var shell: some View {
-        // the glass tab bar that minimises as you scroll is iOS 26
-        if #available(iOS 26.0, *) {
-            modernShell
-        } else {
-            classicShell
-        }
-    }
-
-    @available(iOS 26.0, *)
-    private var modernShell: some View {
         @Bindable var r = router
         return TabView(selection: $r.tab) {
-            Tab("Read", systemImage: "book.fill", value: AppTab.reading) {
-                withMiniPlayer(ReadingTabView())
-            }
-            Tab("Library", systemImage: "square.grid.3x3.fill", value: AppTab.library) {
-                withMiniPlayer(LibraryView())
-            }
-            Tab("BookMaster", systemImage: "person.2.fill", value: AppTab.bookmaster) {
-                withMiniPlayer(BookMasterTabView())
-            }
-            .badge(bmBadge ? inbox.unreadCount : 0)
-        }
-        .tabBarMinimizeBehavior(.onScrollDown)
-    }
-
-    private var classicShell: some View {
-        @Bindable var r = router
-        return TabView(selection: $r.tab) {
-            withMiniPlayer(ReadingTabView())
-                .tabItem { Label("Read", systemImage: "book.fill") }
+            docked(ReadingTabView())
+                .tabItem { Label(AppTab.reading.title, systemImage: AppTab.reading.symbol) }
                 .tag(AppTab.reading)
-            withMiniPlayer(LibraryView())
-                .tabItem { Label("Library", systemImage: "square.grid.3x3.fill") }
+            docked(LibraryView())
+                .tabItem { Label(AppTab.library.title, systemImage: AppTab.library.symbol) }
                 .tag(AppTab.library)
-            withMiniPlayer(BookMasterTabView())
-                .tabItem { Label("BookMaster", systemImage: "person.2.fill") }
-                .badge(bmBadge ? inbox.unreadCount : 0)
+            docked(BookMasterTabView())
+                .tabItem { Label(AppTab.bookmaster.title, systemImage: AppTab.bookmaster.symbol) }
                 .tag(AppTab.bookmaster)
+        }
+        .overlay(alignment: .bottom) {
+            DockView(dock: dock, unread: bmBadge ? inbox.unreadCount : 0, hasMini: showMiniPlayer) { miniPlayer }
         }
     }
 
     // MARK: Pieces
 
-    /// The chat button that floats over every tab but the reader. The tab bar — and the mini player
-    /// above it, when one is up — is room it keeps clear.
+    /// The chat button that floats over every tab but the reader. The dock — tab bar and mini player in one — is room
+    /// it keeps clear, as tall as it stands now (folded, or with the strip up).
     private var chatButton: some View {
-        BMChatButtonLayer(bottomReserve: showMiniPlayer ? 128 : 64)
+        BMChatButtonLayer(bottomReserve: dock.reserved + 12)
     }
 
     /// The strip that is docked: the audiobook in the player, or a book being read aloud — in the reader in front, or
@@ -451,25 +429,8 @@ struct RootView: View {
         }
     }
 
-    /// The strip rides above the tab bar as an inset of each tab — a floating glass capsule. It is not the system's
-    /// bottom accessory: with one up iOS draws the tab bar the full width of the screen, and without it a compact
-    /// capsule, so the bar jumped wider and narrower as the strip came and went (and an accessory switched on in the
-    /// same moment as a tab change sometimes never showed). As an inset the tab bar is the one width, and the strip
-    /// follows it down when it minimises.
-    private func withMiniPlayer<V: View>(_ content: V) -> some View {
-        content
-            .safeAreaInset(edge: .bottom, spacing: 6) {
-                if showMiniPlayer {
-                    miniPlayer
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .ptGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .padding(.horizontal, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .ptAnimation(.spring(duration: 0.4, bounce: 0.1), value: showMiniPlayer)
+    /// A tab's content under the dock: the system's bar out of the way, the dock's room kept at its bottom.
+    private func docked<V: View>(_ content: V) -> some View {
+        content.ptDocked()
     }
-
 }
-

@@ -22,6 +22,7 @@ struct BMPageScroll<Content: View>: View {
         }
         .ptPage()
         .ptSoftScrollEdges()
+        .ptDockScroll()
         .refreshable { await refresh() }
     }
 }

@@ -208,6 +208,7 @@ func runData() async {
     runPlayerPourChecks()
     runCoverFitChecks()
     runProminentColourChecks()
+    runDockChecks()
     runPortraitCoverChecks()
 }
 

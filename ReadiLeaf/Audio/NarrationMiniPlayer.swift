@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The strip docked above the tab bar while a book is being read aloud and its reader is not on screen — the
+/// The strip in the dock (`DockView`) while a book is being read aloud and its reader is not on screen — the
 /// text-to-speech twin of `MiniPlayer`, in the same place. Tapping the title opens the book at the place the voice
 /// has reached; pressing and holding it offers the sleep timer and Stop (the reader's own bar has both too).
 struct NarrationMiniPlayer: View {
@@ -14,8 +14,8 @@ struct NarrationMiniPlayer: View {
         NowPlayingBar.subtitle(chapter: model.chapterTitle, author: model.book.author)
     }
 
-    /// Below this width — the bottom accessory's inline placement, beside the tab icons — a title and three
-    /// controls don't fit: the skip buttons and the subtitle step aside, play/pause stays.
+    /// Below this width — the folded dock, beside the tab you are on — a title and three controls don't fit: the skip
+    /// buttons and the subtitle step aside, play/pause stays.
     private static let compactBelow: CGFloat = 340
 
     /// How far through the book the voice is: its own sentence's place, which moves as it reads — the saved
@@ -25,15 +25,17 @@ struct NarrationMiniPlayer: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            row(compact: proxy.size.width < Self.compactBelow)
-        }
-        .frame(height: 44)
-        .overlay(alignment: .bottom) {
-            // how far through the book the voice has read, as a ribbon along the strip
+        VStack(spacing: 4) {
+            GeometryReader { proxy in
+                row(compact: proxy.size.width < Self.compactBelow)
+            }
+            .frame(height: 44)
+            // how far through the book the voice has read, as a ribbon under the row
             PTRibbon(fraction: fraction)
-                .padding(.bottom, 1)
+                .padding(.horizontal, 16)
         }
+        // the dock's glass takes a breath of the book's colour
+        .preference(key: DockTintKey.self, value: cover.flatMap { SpineTone.prominent(of: $0) })
     }
 
     private func row(compact: Bool) -> some View {

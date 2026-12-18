@@ -474,7 +474,7 @@ struct BMWebBrowserView: View {
         content
             .navigationTitle(app.name)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .tabBar)
+            .ptDockHidden()
             .toolbar { barItems(page) }
             .alert("Couldn’t save the file", isPresented: downloadAlert(page)) {
                 Button("OK", role: .cancel) {}

@@ -110,7 +110,7 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
 ## Structure
 
 ```
-TabView                       (iOS 26: minimises on scroll; the mini player floats above it, the bar's width never changes)
+TabView                       (its own bar hidden; the dock over it — the tabs and the mini player as one glass surface, folding on scroll)
 ├─ Read         the book you are in, as the screen's hero — its cover standing on the poured leaf green, the title and
 │               what is left of it in white, a white Read pill — and the latest of the other kind (the audiobook, or the
 │               book read when the audiobook was opened last) as a second hero the same; today's goal as a card with a big serif figure, the
@@ -120,8 +120,9 @@ TabView                       (iOS 26: minimises on scroll; the mini player floa
 ├─ BookMaster   tracking: this phone's reading time always; linked: streak, goals, achievements, shelf, partner,
 │               suggestions — badge = suggestions waiting
 └─ Search       role: .search — library search, books and audiobooks
-Mini player:  (audiobook or read-aloud) with a soft bar for its place → Now Playing; a floating glass capsule in a bottom
-  safe-area inset of each tab — not the system's bottom accessory, which widens the tab bar while it is up
+Mini player:  (audiobook or read-aloud) a row of the dock — the same glass as the tab bar, one surface that grows up out
+  of the tabs when something plays, with a soft bar for its place under the row → Now Playing. Scrolling down folds the dock to
+  one row (the tab you are on, and the strip beside it); scrolling up opens it. The selected tab's lozenge slides between tabs.
 Now Playing:   the book's colour poured over the screen: the book's percent and time left over everything, the book
                standing in the middle facing you — the same solid the Read tab stands (`BookSolidView`) — and tilting on its spine
                and leaning under a finger, the title and author, the chapter (a tap lists them) over a bar that spans
@@ -141,7 +142,7 @@ Settings:  gear in the Library toolbar → sheet: the account card (BookMaster),
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
 | Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the book (`BookSolidView`, the Read tab's solid) standing centred, facing you, tilting under a finger; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |
-| Mini player | A floating glass capsule above the tab bar (`RootView.withMiniPlayer`): art, title, play/pause, skip, with a soft bar along its bottom edge |
+| Dock | The tab bar and the mini player as one glass surface (`App/Dock.swift`): the strip (art, title, play/pause, skip, a soft bar for its place under them) rises out of the tabs when something plays; the surface takes a breath of the playing book's colour; it folds to one row as the page scrolls down and opens as it scrolls up |
 | Sheets | System detents; toolbar buttons use system glass; `PTForm` for settings |
 
 ## Phases (each one ends with a green macOS build) — all done
