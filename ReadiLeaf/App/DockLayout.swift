@@ -81,12 +81,15 @@ struct DockLayout: Equatable {
 
     // MARK: The strip
 
-    /// The strip's rect: above the tabs open, in the tab row's place folded. Rising into place as it arrives.
+    /// The strip's rect: above the tabs open, in the tab row's place folded. Rising into place as it arrives, and
+    /// never past the surface it grows out of — open, its top starts at the tabs' top as the surface grows from
+    /// their block; folded, its width is what the folded surface leaves beside the round button.
     var strip: Rect {
-        let open = Rect(x: Self.stripSide, y: Self.tabsBlock + 4 - 18 * (1 - here),
+        let open = Rect(x: Self.stripSide, y: Self.tabsBlock - Self.stripHeight + (Self.stripHeight + 4) * here,
                         width: width - 2 * Self.stripSide, height: Self.stripHeight)
         let folded = Rect(x: Self.stripBesideCircle, y: (Self.foldedHeight - Self.stripHeight) / 2,
-                          width: max(0, width - Self.stripBesideCircle - Self.stripSide), height: Self.stripHeight)
+                          width: max(0, Self.mix(Self.foldedHeight, width, here) - Self.stripBesideCircle - Self.stripSide),
+                          height: Self.stripHeight)
         return Rect.mix(open, folded, folding)
     }
 

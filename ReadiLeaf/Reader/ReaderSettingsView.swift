@@ -305,7 +305,7 @@ private struct ThemePicker: View {
 
     /// Forget a palette: a book set in it goes back to Paper.
     private func remove(_ name: String) {
-        if theme == .custom(name) { theme = .paper }
+        if theme.customName?.caseInsensitiveCompare(name) == .orderedSame { theme = .paper }
         PageThemes.remove(named: name)
         yours = PageThemes.all
     }

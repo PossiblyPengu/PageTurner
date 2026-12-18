@@ -224,6 +224,10 @@ struct DockView<Mini: View>: View {
         // a tab chosen is felt; and a tab reached any way (a book opened, the player) starts with the dock open
         .sensoryFeedback(.selection, trigger: router.tab)
         .onChange(of: router.tab) { dock.open() }
+        // a screen of the tab itself — the reader, the audiobook's full player — starts with the dock open too:
+        // a book opened from the Reading tab never changes the tab, and a list scrolled down left the dock folded
+        .onChange(of: router.readerOpen) { dock.open() }
+        .onChange(of: router.playerOpen) { dock.open() }
         // the keyboard goes over it, as it goes over the system's bar: it does not ride up on the keys
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }

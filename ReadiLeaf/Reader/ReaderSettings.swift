@@ -397,6 +397,23 @@ enum BookLooks {
         if changed { save(entries) }
     }
 
+    /// Every look set in the palette `name` goes back to Paper: the palette is gone from this phone (a new one of
+    /// that name must not take a book over, and its Reading sheet shows Paper chosen).
+    static func dropTheme(_ name: String) {
+        var entries = stored()
+        var changed = false
+        for (id, entry) in entries {
+            guard var look = try? JSONDecoder().decode(ReaderSettings.self, from: entry),
+                  look.theme.customName?.caseInsensitiveCompare(name) == .orderedSame
+            else { continue }
+            look.theme = .paper
+            guard let fresh = try? JSONEncoder().encode(look) else { continue }
+            entries[id] = fresh
+            changed = true
+        }
+        if changed { save(entries) }
+    }
+
     /// Each book's entry as it is kept, read or not — or, with `only`, that book's entry alone.
     private static func stored(only id: String? = nil) -> [String: Data] {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -464,13 +481,19 @@ enum PageThemes {
         save(themes)
     }
 
-    /// Forget the palette of that name; a book set in it goes back to Paper.
+    /// Forget the palette of that name; a book set in it — the shared look and each book's own — goes back to Paper.
     static func remove(named name: String) {
         var themes = all
         let before = themes.count
         themes.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
         guard themes.count != before else { return }
         save(themes)
+        var settings = ReaderSettings.load()
+        if settings.theme.customName?.caseInsensitiveCompare(name) == .orderedSame {
+            settings.theme = .paper
+            settings.save()
+        }
+        BookLooks.dropTheme(name)
     }
 
     private static func save(_ themes: [PagePalette]) {

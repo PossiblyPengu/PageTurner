@@ -82,6 +82,14 @@ func runDockLayoutChecks() {
     check("…the strip rising into its place and fading up, whole once there", rising.last!.stripOpacity == 1
           && zip(rising, rising.dropFirst()).allSatisfy { $0.strip.y <= $1.strip.y && $0.stripOpacity <= $1.stripOpacity })
     check("…the tab row never moves for it", rising.allSatisfy { same($0.tab(0), rising.first!.tab(0)) })
+    // the strip arrives inside the glass: it never pokes out above the surface while it grows
+    check("…and the strip stays inside the glass as it arrives", rising.allSatisfy { inside($0.strip, $0.surface) })
+    let risingFolded = rising.dropFirst().map { presence -> DockLayout in
+        var l = DockLayout(width: 345, presence: presence.presence)
+        l.fold = 1
+        return l
+    }
+    check("…folded too, beside the round button", risingFolded.allSatisfy { inside($0.strip, $0.surface) })
 
     // the lozenge slides as the selection does
     var sliding = DockLayout(width: 345, selection: 0.5)
