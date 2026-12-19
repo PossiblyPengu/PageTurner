@@ -276,15 +276,20 @@ day early in the US), and the update feeds are read too, so a build the source m
   phone sways the book the other way and it settles (`BookMotion` feeds `BookSway`, a leaky integral of the gyroscope's
   rate about the phone's long axis — no permission needed; off under Reduce Motion and Low Power Mode, and the
   simulator has no gyroscope). The sign of the sway could not be tried on a device: if the book turns *with* the phone,
-  flip the sign in `BookSway.turn`. An ebook tapped on the shelf **opens from its cover**
-  (`Design/BookOpeningLayer.swift`, over the whole shell): the cover comes off the shelf and grows to fill the screen while
-  it swings open on its spine — the flip turn's projection, hinged on the leading edge — over a page in the reader's own
-  colour, and the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked;
-  BookMaster's `src/lib/bookOpening.ts` is its twin, same numbers). `AppRouter.launch` holds the reader back until the page
-  fills the screen (`openingCovered`), and the loading reader then shows that page alone (`openedByCover`), not the standing
-  book leaning in again. The grid's and list's covers say where they sit (`CoverFrames`, written as they move, read on a
-  tap); every other way into a book (Book Info, search, Siri, after the resume question) and everything under Reduce Motion
-  opens as before. `-PTDebugScreen opening` (with `-PTDebugOpeningAt 0.45`, held part way) is its photograph. A screen on `List`/`Form` writes
+  flip the sign in `BookSway.turn`. An ebook opened **opens from the actual 3D book on its page**
+  (`Design/BookOpeningLayer.swift`, in a window of its own over everything — `BookOpeningHost`): the standing book on
+  Book Info (`BookDetailSheet`'s `coverFrame`, the page's own book hidden while it opens) turns to face the reader and
+  grows to fill the screen while its front board swings open on its spine (`BookSolid.open`, hinged at the spine's
+  front edge) over the first page inside the book, in the reader's own colour, growing to fill the screen behind it;
+  the page then fades into the reader. The timeline is `Library/BookOpening.swift` (pure, Linux-checked; BookMaster's
+  `src/lib/bookOpening.ts` is its twin, same numbers; the board's swing is taken on to 180°). The page of Book Info
+  stays up under the opening until it is covered (`AppRouter.openingFilled`), which puts it away unseen;
+  `AppRouter.launch` holds the reader back until the page fills the screen (`openingCovered`), and the loading reader
+  then shows that page alone (`openedByCover`), not the standing book leaning in again. A tap on a book — a cover, a
+  list row, or a book pulled out of the bookcase — opens its page (Book Info) in every layout, and the page's Read
+  button opens the book from its standing model; a book opened from elsewhere (search, Siri, after the resume
+  question) opens as before, under Reduce Motion too. `-PTDebugScreen opening` (with `-PTDebugOpeningAt 0.45`, held
+  part way) is its photograph. A screen on `List`/`Form` writes
   `PTList`/`PTForm`; a card is `ptCard()`, never a `secondarySystemGroupedBackground`. Motion goes through `Design/Motion.swift`
   (`ptAnimation`, `ptEntrance`, `ptFloat`, `ptGleam`, `PTCountUp`, `PTConfetti`, the zoom helpers… — `ReadiLeaf/DESIGN.md` lists
   them): the one place Reduce Motion is honoured, and Low Power Mode for anything that moves by itself (`PTMotion.ambient`).
@@ -308,8 +313,9 @@ day early in the US), and the update feeds are read too, so a build the source m
   (`SpineMarks`: headphones for an audiobook, a cloud for a Drive book, a quiet archive box for a removed file, a quiet
   closed book for one set aside), a finished book's white bloom at its foot, and its title between the two — never across
   them. A spine tapped pulls its book out under that shelf as `BookcasePullout`
-  (cover, title, Read/Listen/Download); tapping the book or the spine again opens it. Select mode ticks spines instead,
-  and the hold menu, drag-to-shelf, search, sort and the shelf chips are the same as in the grid. **A shelf the reader made can be arranged** (`ShelfArrangeView`, from the sort menu's or the shelf chip's hold menu's Arrange Shelf…, or the sheet's drag handles): the order is kept per shelf in `shelf-orders` (`LibraryStore.shelfOrders`, `setShelfOrder` — renamed and deleted with the shelf), the sort menu then offers **Your Order** for it (`BookSort.Order.yours`, `BookSort.inOrder`), and the grid, the list and the bookcase all read it; a book added since stands at the end, and a book taken off leaves the others where they were. The library's shelves are **one** strip across the top of the wall
+  (cover, title, Read/Listen/Download); tapping the book or the spine again opens its page (Book Info), as a cover
+  does in the wall, and its Read button opens it — the pullout's own Read button opens it at once. Select mode ticks spines
+  instead, and the hold menu, drag-to-shelf, search, sort and the shelf chips are the same as in the grid. **A shelf the reader made can be arranged** (`ShelfArrangeView`, from the sort menu's or the shelf chip's hold menu's Arrange Shelf…, or the sheet's drag handles): the order is kept per shelf in `shelf-orders` (`LibraryStore.shelfOrders`, `setShelfOrder` — renamed and deleted with the shelf), the sort menu then offers **Your Order** for it (`BookSort.Order.yours`, `BookSort.inOrder`), and the grid, the list and the bookcase all read it; a book added since stands at the end, and a book taken off leaves the others where they were. The library's shelves are **one** strip across the top of the wall
   (`LibraryView.smartShelves`/`laterShelves`, then series, Up next and the reader's shelves); the sort menu only sorts. A cover
   lifted off the wall and dropped on a chip is filed on that shelf (`BookGrid.dragsToShelves`; `BookDrag` carries the
   book's id, `LibraryView.file(_:on:)` puts it on) — only a shelf of the reader's own takes one, and a book already there is

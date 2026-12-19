@@ -35,8 +35,8 @@ struct RootView: View {
 
     var body: some View {
         // grouped, so no one expression is a long chain the compiler has to solve at once
-        // a book opening from its cover goes over the chat button and the tab bar too
-        routing(alerts(bookSheets(shell.overlay { chatButton }.overlay { BookOpeningLayer() }.overlay(alignment: .top) {
+        // a book opening from its page has a window of its own over everything (`BookOpeningHost`), the page included
+        routing(alerts(bookSheets(shell.overlay { chatButton }.overlay(alignment: .top) {
             VStack(spacing: 8) {
                 BMBannerHost()
                 RemovalUndoHost()
@@ -87,6 +87,10 @@ struct RootView: View {
             .onAppear { BMWebPages.shared.onLeaveTab = { [router = self.router] app, url in router.browser = BMWebLaunch(app: app, url: url) } }
             .onChange(of: router.tab, initial: true) { _, _ in sayWhere() }
             .onChange(of: router.bmPage) { _, _ in sayWhere() }
+            // a book opening from its page: its window goes up over everything, and goes once it is over
+            .onChange(of: router.opening?.id, initial: true) { _, _ in
+                BookOpeningHost.sync(router: router, library: library)
+            }
             // a book gone from the library (removed elsewhere) has nothing left in the queue line
             .onChange(of: library.books.map(\.id), initial: true) { _, ids in
                 AudioQueue.shared.prune(available: Set(ids))
@@ -258,12 +262,19 @@ struct RootView: View {
             // the cached image, not a fresh decode of the full-size file on every library change and download tick —
             // each a new image, which re-ran the page's colour sampling and cover animation
             book: book, cover: library.coverThumbnail(for: book, maxPixels: 1200),
-            onOpen: {
-                router.detail = nil
+            onOpen: { frame in
                 // "Read again" starts from the beginning, not the last page
                 if (book.progression ?? 0) >= 0.995 { library.restart(book.id) }
-                // the page is going away: the "continue from BookMaster?" question waits for it (`openAfterDismissing`)
-                router.openAfterDismissing(library.books.first { $0.id == book.id } ?? book, library: library)
+                let latest = library.books.first { $0.id == book.id } ?? book
+                if let frame {
+                    // the actual 3D book standing on this page opens, the page staying up under it until it has
+                    // grown to fill the screen (`BookOpeningHost`, open in a window over everything)
+                    router.open(latest, library: library, cover: frame)
+                } else {
+                    // no standing book to open from (not laid out yet): the reader comes up as it always has
+                    router.detail = nil
+                    router.openAfterDismissing(latest, library: library)
+                }
             },
             onFinish: {
                 router.markFinished(book, library: library)

@@ -65,95 +65,95 @@ struct BookSpine: View {
     private var marks: SpineMarks { SpineMarks(book: book, inCloud: inCloud, removed: removed) }
 
     var body: some View {
-        GeometryReader { proxy in
-            let w = proxy.size.width, h = proxy.size.height
-            let marks = marks
-            let markSize = min(10, max(7, w * 0.3))
-            // the marks sit at the head, above where the title begins: two a row, so a narrow spine holds four
-            let rows = stride(from: 0, to: marks.symbols.count, by: 2).map {
-                Array(marks.symbols[$0 ..< min($0 + 2, marks.symbols.count)])
+        let w = width, h = height
+        let marks = self.marks
+        let markSize = min(10, max(7, w * 0.3))
+        // the marks sit at the head, above where the title begins: two a row, so a narrow spine holds four
+        let rows = stride(from: 0, to: marks.symbols.count, by: 2).map {
+            Array(marks.symbols[$0 ..< min($0 + 2, marks.symbols.count)])
+        }
+        let head = max(7, w * 0.24)
+        let badge = rows.isEmpty ? 0 : CGFloat(rows.count) * markSize + CGFloat(rows.count - 1) * 2
+        let bloom = max(10, min(16, w * 0.52))
+        let foot = marks.finished ? bloom + max(5, w * 0.18) + 3 : 0
+        // the title runs down the spine below the marks and above the bloom, never across either
+        let topInset = rows.isEmpty ? 11 : max(11, head + badge + 3)
+        let bottomInset = 11 + foot
+        let titleWidth = max(0, h - topInset - bottomInset)
+        let shift = (topInset - bottomInset) / 2
+        let titleSize = max(9, min(13, w * 0.46))
+        let bylineSize = max(7, min(9.5, w * 0.32))
+        let radius = min(3, w * 0.1)
+        return ZStack {
+            Color(rgb: tone)
+            // the spine's roll: darker where it turns away at either side, a light down it
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.3), location: 0),
+                .init(color: .white.opacity(0.16), location: 0.3),
+                .init(color: .clear, location: 0.55),
+                .init(color: .black.opacity(0.24), location: 1),
+            ], startPoint: .leading, endPoint: .trailing)
+            // a breath of light at the head, a shade at the foot
+            LinearGradient(colors: [.white.opacity(0.08), .clear, .black.opacity(0.12)],
+                           startPoint: .top, endPoint: .bottom)
+            // the two rules a bound spine carries at its head and foot
+            VStack(spacing: 0) {
+                Rectangle().fill(ink.opacity(0.28)).frame(height: 0.8)
+                Spacer(minLength: 0)
+                Rectangle().fill(ink.opacity(0.28)).frame(height: 0.8)
             }
-            let head = max(7, w * 0.24)
-            let badge = rows.isEmpty ? 0 : CGFloat(rows.count) * markSize + CGFloat(rows.count - 1) * 2
-            let bloom = max(10, min(16, w * 0.52))
-            let foot = marks.finished ? bloom + max(5, w * 0.18) + 3 : 0
-            // the title runs down the spine below the marks and above the bloom, never across either
-            let topInset = rows.isEmpty ? 11 : max(11, head + badge + 3)
-            let bottomInset = 11 + foot
-            let titleWidth = max(0, h - topInset - bottomInset)
-            let shift = (topInset - bottomInset) / 2
-            let titleSize = max(9, min(13, w * 0.46))
-            let bylineSize = max(7, min(9.5, w * 0.32))
-            let radius = min(3, w * 0.1)
-            ZStack {
-                Color(rgb: tone)
-                // the spine's roll: darker where it turns away at either side, a light down it
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.3), location: 0),
-                    .init(color: .white.opacity(0.16), location: 0.3),
-                    .init(color: .clear, location: 0.55),
-                    .init(color: .black.opacity(0.24), location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
-                // a breath of light at the head, a shade at the foot
-                LinearGradient(colors: [.white.opacity(0.08), .clear, .black.opacity(0.12)],
-                               startPoint: .top, endPoint: .bottom)
-                // the two rules a bound spine carries at its head and foot
-                VStack(spacing: 0) {
-                    Rectangle().fill(ink.opacity(0.28)).frame(height: 0.8)
-                    Spacer(minLength: 0)
-                    Rectangle().fill(ink.opacity(0.28)).frame(height: 0.8)
+            .padding(.vertical, max(6, w * 0.24))
+            .padding(.horizontal, max(4, w * 0.18))
+            // title, then the author after it, turned to run down the spine — the box it is given is the spine's
+            // own, so a long title never widens the spine over its neighbours
+            HStack(spacing: max(4, w * 0.16)) {
+                Text(book.title)
+                    .font(.system(size: titleSize, weight: .semibold, design: .serif))
+                    .layoutPriority(1)
+                if !byline.isEmpty {
+                    Text(byline.uppercased())
+                        .font(.system(size: bylineSize, weight: .medium))
+                        .tracking(0.5)
+                        .opacity(0.82)
                 }
-                .padding(.vertical, max(6, w * 0.24))
-                .padding(.horizontal, max(4, w * 0.18))
-                // title, then the author after it, turned to run down the spine
-                HStack(spacing: max(4, w * 0.16)) {
-                    Text(book.title)
-                        .font(.system(size: titleSize, weight: .semibold, design: .serif))
-                        .layoutPriority(1)
-                    if !byline.isEmpty {
-                        Text(byline.uppercased())
-                            .font(.system(size: bylineSize, weight: .medium))
-                            .tracking(0.5)
-                            .opacity(0.82)
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .foregroundStyle(ink)
-                .frame(width: titleWidth, alignment: .center)
-                .rotationEffect(.degrees(90))
-                .offset(y: shift)
-                // the short marks the cover carries, small at the head and in the spine's ink
-                if !rows.isEmpty {
-                    VStack(spacing: 2) {
-                        ForEach(rows.indices, id: \.self) { index in
-                            HStack(spacing: 2) {
-                                ForEach(rows[index], id: \.self) { symbol in
-                                    Image(systemName: symbol)
-                                        .font(.system(size: markSize, weight: .semibold))
-                                        .foregroundStyle(ink.opacity(symbol == "cloud" ? 0.9 : 0.82))
-                                        .frame(width: markSize + 1, height: markSize + 1)
-                                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(ink)
+            .frame(width: titleWidth, alignment: .center)
+            .rotationEffect(.degrees(90))
+            .offset(y: shift)
+            .frame(width: w, height: h)
+            // the short marks the cover carries, small at the head and in the spine's ink
+            if !rows.isEmpty {
+                VStack(spacing: 2) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        HStack(spacing: 2) {
+                            ForEach(rows[index], id: \.self) { symbol in
+                                Image(systemName: symbol)
+                                    .font(.system(size: markSize, weight: .semibold))
+                                    .foregroundStyle(ink.opacity(symbol == "cloud" ? 0.9 : 0.82))
+                                    .frame(width: markSize + 1, height: markSize + 1)
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .padding(.top, head)
                 }
-                // a finished book wears the white bloom at its foot
-                if marks.finished {
-                    VineBloom(size: bloom)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, max(5, w * 0.18))
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, head)
             }
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(ink.opacity(0.12), lineWidth: 0.5)
+            // a finished book wears the white bloom at its foot
+            if marks.finished {
+                VineBloom(size: bloom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, max(5, w * 0.18))
             }
         }
-        .frame(width: width, height: height)
+        .frame(width: w, height: h)
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(ink.opacity(0.12), lineWidth: 0.5)
+        }
         .shadow(color: .black.opacity(0.28), radius: 2.5, x: 1, y: 2)
         .overlay(alignment: .top) {
             if selected { tick.offset(y: -6) }
@@ -206,6 +206,9 @@ struct BookcasePullout: View {
     let cover: UIImage?
     let action: String
     let symbol: String
+    /// The book tapped: its page, where its Read button is.
+    let info: () -> Void
+    /// The Read button: opens the book.
     let open: () -> Void
 
     private var byline: String {
@@ -218,7 +221,7 @@ struct BookcasePullout: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Button(action: open) {
+            Button(action: info) {
                 HStack(spacing: 12) {
                     BookCoverView(book: book, cover: cover)
                         .frame(width: 58)
@@ -240,7 +243,7 @@ struct BookcasePullout: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(spoken)
-            .accessibilityHint("Opens the book")
+            .accessibilityHint("Shows the book’s page")
 
             Button(action: open) {
                 Label(action, systemImage: symbol)

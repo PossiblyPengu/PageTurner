@@ -33,6 +33,10 @@ struct BookSolid: Equatable {
         /// The page block's fore-edge.
         case pages
         case frontEdge
+        /// The first page inside the book: under the front board until that board begins to swing open.
+        case page
+        /// The inside of the front board (its endpaper): behind the board until it has swung past edge-on.
+        case innerFront
         /// The front board: the cover itself.
         case front
     }
@@ -57,6 +61,9 @@ struct BookSolid: Equatable {
     var spin: Double = -30
     /// Degrees it leans on the horizontal axis (BookMaster's -3°).
     var lean: Double = -3
+    /// Degrees the front board has swung open on its hinge at the spine's front edge: 0 shut, 90 straight out
+    /// toward the viewer, 180 lying open to the left of the spine.
+    var open: Double = 0
     /// The whole book's thickness, one board's, and how far the boards stand proud of the pages — fractions of the
     /// width, as BookMaster's `--t`, `--b` and `--sq`.
     var thickness = 0.15
@@ -103,16 +110,33 @@ struct BookSolid: Equatable {
         switch face {
         case .front:
             return ([.init(x: 0, y: 0, z: front), .init(x: w, y: 0, z: front),
-                     .init(x: w, y: h, z: front), .init(x: 0, y: h, z: front)], w, h, .init(x: 0, y: 0, z: 1))
+                     .init(x: w, y: h, z: front), .init(x: 0, y: h, z: front)].map(hinged),
+                    w, h, hingedNormal(.init(x: 0, y: 0, z: 1)))
+        case .innerFront:
+            // the back of the front board: the same board, facing the other way (seen once it swings past edge-on)
+            return ([.init(x: 0, y: 0, z: front), .init(x: w, y: 0, z: front),
+                     .init(x: w, y: h, z: front), .init(x: 0, y: h, z: front)].map(hinged),
+                    w, h, hingedNormal(.init(x: 0, y: 0, z: -1)))
+        case .page:
+            // the first page of the page block, inside the boards: seen once the front board has begun to swing
+            let left = b, right = w - sq
+            return ([.init(x: left, y: sq, z: inner), .init(x: right, y: sq, z: inner),
+                     .init(x: right, y: h - sq, z: inner), .init(x: left, y: h - sq, z: inner)],
+                    right - left, h - 2 * sq, .init(x: 0, y: 0, z: 1))
         case .pages:
             // flat, its leading edge is the front of the block: the leaves run top to bottom across it
             let x = w - sq
             return ([.init(x: x, y: sq, z: inner), .init(x: x, y: sq, z: -inner),
                      .init(x: x, y: h - sq, z: -inner), .init(x: x, y: h - sq, z: inner)],
                     2 * inner, h - 2 * sq, .init(x: 1, y: 0, z: 0))
-        case .frontEdge, .backEdge:
+        case .frontEdge:
             let edge = 0.003 * w
-            let near = face == .frontEdge ? front : -front + b
+            return ([.init(x: w, y: edge, z: front), .init(x: w, y: edge, z: front - b),
+                     .init(x: w, y: h - edge, z: front - b), .init(x: w, y: h - edge, z: front)].map(hinged),
+                    b, h - 2 * edge, hingedNormal(.init(x: 1, y: 0, z: 0)))
+        case .backEdge:
+            let edge = 0.003 * w
+            let near = -front + b
             return ([.init(x: w, y: edge, z: near), .init(x: w, y: edge, z: near - b),
                      .init(x: w, y: h - edge, z: near - b), .init(x: w, y: h - edge, z: near)],
                     b, h - 2 * edge, .init(x: 1, y: 0, z: 0))
@@ -134,6 +158,21 @@ struct BookSolid: Equatable {
             return ([.init(x: 0, y: 0, z: -front), .init(x: 0, y: 0, z: front),
                      .init(x: 0, y: h, z: front), .init(x: 0, y: h, z: -front)], t, h, .init(x: -1, y: 0, z: 0))
         }
+    }
+
+    /// The point swung `open` degrees about the hinge at the spine's front edge (`x = 0`, `z = front`): the front
+    /// board's fore-edge comes toward the viewer and round to the left of the spine.
+    private func hinged(_ p: Point3) -> Point3 {
+        guard open != 0 else { return p }
+        let a = open * .pi / 180, f = t / 2, dz = p.z - f
+        return Point3(x: p.x * cos(a) - dz * sin(a), y: p.y, z: f + p.x * sin(a) + dz * cos(a))
+    }
+
+    /// A direction turned with the front board (no hinge offset).
+    private func hingedNormal(_ n: Point3) -> Point3 {
+        guard open != 0 else { return n }
+        let a = open * .pi / 180
+        return Point3(x: n.x * cos(a) - n.z * sin(a), y: n.y, z: n.x * sin(a) + n.z * cos(a))
     }
 
     /// Turn a point about the book's middle: on the spine's axis first, then the lean — the CSS's
@@ -167,7 +206,10 @@ struct BookSolid: Equatable {
         let toEye = Point3(x: eye.x - p.x, y: eye.y - p.y, z: eye.z - p.z)
         let facing = normal.x * toEye.x + normal.y * toEye.y + normal.z * toEye.z
         return Projected(face: face, width: laid.width, height: laid.height,
-                         corners: corners3.map(projected), visible: facing > 1e-9, light: Self.lit(normal: normal))
+                         corners: corners3.map(projected),
+                         // the front page is under the front board until that board begins to swing
+                         visible: facing > 1e-9 && (face != .page || open > 0),
+                         light: Self.lit(normal: normal))
     }
 
     /// Where the book's base meets the table, on screen: back-leading, back-trailing, front-trailing, front-leading.

@@ -82,6 +82,30 @@ func runBookSolidChecks() {
               shows(square) == [.backBoard, .front], "\(shows(square))")
     }
 
+    // the front board swings open on its hinge at the spine's front edge (the book's own opening over the page)
+    var swung = BookSolid(width: 200, height: 300, spin: 0, lean: 0)
+    swung.open = 45
+    check("half open, the cover still shows and the inside of the board does not",
+          shows(swung).contains(.front) && !shows(swung).contains(.innerFront), "\(shows(swung))")
+    let level = BookSolid(width: 200, height: 300, spin: 0, lean: 0)
+    let front = swung.project(.front), flat = level.project(.front)
+    check("the hinge stays put as the board swings, its fore-edge coming toward the viewer and to the left",
+          near(front.corners[0].x, flat.corners[0].x) && near(front.corners[0].y, flat.corners[0].y)
+              && near(front.corners[3].x, flat.corners[3].x) && near(front.corners[3].y, flat.corners[3].y)
+              && front.corners[1].x < flat.corners[1].x && front.corners[1].x > 0
+              && front.corners[2].y - front.corners[1].y > flat.corners[2].y - flat.corners[1].y,
+          "\(front.corners) vs \(flat.corners)")
+    var opened = BookSolid(width: 200, height: 300, spin: 0, lean: 0)
+    opened.open = 180
+    check("open flat, the inside of the front board and the first page show, and the cover is turned away",
+          shows(opened).contains(.innerFront) && shows(opened).contains(.page)
+              && !shows(opened).contains(.front), "\(shows(opened))")
+    let inside = opened.project(.innerFront), page = opened.project(.page)
+    check("open flat, the board lies to the left of the spine and the first page is set in, inside the cover's width",
+          inside.corners.allSatisfy { $0.x < 0 } && inside.corners[1].x < inside.corners[0].x
+              && page.corners[0].x > 0 && page.corners[1].x < flat.corners[1].x,
+          "\(inside.corners) \(page.corners)")
+
     // every map lands its flat face's corners on the face's place, at rest, turning in and turned the other way
     var mapped = 0, missed: [String] = []
     for spin in [-80.0, -55, -30, -16, 0, 20, 45] {

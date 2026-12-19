@@ -72,7 +72,7 @@ is the reference). `Design/Theme.swift` holds it and every screen draws through 
   cropped by the spine (it keeps to its own side, narrowed 6%), with no roll or hinge groove drawn over it; art that is not
   near 2:3 (an audiobook's square) is shown whole on its own blurred colour, not filled — `BookCoverView` on the shelf, the
   catalogue's and OPDS's covers alike. A book with no art gets a jacket from BookMaster's twelve cloths. The one big cover
-  on a screen (Book Info, the Reading tab's hero, the reader's opening cover) **stands**: `BookSolidView`, BookMaster's
+  on a screen (Book Info, the Reading tab's hero, the book's own opening) **stands**: `BookSolidView`, BookMaster's
   `solid` cover — turned -30° on its spine and seen from above, so the fore-edge, the head of the pages, the boards' edges
   and its shadow on the table show (`Library/BookSolid.swift` is the geometry, Linux-checked: each face is projected and
   drawn flat through `projectionEffect`) — its front board bound exactly as a flat cover is, spine strip and groove included,
@@ -156,7 +156,7 @@ Settings:  gear in the Library toolbar → sheet: the account card (BookMaster),
 | Screen | Liquid Glass treatment |
 |---|---|
 | Reading | The hero: the cover on the poured leaf green, its title in the display serif, a white progress bar and a white pill (a second, the same, for the audiobook being listened to); the goal card, the next-in-series tile, the partner and notes cards, "Also reading" |
-| Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title; or the same books as a **bookcase** — spines bound in each cover's most prominent colour with the title and author running down them, standing on paper shelves, a tapped spine pulled out under its shelf as a card with its cover and Read |
+| Library | A wall of covers, named on their own art, under a strip of shelf chips and a glass nav bar with a serif title; or the same books as a **bookcase** — spines bound in each cover's most prominent colour with the title and author running down them, standing on paper shelves, a tapped spine pulled out under its shelf as a card with its cover and Read. Tapping a book opens Book Info, where Read opens its standing 3D book, turning to face you and growing to fill the screen as its cover swings open |
 | Book detail | Large cover, the cover's colour poured from the top, an eyebrow (format · year · shelf) over a serif title, a gem Read / Listen button |
 | Reader | Content full bleed. Top: back button, title capsule, grouped actions (contents, search, bookmark) as glass. Bottom: floating glass bar — text settings, read aloud, position scrubber. Tap toggles both. The glass takes a breath of the cover's colour (`ptGlassTint`, from `BookCoverView.tint`), so the chrome belongs to the book and not to the app. |
 | Now Playing | The cover's colour poured edge to edge (`PTPour`, `PlayerPour`); the book (`BookSolidView`, the Read tab's solid) standing centred, facing you, tilting under a finger; the title in the display serif; a drawn bar spanning the chapter (ticks per chapter across the whole book); plain white skips round a white play disc; one glass dock whose tools say their setting under the symbol |

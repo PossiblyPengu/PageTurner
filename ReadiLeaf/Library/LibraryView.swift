@@ -440,6 +440,7 @@ struct LibraryView: View {
                         runHeading(section, grouped: grouped, away: away)
                         BookGrid(books: section.books, selection: selecting ? $selected : nil, layout: layout,
                                  dragsToShelves: true)
+                            .padding(.horizontal, 18)
                     }
                 }
             } else if groupSeries, order != .yours, !searching, authorFilter == nil {
@@ -728,6 +729,7 @@ struct LibraryView: View {
                 .accessibilityHint(SeriesShelf.place(of: next) ?? "")
             }
             BookGrid(books: series.books, selection: selecting ? $selected : nil, layout: layout, dragsToShelves: true)
+                .padding(.horizontal, 18)
         }
     }
 

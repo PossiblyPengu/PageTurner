@@ -204,7 +204,7 @@ shot 83-page-curl-back 20 -PTDebugScreen reader -PTDebugTurn curl -PTDebugTurnBa
 applog "$SHOT_MARK" PTCurlReveal > "$OUT/curl-reveal.txt"
 cat "$OUT/curl-reveal.txt"
 shot 15-reader-autohide 14 -PTDebugScreen reader
-# a cover tapped on the shelf: half way through the book opening from it (held there), and the reader it ends in
+# Read tapped on a book's page: half way through the 3D book opening from it (held there), and the reader it ends in
 shot 93-book-opening 8 -PTDebugScreen opening -PTDebugOpeningAt 0.45
 shot 94-book-opened 16 -PTDebugScreen opening
 shot 16-reader-jump 18 -PTDebugScreen reader -PTDebugKeepChrome 1 -PTDebugReaderSheet jump

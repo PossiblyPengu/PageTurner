@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 struct BookDetailSheet: View {
     let book: Book
     let cover: UIImage?
-    let onOpen: () -> Void
+    /// Opens the book: the standing book's frame on the page, so the opening can start from it.
+    let onOpen: (_ cover: CGRect?) -> Void
     let onFinish: () -> Void
     let onRestart: () -> Void
     /// Rating, when the book can be rated on BookMaster (it is linked).
@@ -56,6 +57,18 @@ struct BookDetailSheet: View {
 
     private var fileMissing: Bool { cloud == nil && library.hasNoFile(book) }
     @State private var detent: PresentationDetent = .large
+    /// Where the standing book sits on the page, in screen points: the opening starts from it.
+    @State private var coverFrame: CGRect?
+    /// Read was tapped: the standing book has been handed to the opening above this page (`BookOpeningLayer`) and is
+    /// not drawn here again while it opens.
+    @State private var opening = false
+
+    /// Open the book from the standing book on this page: the opening draws the actual 3D book from where it stands,
+    /// so this page's own book is not drawn under it too.
+    private func open() {
+        if coverFrame != nil { opening = true }
+        onOpen(coverFrame)
+    }
 
     private var isFinished: Bool { (book.progression ?? 0) >= 0.995 }
 
@@ -332,7 +345,9 @@ struct BookDetailSheet: View {
                 } else if fileMissing {
                     missingControl
                 } else {
-                    Button(action: onOpen) {
+                    Button {
+                        open()
+                    } label: {
                         // not a Label: inside a List it tints its icon with the accent colour,
                         // which vanishes on the accent-filled button
                         HStack(spacing: 8) {
@@ -359,6 +374,8 @@ struct BookDetailSheet: View {
                 // the book standing in the light, turning in on its spine as its page opens, and never quite still after
                 BookSolidView(book: book, cover: cover, delay: 0.2)
                     .frame(width: 200)
+                    // where it sits on the page: the opening starts from the standing book there
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { coverFrame = $0 }
                     .ptAnimation(.smooth(duration: 0.25), value: cover.map(ObjectIdentifier.init))
                     .overlay {
                         if coverFetching {
@@ -393,6 +410,8 @@ struct BookDetailSheet: View {
                 earlierCovers
             }
         }
+        // the standing book is being opened above this page (`BookOpeningLayer`): it is not drawn here too
+        .opacity(opening ? 0 : 1)
     }
 
     /// The jackets the book wore before this one, newest first — tap one to put it back. This device's own history
@@ -660,7 +679,7 @@ struct BookDetailSheet: View {
                 onGo: { number in
                     // the reader is opened at that page: the place is found in the book once it is open (`OpenAt`)
                     OpenAt.request(.page(number), for: book.id)
-                    onOpen()
+                    open()
                 })
         }
         .task {

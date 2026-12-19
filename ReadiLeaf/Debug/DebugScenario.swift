@@ -23,7 +23,7 @@ import UIKit
 ///     -PTDebugSpeechProbe 1     log the installed voices and how long speech takes at each rate
 ///     -PTDebugNeuralProbe <key> download that neural voice, speak with it, log the result (+ -PTDebugNeuralPlay 1)
 ///     -PTDebugVoiceSource neural  open the voice list on its Neural tab
-///     -PTDebugScreen opening    tap Moby-Dick's cover on the shelf: the book opens from it (`BookOpeningLayer`)
+///     -PTDebugScreen opening    Read on a book's page (over the library): its standing 3D book opens from there (`BookOpeningLayer`)
 ///     -PTDebugOpeningAt 0.5     with `opening`: hold the opening at that point (0…1), for its photograph
 ///     -PTDebugOpenInOnReturn 1  back in front from behind another app, a book file is handed in as "Open in" hands one,
 ///                               and what the reader makes of the voice is logged after (`phase`)
@@ -240,7 +240,7 @@ enum DebugScenario {
             selectTab(.library)
         case "shelves": if let text { router.openShelves([text.id]) }
         case "reader": router.reading = text; selectTab(.reading)
-        // a cover tapped on the shelf (where the library's second row would put it): the book opens from it
+        // Read tapped on a book's page (over the library, where that page's standing book would sit): the 3D book opens from there
         case "opening":
             selectTab(.library)
             try? await Task.sleep(nanoseconds: 1_200_000_000)

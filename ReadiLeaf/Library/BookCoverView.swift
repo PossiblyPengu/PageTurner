@@ -544,7 +544,8 @@ struct BookGrid: View {
     @State private var wantToRead: Book?
     /// The book whose removal is being asked about — over its own cover (`BookCellDialogs`).
     @State private var removing: Book?
-    /// Where each cover on screen sits, so a book opens from its own cover (`AppRouter.open(_:library:cover:)`).
+    /// Where each cover on screen sits, in screen points, kept as the shelf scrolls. A plain class held in `@State`: it is
+    /// written as covers move and read only when one is tapped, so nothing is drawn again for it.
     @State private var covers = CoverFrames()
     /// The book pulled out of the bookcase, lying face up under its shelf.
     @State private var pulledOut: UUID?
@@ -593,7 +594,8 @@ struct BookGrid: View {
             if let selection {
                 toggle(book.id, in: selection)
             } else {
-                router.open(book, library: library, cover: covers[book.id])
+                // tapping a book opens its page, where Read… opens it
+                router.detail = book
             }
         } label: {
             if layout == .list {
@@ -606,7 +608,7 @@ struct BookGrid: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel(for: book))
         .accessibilityAddTraits(selection?.wrappedValue.contains(book.id) == true ? .isSelected : [])
-        .accessibilityHint(selection == nil ? (library.inCloud.contains(book.id) ? "Opens the book’s page, where it can be downloaded" : "Opens the book")
+        .accessibilityHint(selection == nil ? (library.inCloud.contains(book.id) ? "Shows the book’s page, where it can be downloaded" : "Shows the book’s page, where it can be opened")
             : (selection?.wrappedValue.contains(book.id) == true ? "Double tap to deselect" : "Double tap to select"))
         .contextMenu { bookMenu(book) }
         // lifted off the wall and dropped on a shelf chip: the book's id is what travels (LibraryView files it)
@@ -658,7 +660,8 @@ struct BookGrid: View {
             if let selection {
                 toggle(book.id, in: selection)
             } else if open {
-                router.open(book, library: library)
+                // tapping a book opens its page, where its Read button opens it
+                router.detail = book
             } else {
                 pulledOut = book.id
             }
@@ -672,7 +675,7 @@ struct BookGrid: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(for: book))
         .accessibilityAddTraits(selection?.wrappedValue.contains(book.id) == true ? .isSelected : [])
-        .accessibilityHint(selection == nil ? (open ? "Opens the book" : "Shows the book’s cover")
+        .accessibilityHint(selection == nil ? (open ? "Shows the book’s page" : "Shows the book’s cover")
             : (selection?.wrappedValue.contains(book.id) == true ? "Double tap to deselect" : "Double tap to select"))
         .contextMenu { bookMenu(book) }
         .modifier(BookDrag(book: book, enabled: dragsToShelves && selection == nil))
@@ -683,9 +686,9 @@ struct BookGrid: View {
     private func bookcasePullout(_ book: Book) -> some View {
         let act = pulloutAction(book)
         return BookcasePullout(book: book, cover: library.coverThumbnail(for: book, maxPixels: 320),
-                               action: act.label, symbol: act.symbol) {
-            router.open(book, library: library)
-        }
+                               action: act.label, symbol: act.symbol,
+                               info: { router.detail = book },
+                               open: { router.open(book, library: library) })
         .contextMenu { bookMenu(book) }
     }
 

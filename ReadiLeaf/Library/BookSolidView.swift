@@ -111,14 +111,19 @@ struct BookSolidView: View {
 }
 
 /// The solid at one turn. `Animatable`, so a change of `spin` is drawn at every step between, not as a cross-fade of
-/// two pictures.
-private struct SolidBook: View, Animatable {
+/// two pictures. The book's own opening draws the same solid with its front board swung open (`open`) over the first
+/// page, in the reader's own colour (`page`).
+struct SolidBook: View, Animatable {
     let book: Book
     let cover: UIImage?
     var spin: Double
     var lean: Double
     /// Where the book comes to rest (the box it is fitted in is the resting book's).
     let rest: Double
+    /// Degrees the front board has swung open on its hinge (`BookSolid.open`).
+    var open = 0.0
+    /// The colour of the page the book opens onto (the reader's own); nil draws the page block's paper.
+    var page: Color? = nil
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(spin, lean) }
@@ -149,7 +154,7 @@ private struct SolidBook: View, Animatable {
             let placed = BookSolid.fitted(boxWidth: proxy.size.width, boxHeight: proxy.size.height, spin: spin,
                                           rest: rest, lean: lean, distance: BookSolidView.distance,
                                           eyeHeight: BookSolidView.eyeHeight)
-            let solid = placed.solid
+            let solid = placed.solid.with(open: open)
             // how each face was lit where the book rests: what its own drawing is shaded for
             let resting = BookSolid(width: 100, height: 150, spin: rest, lean: BookSolidView.restingLean)
             // the glare: where it falls on the cover, and how strongly
@@ -290,11 +295,46 @@ private struct SolidBook: View, Animatable {
                     ], startPoint: .top, endPoint: .bottom)
                 }
                 .overlay { shaded(shade) }
+        case .page:
+            // the first page inside the book, in the reader's own colour (paper when no reader colour is given),
+            // set in from the boards with their shade on it
+            ZStack {
+                page ?? Color(rgb: 0xF2EADB)
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.22), location: 0),
+                    .init(color: .clear, location: 0.1),
+                ], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.18), location: 0),
+                    .init(color: .clear, location: 0.05),
+                    .init(color: .clear, location: 0.95),
+                    .init(color: .black.opacity(0.16), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                shaded(shade)
+            }
+        case .innerFront:
+            // the inside of the front board (its endpaper), seen as the board swings past edge-on
+            ZStack {
+                Color(rgb: 0xE9DFCA)
+                LinearGradient(colors: [.white.opacity(0.12), .clear, .black.opacity(0.16)],
+                               startPoint: .leading, endPoint: .trailing)
+                shaded(shade)
+            }
+            .clipShape(BookShape())
         }
     }
 
     /// The brown the paper darkens to in shadow.
     private static let paperShade = Color(red: 60 / 255, green: 45 / 255, blue: 25 / 255)
+}
+
+private extension BookSolid {
+    /// The same book with its front board swung `degrees` open on its hinge.
+    func with(open degrees: Double) -> BookSolid {
+        var solid = self
+        solid.open = degrees
+        return solid
+    }
 }
 
 /// The page block's leaves: paper with a darker line between each leaf, `unit` being a hundredth of the book's width.

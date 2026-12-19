@@ -467,7 +467,7 @@ final class ReaderModel: ObservableObject {
         }).store(in: &inputTokens)
 
         let adapter = DirectionalNavigationAdapter(
-            animatedTransition: settings.pageTurn == .slide,
+            animatedTransition: settings.pageTurn == .slide || settings.scroll,
             onNavigation: { [weak self] in self?.pageIsTurning() })
         adapter.pointerPolicy.horizontalEdgeThresholdPercent = settings.tapZone.percent
         adapter.pointerPolicy.minimumHorizontalEdgeSize = settings.tapZone.minimumEdge
@@ -512,7 +512,8 @@ final class ReaderModel: ObservableObject {
         // the side a tap would have been on, for the way the page leaves
         tapOnLeft = forward == (navigator.presentation.readingProgression == .rtl)
         pageIsTurning()
-        let options = NavigatorGoOptions(animated: settings.pageTurn == .slide)
+        // the slide, when the reader chose it, or a scrolling page, which has no leaf to turn: Readium animates it
+        let options = NavigatorGoOptions(animated: settings.pageTurn == .slide || (navigator.presentation.scroll ?? false))
         return forward ? await navigator.goForward(options: options) : await navigator.goBackward(options: options)
     }
 
@@ -874,7 +875,7 @@ final class ReaderModel: ObservableObject {
 
     func go(to link: ReadiumShared.Link) {
         guard let navigator else { return }
-        navigate { await navigator.go(to: link) }
+        navigate { await navigator.go(to: link, options: NavigatorGoOptions(animated: true)) }
     }
 
     /// A search hit: jump there and mark the match for a few seconds, so it can be found on a full page.
@@ -912,12 +913,12 @@ final class ReaderModel: ObservableObject {
         navigate { await navigator.go(to: locator.anchorable, options: NavigatorGoOptions(animated: true)) }
     }
 
-    /// The scrubber: jump to a point `progression` (0…1) through the book.
+    /// The scrubber: jump to a point `progression` (0…1) through the book — animated, as every other jump is.
     func go(toProgression progression: Double) {
         guard let publication, let navigator else { return }
         navigate {
             guard let target = await publication.locate(progression: min(max(progression, 0), 0.999)) else { return false }
-            return await navigator.go(to: target, options: NavigatorGoOptions(animated: false))
+            return await navigator.go(to: target, options: NavigatorGoOptions(animated: true))
         }
     }
 
@@ -1491,7 +1492,7 @@ final class ReaderModel: ObservableObject {
         applyCustomFont()
         directionalAdapter?.pointerPolicy.horizontalEdgeThresholdPercent = settings.tapZone.percent
         directionalAdapter?.pointerPolicy.minimumHorizontalEdgeSize = settings.tapZone.minimumEdge
-        directionalAdapter?.animatedTransition = settings.pageTurn == .slide
+        directionalAdapter?.animatedTransition = settings.pageTurn == .slide || settings.scroll
         readAloud?.setRate(settings.speechRate)
         readAloud?.setVoice(settings.voiceIdentifier)
         readAloud?.setHighlights(settings.highlights)
