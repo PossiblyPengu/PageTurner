@@ -513,7 +513,7 @@ final class ReaderModel: ObservableObject {
         tapOnLeft = forward == (navigator.presentation.readingProgression == .rtl)
         pageIsTurning()
         // the slide, when the reader chose it, or a scrolling page, which has no leaf to turn: Readium animates it
-        let options = NavigatorGoOptions(animated: settings.pageTurn == .slide || (navigator.presentation.scroll ?? false))
+        let options = NavigatorGoOptions(animated: settings.pageTurn == .slide || navigator.presentation.scroll)
         return forward ? await navigator.goForward(options: options) : await navigator.goBackward(options: options)
     }
 
